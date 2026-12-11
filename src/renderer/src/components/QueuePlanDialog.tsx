@@ -117,7 +117,7 @@ export function QueuePlanDialog({
           }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
+    <Dialog open onOpenChange={(open) => !open && !applying && close()}>
       <DialogContent aria-describedby={undefined}>
         <div role="status" className="flex flex-col gap-3">
           <DialogHeader>
@@ -126,7 +126,7 @@ export function QueuePlanDialog({
           {view.body}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>
+          <Button variant="outline" disabled={applying} onClick={close}>
             Cancel
           </Button>
           {view.action}

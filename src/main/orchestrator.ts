@@ -1247,9 +1247,21 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     transcriptFiles,
     createSession
   })
+  const planning = new Map<string, number>()
+  const whilePlanning = async <T>(projectId: string, work: () => Promise<T>): Promise<T> => {
+    planning.set(projectId, (planning.get(projectId) ?? 0) + 1)
+    try {
+      return await work()
+    } finally {
+      const left = planning.get(projectId)! - 1
+      if (left) planning.set(projectId, left)
+      else planning.delete(projectId)
+    }
+  }
   const autopilot = createAutopilot({
     now,
     stopped: () => stopped,
+    paused: (projectId) => planning.has(projectId),
     projects: () => projects,
     sessions: () => sessions,
     synced,
@@ -1272,11 +1284,15 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     eventsSize: (s) => eventsSize(s.eventsFile),
     prompted: (s, from) => hasEvent(s.eventsFile, 'UserPromptSubmit', from),
     busy: async (s) =>
-      s.state === 'running' ||
-      s.state === 'reviewing' ||
-      !!s.asking ||
-      reviewLoop.pending(s.id) ||
-      !(await reviewLoop.untouched(s)),
+      sending.has(s.id) ||
+      resuming.has(s.id) ||
+      (isLive(s)
+        ? s.state === 'running' ||
+          s.state === 'reviewing' ||
+          !!s.asking ||
+          reviewLoop.pending(s.id) ||
+          !(await reviewLoop.untouched(s))
+        : !!(await deps.draft(sessionDraft(s.id)))),
     cleanUp: (sessionId, end) => (end ? api.endAndRemove(sessionId) : removeWorktree(sessionId))
   })
 
@@ -1680,13 +1696,15 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       const areas = await trackerFor(project).areas(set[0])
       const open = openIn(project, set[0].repo)
       const service = serviceOf(project)
-      const stdout = await printRun(
-        projectId,
-        '',
-        'Queue plan',
-        repo.path,
-        (id) => schemaArgs(QUEUE_SCHEMA, queuePrompt(set, areas, open, service), id),
-        300_000
+      const stdout = await whilePlanning(projectId, () =>
+        printRun(
+          projectId,
+          '',
+          'Queue plan',
+          repo.path,
+          (id) => schemaArgs(QUEUE_SCHEMA, queuePrompt(set, areas, open, service), id),
+          300_000
+        )
       )
       return parseQueuePlan(stdout, { set, all, areas, open, service })
     },
@@ -1697,20 +1715,23 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       const known = new Map(all.map((t) => [t.key, t]))
       const set = new Set(queueSet(project).map((t) => t.key))
       const keys = plan.tickets.map((t) => t.key)
-      if (!keys.every((k) => set.has(k)) || new Set(keys).size !== keys.length)
+      const tickets = plan.tickets.filter(
+        (t) => set.has(t.key) || t.addArea || t.after.some((b) => b.added)
+      )
+      if (!tickets.every((t) => set.has(t.key)) || new Set(keys).size !== keys.length)
         throw new Error('The plan has a ticket that is no longer in the queue. Plan it again.')
-      if (!plan.tickets.flatMap((t) => t.after).every((b) => known.has(b.key)))
+      if (!tickets.flatMap((t) => t.after).every((b) => known.has(b.key)))
         throw new Error('Unknown ticket')
-      if (!plan.tickets.every((t) => t.area.startsWith(AREA_PREFIX)))
+      if (!tickets.every((t) => t.area.startsWith(AREA_PREFIX)))
         throw new Error(`An area doesn't start with ${AREA_PREFIX}`)
       if (!plan.newAreas.every((a) => usableArea(a, serviceOf(project))))
         throw new Error("A new area label can't be used")
-      const moved = plan.tickets.find(
+      const moved = tickets.find(
         (t) => areaOf(known.get(t.key)!.labels) !== (t.addArea ? undefined : t.area)
       )
       if (moved)
         throw new Error(`${ticketLabel(moved)}'s area changed since the plan. Plan it again.`)
-      const writes = plan.tickets.map((t) => ({
+      const writes = tickets.map((t) => ({
         t,
         blockedBy: t.after
           .filter((b) => b.added && !known.get(t.key)!.blockedBy.some((l) => l.key === b.key))
@@ -1725,23 +1746,25 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       const written: string[] = []
       let failed: string | null
       try {
-        for (const { t, blockedBy } of writes) {
-          if (!t.addArea && !blockedBy.length) continue
-          await trackerFor(project)
-            .applyTriage(t.key, {
-              area: t.area,
-              newAreas: plan.newAreas,
-              blockedBy,
-              reason: plan.reason
-            })
-            .catch((err) => {
-              if (!written.length) throw err
-              throw new Error(`Wrote ${written.join(', ')}, then: ${messageOf(err)}`, {
-                cause: err
+        await whilePlanning(projectId, async () => {
+          for (const { t, blockedBy } of writes) {
+            if (!t.addArea && !blockedBy.length) continue
+            await trackerFor(project)
+              .applyTriage(t.key, {
+                area: t.area,
+                newAreas: plan.newAreas,
+                blockedBy,
+                reason: plan.reason
               })
-            })
-          written.push(ticketLabel(t))
-        }
+              .catch((err) => {
+                if (!written.length) throw err
+                throw new Error(`Wrote ${written.join(', ')}, then: ${messageOf(err)}`, {
+                  cause: err
+                })
+              })
+            written.push(ticketLabel(t))
+          }
+        })
       } finally {
         failed = await sync(projectId)
       }

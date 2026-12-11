@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import type {
   BoardColumn,
   LaneChange,
@@ -239,7 +240,8 @@ export function createSync(ctx: SyncContext): SyncApi {
         } else if (s.mergedAt) continue
         else if (mergedAt && Date.parse(s.startedAt) < Date.parse(mergedAt)) {
           s.mergedAt = mergedAt
-          if (project.autopilot && !s.removedAt && !s.routineId) s.afterMerge = {}
+          if (project.autopilot && !s.removedAt && !s.routineId)
+            s.afterMerge = { from: statSync(s.eventsFile, { throwIfNoEntry: false })?.size ?? 0 }
         } else if (complete && s.removedAt && !s.noMerge) s.noMerge = true
         else continue
         stamped = true

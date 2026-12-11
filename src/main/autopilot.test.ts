@@ -2,6 +2,7 @@ import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { Project, SessionRecord, StartFailure, Ticket } from '../shared/types'
 import { statusMapOf } from '../shared/columns'
 import { folderError } from '../shared/repo'
+import { AUTOPILOT } from '../shared/sessions'
 import { project, session, ticket } from './test/orchestrator'
 import { createAutopilot } from './autopilot'
 
@@ -31,6 +32,7 @@ const make = (
     failures?: StartFailure[]
     fakes?: Partial<Fakes>
     starting?: string[]
+    over?: Partial<Ctx>
   } = {}
 ): {
   pilot: ReturnType<typeof createAutopilot>
@@ -59,6 +61,7 @@ const make = (
   const pilot = createAutopilot({
     now: () => new Date('2026-12-11T10:00:00.000Z'),
     stopped: () => false,
+    paused: () => false,
     projects: () => projects,
     sessions: () => sessions,
     synced: new Map([['p1', { tickets }]]),
@@ -72,7 +75,8 @@ const make = (
     prompted: async () => false,
     busy: async () => false,
     cleanUp: async () => ({ removed: true }),
-    ...fakes
+    ...fakes,
+    ...opts.over
   })
   return { pilot, projects, fakes, failures: () => failures, sessions }
 }
@@ -371,5 +375,136 @@ describe('Autopilot', () => {
     release()
     await first
     expect(started(t.fakes)).toEqual(['octo/shop#1', 'octo/shop#2'])
+  })
+
+  it.each<[string, (t: ReturnType<typeof make>, tickets: Ticket[]) => void]>([
+    ['Autopilot was turned off', (t) => (t.projects[0] = project)],
+    [
+      'a live session filled the limit',
+      (t) =>
+        t.sessions.push(
+          session({ id: 'a', ticketKey: 'octo/shop#8' }),
+          session({ id: 'b', ticketKey: 'octo/shop#9' })
+        )
+    ],
+    ['the ticket left To do', (_t, tickets) => (tickets[0].status = 'In Progress')]
+  ])('starts and records nothing when %s during the checks', async (_name, change) => {
+    const tickets = [labeled(1)]
+    const t = make(tickets, {
+      fakes: {
+        checkStart: vi.fn<Ctx['checkStart']>(async () => ({
+          triage: false,
+          problems: [],
+          overlap: [],
+          ready: true
+        })),
+        checkReady: vi.fn<Ctx['checkReady']>(async () => {
+          change(t, tickets)
+          return []
+        })
+      }
+    })
+    await t.pilot.run('p1')
+    expect(t.fakes.start).not.toHaveBeenCalled()
+    expect(t.failures()).toEqual([])
+  })
+
+  it("counts a finished Autopilot session whose ticket isn't done and whose worktree is kept", async () => {
+    const tickets = [
+      labeled(1),
+      labeled(2),
+      labeled(3),
+      ticket({ key: 'octo/shop#6', number: 6, status: 'Done' }),
+      ticket({ key: 'octo/shop#7', number: 7, status: 'In Progress' }),
+      ticket({ key: 'octo/shop#8', number: 8, status: 'In Progress' })
+    ]
+    const finished = (
+      id: string,
+      ticketKey: string,
+      over: Partial<SessionRecord> = {}
+    ): SessionRecord => session({ id, ticketKey, state: 'finished', startedBy: AUTOPILOT, ...over })
+    const t = make(tickets, {
+      project: { ...on, wipLimit: 2 },
+      sessions: [
+        finished('a', 'octo/shop#8'),
+        finished('done', 'octo/shop#6'),
+        finished('removed', 'octo/shop#7', { removedAt: '2026-12-01T00:00:00.000Z' }),
+        finished('click', 'octo/shop#7', { startedBy: undefined })
+      ]
+    })
+    await t.pilot.run('p1')
+    expect(started(t.fakes)).toEqual(['octo/shop#1'])
+  })
+
+  it('starts nothing while a Plan queue runs, but still ends a merged session', async () => {
+    const cleanUp = vi.fn<Ctx['cleanUp']>(async () => ({ removed: true }))
+    const t = make([labeled(1), ticket({ key: 'octo/shop#9', number: 9, status: 'Done' })], {
+      sessions: [session({ id: 'm', ticketKey: 'octo/shop#9', afterMerge: { from: 0 } })],
+      over: { paused: () => true, cleanUp }
+    })
+    await t.pilot.run('p1')
+    expect(t.fakes.start).not.toHaveBeenCalled()
+    expect(cleanUp).toHaveBeenCalledWith('m', true)
+  })
+
+  it.each(['checkStart', 'checkReady', 'overlap'] as const)(
+    'shows an error %s throws, and tries the ticket again at the next sync',
+    async (name) => {
+      const t = make([labeled(1)], {
+        fakes: {
+          checkStart: vi.fn<Ctx['checkStart']>(async () => ({
+            triage: false,
+            problems: [],
+            overlap: [],
+            ready: true
+          }))
+        }
+      })
+      t.fakes[name].mockRejectedValueOnce(new Error('network down'))
+      await t.pilot.run('p1')
+      expect(t.failures()).toEqual([expect.objectContaining({ reason: 'network down' })])
+      expect(t.failures()[0].seen).toBeUndefined()
+      await t.pilot.run('p1')
+      expect(started(t.fakes)).toEqual(['octo/shop#1'])
+    }
+  )
+
+  it('keeps a merged session whose saved draft or send makes it busy, even when finished', async () => {
+    const cleanUp = vi.fn<Ctx['cleanUp']>(async () => ({ removed: true }))
+    const s = session({ ticketKey: 'octo/shop#9', state: 'finished', afterMerge: { from: 0 } })
+    const t = make([ticket({ key: 'octo/shop#9', number: 9, status: 'Done' })], {
+      sessions: [s],
+      over: { busy: async () => true, cleanUp }
+    })
+    await t.pilot.run('p1')
+    expect(cleanUp).not.toHaveBeenCalled()
+    expect(s.afterMerge).toBeDefined()
+  })
+
+  it('leaves an older session on the same worktree waiting while the newer one is busy', async () => {
+    const cleanUp = vi.fn<Ctx['cleanUp']>(async () => ({ removed: true }))
+    const old = session({
+      id: 'old',
+      ticketKey: 'octo/shop#9',
+      state: 'finished',
+      afterMerge: { from: 0 }
+    })
+    const newer = session({
+      id: 'new',
+      ticketKey: 'octo/shop#9',
+      startedAt: '2026-10-25T00:00:00.000Z',
+      afterMerge: { from: 0 }
+    })
+    let busy = true
+    const t = make([ticket({ key: 'octo/shop#9', number: 9, status: 'Done' })], {
+      sessions: [old, newer],
+      over: { busy: async (s) => busy && s.id === 'new', cleanUp }
+    })
+    await t.pilot.run('p1')
+    expect(cleanUp).not.toHaveBeenCalled()
+    expect(old.afterMerge).toBeDefined()
+    busy = false
+    await t.pilot.run('p1')
+    expect(cleanUp.mock.calls.map((c) => c[0])).toEqual(['new', 'old'])
   })
 })

@@ -43,10 +43,10 @@ const open = (ts: Ticket[]): { key: string; number: number; title: string }[] =>
   ts.map(({ key, number, title }) => ({ key, number, title }))
 
 describe('parseQueuePlan', () => {
-  it('orders the tickets by their links, keeps board order for ties, and marks what Apply adds', () => {
+  it('orders the tickets by their links, then in start order, and marks what Apply adds', () => {
     const t38 = ticket(38)
-    const t41 = ticket(41)
-    const t43 = ticket(43, { labels: [{ name: 'area: api', color: '' }] })
+    const t41 = ticket(41, { createdAt: '2026-09-01T00:00:00.000Z' })
+    const t43 = ticket(43, { labels: [{ name: 'area: api', color: '' }], priority: 1 })
     const t44 = ticket(44, { blockedBy: [ref(t38)] })
     const set = [t44, t41, t38, t43]
     const result = parseQueuePlan(
@@ -58,7 +58,7 @@ describe('parseQueuePlan', () => {
       ]),
       { set, all: set, areas: [api, web], open: open(set), service: 'GitHub' }
     )
-    expect(result.tickets.map((t) => t.number)).toEqual([38, 43, 44, 41])
+    expect(result.tickets.map((t) => t.number)).toEqual([43, 38, 41, 44])
     expect(result.tickets.find((t) => t.number === 44)).toEqual({
       key: 'octo/shop#44',
       number: 44,

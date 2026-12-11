@@ -499,8 +499,12 @@ refusal, a notification title, or a format example.
 
 - After each sync, and each minute's check, even with the window hidden or closed, an Autopilot
   project starts its **To do** tickets that have its label, case ignored, while it
-  has fewer live ticket sessions than its limit. A session at **Needs you** or a start in setup counts; one whose
-  ticket is done doesn't. A ticket with any session is skipped.
+  has fewer unfinished ticket sessions than its limit. A live session, one at **Needs you**, a start in setup, and a
+  finished session Autopilot started that keeps its worktree and whose ticket isn't done count; a live one whose
+  ticket is done doesn't. A ticket with a session that still has its worktree is skipped.
+- Right before it launches a session, after the checks, Autopilot checks again that it's on, the ticket is still a
+  labeled **To do** ticket without a session, and the limit has room, and otherwise starts nothing and records
+  nothing. It starts nothing while a **Plan queue** plans or applies in that project.
 - Autopilot starts tickets by priority, oldest first within the same priority, and tickets with
   no priority last, oldest first. Priority is Linear's or Jira's, or on a GitHub Projects board a single-select field named
   Priority, case ignored, ranked in the order the board lists its options.
@@ -510,11 +514,13 @@ refusal, a notification title, or a format example.
   repo.
 - **Plan queue** in an Autopilot project's board header asks Claude, in one run, for an area for
   each labeled **To do** ticket without one and the missing **Blocked by** links between them and
-  other open tickets, listed in the order they can start. **Apply** writes them as triage does. A
+  other open tickets, listed in the order they can start, then in Autopilot's start order. **Apply** writes them as
+  triage does, and skips a planned ticket that left the queue when it has nothing to write. A
   plan whose links would close a cycle is refused, and so are labeled tickets from more than one
   GitHub repo. **Apply** first checks that no ticket's area changed since the plan.
 - A refused ticket is tried again only after it, its blockers, or the work it could overlap
-  change. The session panel shows "Started by Autopilot" until you resume the session.
+  change. An error from a check itself, such as a network failure, shows in the list too, but the ticket
+  is tried again at the next sync. The session panel shows "Started by Autopilot" until you resume the session.
 - In an Autopilot project, a ticket session's rules tell it to turn on auto-merge after it opens
   its pull request, so GitHub merges it after its required checks pass. Each start and resume first
   checks that the ticket's repo allows auto-merge and its default branch requires checks, through
@@ -1106,8 +1112,9 @@ refusal, a notification title, or a format example.
   shows.
 - In an Autopilot project, after a sync sees a ticket merged and Done, Sandtable ends its session
   and removes the worktree, as **End session and remove worktree** does. It waits while Claude
-  runs, reviews, or asks, or while the composer or terminal prompt holds text, and skips a session
-  that got a message after that sync or whose ticket left Done. A refused removal shows "Autopilot
+  runs, reviews, or asks, while a message is being sent or the session resumes, or while the composer
+  or terminal prompt holds text, and skips a session that got a message after that sync or whose ticket
+  left Done. An older session on the same worktree waits until the newer one is handled. A refused removal shows "Autopilot
   couldn't remove the worktree" and why on the card.
 - Nothing else ends a session or removes a session's worktree on its own.
 

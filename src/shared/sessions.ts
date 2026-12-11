@@ -1,6 +1,6 @@
 import { columnFor } from './columns'
 import { sameRepo } from './repo'
-import type { Project, ProjectRepo, SessionRecord, SessionState, StatusMap } from './types'
+import type { Project, ProjectRepo, SessionRecord, SessionState, StatusMap, Ticket } from './types'
 
 /** A card or ticket state: a session state, a done ticket whose session is open, or a failed folder check. */
 export type CardState = SessionState | 'doneOpen' | 'cantStart'
@@ -18,6 +18,10 @@ export const STATE_LABELS: Record<CardState, string> = {
   doneOpen: 'Done, session open',
   cantStart: "Can't start"
 }
+
+/** Autopilot's start order: by priority, then oldest first, with unprioritized tickets last. */
+export const byPriority = (a: Ticket, b: Ticket): number =>
+  (a.priority ?? Infinity) - (b.priority ?? Infinity) || a.createdAt.localeCompare(b.createdAt)
 
 /** The `startedBy` of a session Autopilot started. */
 export const AUTOPILOT = 'autopilot'

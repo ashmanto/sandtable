@@ -71,6 +71,17 @@ describe('QueuePlanDialog', () => {
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 
+  it('keeps Cancel and Escape from closing while Apply writes', async () => {
+    vi.mocked(api.tickets.planQueue).mockResolvedValue(plan)
+    vi.mocked(api.tickets.applyQueuePlan).mockReturnValue(new Promise(() => undefined))
+    const { onClose } = open()
+    await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+    expect(await screen.findByRole('button', { name: 'Applying' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('turns Apply off when the plan writes nothing', async () => {
     vi.mocked(api.tickets.planQueue).mockResolvedValue({
       ...plan,

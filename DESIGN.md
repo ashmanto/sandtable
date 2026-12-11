@@ -693,7 +693,7 @@ them through Tailwind classes and never name a raw color.
     "After #<n>, #<n>" in 11 px `fg-3` lists its open blockers, a new one in `added` with "(new)".
     Rows have 8 px of padding above and below, with a 1 px `line` rule between them. **New area labels** and
     Claude's reason in `fg-2` follow, and **Apply** ("Applying" while it works) writes the plan and
-    closes the dialog.
+    closes the dialog. While it works, **Cancel** is off and Escape doesn't close the dialog.
   - "Couldn't plan the queue", "Couldn't apply the plan", or "Couldn't refresh the board" when
     the plan was written but the sync after it failed, with the error in `danger` and **Try
     again**, which plans again. A failed write names the tickets already written.

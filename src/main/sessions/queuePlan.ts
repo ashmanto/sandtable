@@ -1,4 +1,5 @@
 import { areaOf } from '../../shared/areas'
+import { byPriority } from '../../shared/sessions'
 import { ticketLabel, type Service } from '../../shared/repo'
 import type { Area, QueuePlan, Ticket } from '../../shared/types'
 import { oneLine, openingPrompt, parseAnswer } from './claudeLaunch'
@@ -178,8 +179,8 @@ export function parseQueuePlan(
   }
   return {
     tickets: planned
-      .map(({ t, area, addArea }, index) => ({ t, area, addArea, index, depth: depthOf(t.key) }))
-      .sort((a, b) => a.depth - b.depth || a.index - b.index)
+      .map(({ t, area, addArea }) => ({ t, area, addArea, depth: depthOf(t.key) }))
+      .sort((a, b) => a.depth - b.depth || byPriority(a.t, b.t))
       .map(({ t, area, addArea }) => ({
         key: t.key,
         number: t.number,

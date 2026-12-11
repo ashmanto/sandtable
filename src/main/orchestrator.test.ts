@@ -8245,6 +8245,7 @@ describe('after an Autopilot ticket merges', () => {
 
   it("removes a finished session's worktree too", async () => {
     const { t } = await ready({ live: false })
+    t.deps.tmux.captureTmux.mockRejectedValue(new Error("can't find session"))
     await synced(t)
     await vi.waitFor(() => expect(t.orch.session('s1')?.removedAt).toBeDefined())
   })
@@ -8322,6 +8323,24 @@ describe('after an Autopilot ticket merges', () => {
   ])('waits while the session holds %s', async (_, hold) => {
     const { t } = await ready()
     hold(t)
+    await synced(t)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.afterMerge).toBeDefined()
+  })
+
+  it("keeps a finished session's worktree while its composer holds a draft", async () => {
+    const { t } = await ready({ live: false })
+    t.deps.draft.mockResolvedValue({ text: 'more', images: [] })
+    await synced(t)
+    expect(t.deps.git.removeWorktree).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.afterMerge).toBeDefined()
+  })
+
+  it('waits while a message is being sent to the session', async () => {
+    const { t } = await ready()
+    t.deps.tmux.pasteTmux.mockReturnValueOnce(new Promise(() => undefined))
+    void t.orch.send('s1', 'one more thing')
+    await vi.waitFor(() => expect(t.deps.tmux.pasteTmux).toHaveBeenCalled())
     await synced(t)
     expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
     expect(t.orch.session('s1')?.afterMerge).toBeDefined()
@@ -8538,10 +8557,39 @@ describe('queue plan', () => {
       'Autopilot is off for this project'
     )
     const t = await ready({ tickets: [one] })
-    await expect(t.orch.applyQueuePlan('p1', plan([]))).rejects.toThrow(
+    const written: QueuePlan = {
+      ...plan([]),
+      tickets: plan([]).tickets.map((x) => ({ ...x, addArea: true }))
+    }
+    await expect(t.orch.applyQueuePlan('p1', written)).rejects.toThrow(
       'The plan has a ticket that is no longer in the queue. Plan it again.'
     )
     expect(t.deps.areas.apply).not.toHaveBeenCalled()
+  })
+
+  it('skips a planned ticket that left the queue when Apply writes nothing to it', async () => {
+    const t = await ready({ tickets: [one, { ...twoSet, status: 'In Progress' }, free] })
+    await t.orch.applyQueuePlan('p1', plan([]))
+    expect(t.deps.areas.apply.mock.calls).toEqual([
+      ['octo/shop', 1, { area: 'area: sessions', newAreas: [], blockedBy: [], reason: 'r' }]
+    ])
+  })
+
+  it('holds Autopilot starts while Apply writes, and starts again after', async () => {
+    const t = await ready({ tickets: [one, twoSet] })
+    let release = (): void => undefined
+    t.deps.areas.apply.mockReturnValueOnce(new Promise((resolve) => (release = resolve)))
+    const applied = t.orch.applyQueuePlan('p1', plan([]))
+    await vi.waitFor(() => expect(t.deps.areas.apply).toHaveBeenCalled())
+    await t.orch.saveProject({ ...pilot, wipLimit: 2, readyCheck: false })
+    await t.orch.sync('p1')
+    await new Promise((r) => setTimeout(r, 500))
+    expect((await t.orch.getBoard('p1')).sessions).toEqual([])
+    release()
+    await applied
+    await vi.waitFor(async () =>
+      expect((await t.orch.getBoard('p1')).sessions.map((x) => x.ticketKey)).toEqual([twoSet.key])
+    )
   })
 
   it("refuses a plan when a ticket's area changed since it, before any write", async () => {
