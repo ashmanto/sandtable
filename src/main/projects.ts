@@ -10,6 +10,7 @@ import type {
 } from '../shared/types'
 import { withGroup } from '../shared/types'
 import { isApp } from '../shared/editors'
+import { rulesProblem } from '../shared/routines'
 import { isSandboxDomain } from '../shared/sandbox'
 import { findRepo } from '../shared/repo'
 import { instructionsBytes, keptInstructions, MAX_INSTRUCTIONS_BYTES } from '../shared/instructions'
@@ -133,6 +134,14 @@ export function createProjects(ctx: ProjectsContext): ProjectsApi {
       if (project.editor !== undefined && typeof project.editor !== 'string')
         throw new Error('Not an editor')
       if (!isApp(project.editor)) delete project.editor
+      if (project.allow !== undefined) {
+        if (!Array.isArray(project.allow)) throw new Error('Not a rule list')
+        const problem = rulesProblem(project.allow)
+        if (problem) throw new Error(problem)
+        const rules = project.allow.map((r) => r.trim()).filter(Boolean)
+        if (rules.length > 0) project.allow = rules
+        else delete project.allow
+      }
       if (project.sandbox !== undefined && project.sandbox !== true)
         throw new Error('Not a sandbox choice')
       if (project.sandboxDomains !== undefined && !Array.isArray(project.sandboxDomains))

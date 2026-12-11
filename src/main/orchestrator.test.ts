@@ -7736,6 +7736,66 @@ describe('Sandbox commands', () => {
   })
 })
 
+describe("a project's allowed rules", () => {
+  const allowing: Project = { ...project, allow: ['Bash(npm test)'] }
+  const allowOf = (t: ReturnType<typeof setup>, id: string): string[] =>
+    JSON.parse(readFileSync(join(t.dataDir, 'settings', `${id}.json`), 'utf8')).permissions
+      ?.allow ?? []
+
+  it('allows them in a ticket session at start and at resume', async () => {
+    const t = setup({ projects: [allowing] })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await t.orch.start('p1', 'octo/shop#147')
+    const [s] = (await t.orch.getBoard('p1')).sessions
+    expect(allowOf(t, s.id)).toContain('Bash(npm test)')
+    const r = setup({
+      projects: [allowing],
+      sessions: [session({ state: 'finished', worktrees: [tempWorktree()] })]
+    })
+    await r.orch.reconnect()
+    await r.orch.resume('s1')
+    expect(allowOf(r, 's1')).toContain('Bash(npm test)')
+  })
+
+  it('leaves them out of a session without a ticket', async () => {
+    const t = setup({ projects: [allowing] })
+    await t.orch.reconnect()
+    const id = await t.orch.create('p1', 'octo/shop', false)
+    expect(allowOf(t, id)).not.toContain('Bash(npm test)')
+  })
+
+  it('leaves them out when a session without a ticket resumes', async () => {
+    const t = setup({
+      projects: [allowing],
+      sessions: [session({ state: 'finished', ticketKey: undefined, worktrees: [tempWorktree()] })]
+    })
+    await t.orch.reconnect()
+    await t.orch.resume('s1')
+    expect(allowOf(t, 's1')).not.toContain('Bash(npm test)')
+  })
+
+  it('saves the rules trimmed, and no list when none is left', async () => {
+    const t = setup()
+    await t.orch.reconnect()
+    await t.orch.saveProject({ ...project, allow: [' Read ', ''] })
+    expect((await t.orch.listProjects())[0].allow).toEqual(['Read'])
+    await t.orch.saveProject({ ...project, allow: [' '] })
+    expect((await t.orch.listProjects())[0]).not.toHaveProperty('allow')
+    await expect(
+      t.orch.saveProject({ ...project, allow: 'Read' as unknown as string[] })
+    ).rejects.toThrow('Not a rule list')
+  })
+
+  it.each(['Bash', 'Bash(*)', 'Bash(sh:*)'])('refuses to save %s', async (rule) => {
+    const t = setup()
+    await t.orch.reconnect()
+    await expect(t.orch.saveProject({ ...project, allow: [rule] })).rejects.toThrow(
+      'lets the session run any command'
+    )
+  })
+})
+
 describe('sandtable CLI sockets', () => {
   const settingsOf = (
     t: ReturnType<typeof setup>,

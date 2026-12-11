@@ -21,12 +21,12 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { Textarea } from '@/components/ui/textarea'
 import { cn, errorMessage } from '@/lib/utils'
 import { findRepo } from '../../../shared/repo'
 import {
   capProblem,
   DEFAULT_DAILY_CAP,
+  rulesOf,
   rulesProblem,
   scheduleLabel
 } from '../../../shared/routines'
@@ -45,6 +45,7 @@ import {
 } from '../../../shared/types'
 import { FieldHeading, MessageField, RepoPicker, WherePicker } from './RadioBox'
 import { RoutineChat } from './RoutineChat'
+import { RulesField } from './RulesField'
 import { Segmented } from './Segmented'
 import { chip } from './TicketCard'
 
@@ -174,11 +175,7 @@ export function RoutineEditor({
   const [offers, setOffers] = useState<Partial<RoutineProposal>>({})
   const [chatting, setChatting] = useState(false)
   const path = project.repos.find((r) => r.github === github)?.path
-  const rules = allow
-    .split('\n')
-    .map((rule) => rule.trim())
-    .filter(Boolean)
-  const ruleProblem = rulesProblem(rules)
+  const rules = rulesOf(allow)
   const on = {
     ...(label.trim() && { label: label.trim() }),
     ...(checksFail && { checksFail: true as const })
@@ -405,26 +402,15 @@ export function RoutineEditor({
               <FieldHeading htmlFor="routine-allow" mark={mark('allow')}>
                 Allowed without asking
               </FieldHeading>
-              <Textarea
+              <RulesField
                 id="routine-allow"
-                aria-describedby="routine-allow-help"
-                placeholder="Bash(npm outdated)"
-                spellCheck={false}
-                rows={2}
-                className="max-h-40 font-mono"
                 value={allow}
-                onChange={(e) => {
+                onChange={(text) => {
                   edit('allow')
-                  setAllow(e.target.value)
+                  setAllow(text)
                 }}
+                help="One permission rule per line, such as Bash(npm audit:*). Only this routine's sessions you start or schedule use them without asking."
               />
-              <p
-                id="routine-allow-help"
-                className={cn('text-xs', ruleProblem ? 'text-danger' : 'text-fg-2')}
-              >
-                {ruleProblem ??
-                  "One permission rule per line, such as Bash(npm audit:*). Only this routine's sessions you start or schedule use them without asking."}
-              </p>
               {offer('allow')}
             </div>
             <div className="flex flex-col gap-1.5">

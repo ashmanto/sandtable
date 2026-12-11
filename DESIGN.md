@@ -2283,7 +2283,11 @@ them through Tailwind classes and never name a raw color.
   off for each session in its side panel." in 11 px `fg-2`, its description. An **Autopilot** row
   follows, also with no **Edit**: a switch named "Autopilot", off unless the project saved it on,
   beside "Marks this project for Autopilot. Turn on Automatic review and Sandbox commands with it."
-  in 11 px `fg-2`, its description. A **Sandbox commands** row follows, also with no
+  in 11 px `fg-2`, its description. An **Allowed without asking** row follows, also with no
+  **Edit**: the routine editor's monospace textarea, named "Allowed without asking", with "One
+  permission rule per line, such as Bash(npm test). This project's ticket sessions use them
+  without asking." in 11 px `fg-2` under it, which a refusal replaces in `danger`. A **Sandbox
+  commands** row follows, also with no
   **Edit**: a switch named "Sandbox commands", off unless the project saved it on, beside a
   description in 11 px `fg-2` that says what a sandboxed command can't do, that SSH remotes, Docker,
   and tmux don't work there, and that routines aren't sandboxed. While it's on, an **Allowed

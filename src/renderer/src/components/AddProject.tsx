@@ -23,6 +23,7 @@ import { Problem, Spinner, StepFlow } from './StepFlow'
 import { EmojiPicker } from './EmojiPicker'
 import { ProjectTile } from './ProjectTile'
 import { InstructionsField } from './InstructionsField'
+import { RulesField } from './RulesField'
 import { BoardColumns, BoardReview, BoardStep } from './BoardStep'
 import { JiraReview, JiraStep } from './JiraStep'
 import { useBoardSource } from '../hooks/useBoardSource'
@@ -46,6 +47,7 @@ import {
   MAX_INSTRUCTIONS_BYTES
 } from '../../../shared/instructions'
 import { sameRepo } from '../../../shared/repo'
+import { rulesOf, rulesProblem } from '../../../shared/routines'
 import { isSandboxDomain, sandboxDomains } from '../../../shared/sandbox'
 import { appName, isApp } from '../../../shared/editors'
 import {
@@ -177,6 +179,7 @@ export function AddProject({
   const [readyCheck, setReadyCheck] = useState(project?.readyCheck !== false)
   const [autoReview, setAutoReview] = useState(!!project?.autoReview)
   const [autopilot, setAutopilot] = useState(!!project?.autopilot)
+  const [allow, setAllow] = useState(project?.allow?.join('\n') ?? '')
   const [sandbox, setSandbox] = useState(!!project?.sandbox)
   const [domains, setDomains] = useState(project?.sandboxDomains?.join(', ') ?? '')
   const [instructions, setInstructions] = useState(project?.instructions)
@@ -371,6 +374,9 @@ export function AddProject({
       : []
     const wrong = sandboxDomains.find((d) => !isSandboxDomain(d))
     if (wrong) return setError(`Not a domain: ${wrong}. Type host names such as pypi.org.`)
+    const rules = rulesOf(allow)
+    const ruleProblem = rulesProblem(rules)
+    if (ruleProblem) return setError(ruleProblem)
     setSaving(true)
     const kept = keptInstructions(instructions)
     const saved: Project = {
@@ -394,6 +400,7 @@ export function AddProject({
       ...(!readyCheck && { readyCheck: false as const }),
       ...(autoReview && { autoReview: true as const }),
       ...(autopilot && { autopilot: true as const }),
+      ...(rules.length > 0 && { allow: rules }),
       ...(sandbox && { sandbox: true as const }),
       ...(sandboxDomains.length > 0 && { sandboxDomains: [...new Set(sandboxDomains)] }),
       ...(kept && { instructions: kept })
@@ -1069,6 +1076,17 @@ export function AddProject({
               it.
             </span>
           </div>
+        )}
+        {row(
+          'Allowed without asking',
+          null,
+          <RulesField
+            id="project-allow"
+            label="Allowed without asking"
+            value={allow}
+            onChange={setAllow}
+            help="One permission rule per line, such as Bash(npm test). This project's ticket sessions use them without asking."
+          />
         )}
         {row(
           'Sandbox commands',

@@ -16,6 +16,8 @@ refusal, a notification title, or a format example.
 - A Jira project goes through an Atlassian account that you add once per site.
 - Each repo's folder is picked with the macOS folder dialog and refused unless one of its git
   remotes points at that repo.
+- A project can list permission rules its ticket sessions use without asking. See
+  [Allowed rules](#allowed-rules).
 - On the review step, a project can get an optional emoji icon from a searchable,
   keyboard-usable grid that works offline.
 - A project can hold your own instructions for its ticket sessions, for every ticket and per
@@ -1315,11 +1317,14 @@ refusal, a notification title, or a format example.
   such as `Bash(npm outdated)` or `Read`.
 - Only that routine's sessions, started on schedule or by you, use those rules without asking.
   Runs started by a label or failing checks don't.
+- A project's **Allowed without asking** field, on the **Review** step, takes the same rules for
+  its ticket sessions, at start and at **Resume**. Its sessions without a ticket and its routines
+  don't use them.
 - Sandtable passes the rules in the session's own `--settings` file and never changes the repo's
   `.claude/settings.json`.
-- Saving refuses a rule that isn't permission syntax, or one that lets a session run any command,
-  such as `Bash`, `Bash(*)`, or a wildcard rule for a known runner of other commands, such as
-  `Bash(sh:*)` or `Bash(npm:*)`.
+- Saving a routine or a project refuses a rule that isn't permission syntax, or one that lets a
+  session run any command, such as `Bash`, `Bash(*)`, or a wildcard rule for a known runner of
+  other commands, such as `Bash(sh:*)` or `Bash(npm:*)`.
 - The refused runners include `Bash(/usr/bin/env:*)`, `Bash(node *)`, `Bash(nice -n 5 sh:*)`, and a
   prefix of a runner such as `Bash(s*)`.
 - The check knows a list of runners, so it can't catch every way to run any command, such as a git

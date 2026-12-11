@@ -80,6 +80,7 @@ export type Project = {
   readyCheck?: false
   autoReview?: true
   autopilot?: true
+  allow?: string[]
   sandbox?: true
   sandboxDomains?: string[]
   instructions?: { all?: string; labels?: { label: string; text: string }[] }

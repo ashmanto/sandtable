@@ -497,7 +497,11 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
           remoteControl: s.remoteControl,
           model: s.model,
           effort: s.effort,
-          allow: s.trigger ? undefined : ctx.routines().find((r) => r.id === s.routineId)?.allow,
+          allow: s.ticketKey
+            ? project.allow
+            : s.trigger
+              ? undefined
+              : ctx.routines().find((r) => r.id === s.routineId)?.allow,
           sandbox,
           repoPaths: repoPathsOf(s)
         },
@@ -799,6 +803,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
               sessionId: id,
               name: shortName(ticketKey),
               addDirs: worktrees.slice(1),
+              allow: project.allow,
               prompt: openingPrompt(ticket, serviceOf(project), note),
               ...(plan && { permissionMode: 'plan' as const })
             },

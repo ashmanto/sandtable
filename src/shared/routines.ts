@@ -80,6 +80,13 @@ const ruleProblem = (rule: unknown): string | null => {
     : null
 }
 
+/** The non-empty lines of an allowed rules field. */
+export const rulesOf = (text: string): string[] =>
+  text
+    .split('\n')
+    .map((rule) => rule.trim())
+    .filter(Boolean)
+
 /** The first allowed rule's problem, or null when every rule is usable. */
 export function rulesProblem(rules: unknown[]): string | null {
   for (const rule of rules) {

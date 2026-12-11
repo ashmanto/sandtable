@@ -1548,6 +1548,27 @@ describe('AddProject', () => {
     expect(api.projects.save).toHaveBeenLastCalledWith(project)
   })
 
+  it('saves the rules ticket sessions may use without asking, and refuses one that runs any command', async () => {
+    const { rerender } = render(<AddProject {...props} project={project} />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    const rules = screen.getByRole('textbox', { name: 'Allowed without asking' })
+    expect(rules).toHaveAccessibleDescription(/ticket sessions/)
+    await userEvent.type(rules, 'Bash(npm test){Enter}Bash(*)')
+    expect(rules).toHaveAccessibleDescription(/lets the session run any command/)
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).not.toHaveBeenCalled()
+    await userEvent.type(rules, '{Backspace>8}')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).toHaveBeenCalledWith({ ...project, allow: ['Bash(npm test)'] })
+    rerender(
+      <AddProject {...props} project={{ ...project, allow: ['Bash(npm test)'] }} key="again" />
+    )
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    expect(screen.getByRole('textbox', { name: 'Allowed without asking' })).toHaveValue(
+      'Bash(npm test)'
+    )
+  })
+
   it('leaves commands unsandboxed by default, and saves the sandbox with its extra domains', async () => {
     const { rerender } = render(<AddProject {...props} project={project} />)
     await userEvent.click(screen.getByRole('button', { name: /Review/ }))
