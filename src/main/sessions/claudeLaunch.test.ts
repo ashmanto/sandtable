@@ -1415,17 +1415,23 @@ describe('sessionRules auto-merge', () => {
       repo: 'octo/shop',
       ticket: '#46',
       worktree: true,
-      merge: { method: 'rebase', base: 'main' },
+      merge: { method: 'rebase', base: 'main', auto: true },
       ...t
     })
-    const rule = mergeRule({ method: 'rebase', base: 'main' }, 'octo/shop')
+    const rule = mergeRule({ method: 'rebase', base: 'main', auto: true }, 'octo/shop')
     expect(r).toContain(rule)
     expect(r.indexOf(rule)).toBeGreaterThan(r.indexOf(CHECKS_RULE))
   })
 
   it('names the base and the method and keeps the session from merging another way', () => {
-    expect(mergeRule({ method: 'squash', base: 'trunk' }, 'octo/shop')).toBe(
+    expect(mergeRule({ method: 'squash', base: 'trunk', auto: true }, 'octo/shop')).toBe(
       "- Open the pull request in octo/shop against trunk with `gh pr create --base 'trunk'`. Then turn on auto-merge for that pull request, and no other, with `gh pr merge --auto --squash`, and never merge it another way. Leave pull requests in other repos for the user to merge. GitHub merges it after its required checks pass. When its checks pass, run `gh pr view --json state --jq .state` each minute, for up to 10 minutes, until it prints MERGED, then finish the issue as these rules say."
+    )
+  })
+
+  it("tells a session whose repo can't auto-merge to open the pull request and wait for Sandtable to merge it", () => {
+    expect(mergeRule({ method: 'squash', base: 'trunk', auto: false }, 'octo/shop')).toBe(
+      "- Open the pull request in octo/shop against trunk with `gh pr create --base 'trunk'`, and never merge it. Sandtable merges it after its checks pass and the automatic review of its last commit ends clean. Leave pull requests in other repos for the user to merge. When its checks pass, run `gh pr view --json state --jq .state` each minute, for up to 10 minutes, until it prints MERGED, then finish the issue as these rules say."
     )
   })
 
@@ -1434,7 +1440,11 @@ describe('sessionRules auto-merge', () => {
       'gh pr merge'
     )
     expect(
-      sessionRules({ repo: 'octo/shop', worktree: true, merge: { method: 'squash', base: 'main' } })
+      sessionRules({
+        repo: 'octo/shop',
+        worktree: true,
+        merge: { method: 'squash', base: 'main', auto: true }
+      })
     ).not.toContain('gh pr merge')
   })
 })

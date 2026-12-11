@@ -1,5 +1,5 @@
 import { columnFor } from './columns'
-import { sameRepo } from './repo'
+import { isTrackerKey, parseTicketKey, sameRepo } from './repo'
 import type { Project, ProjectRepo, SessionRecord, SessionState, StatusMap, Ticket } from './types'
 
 /** A card or ticket state: a session state, a done ticket whose session is open, or a failed folder check. */
@@ -70,6 +70,12 @@ export const sessionRepos = (repos: ProjectRepo[], s: SessionRecord): ProjectRep
   (s.checkout ? [s.checkout] : s.worktrees).flatMap(
     (dir) => repos.find((r) => r.path === dir || dir.startsWith(`${r.path}-wt.noindex/`)) ?? []
   )
+
+/** The repo a session works in: its GitHub ticket's repo, else its main worktree's or checkout's, else the project's first. */
+export const sessionRepo = (repos: ProjectRepo[], s: SessionRecord): string =>
+  (s.ticketKey && !isTrackerKey(s.ticketKey) ? parseTicketKey(s.ticketKey).repo : undefined) ??
+  (sessionRepos(repos, s)[0] ?? repos[0])?.github ??
+  ''
 
 /** The extra repos a new session on a ticket starts with: the previous session's, minus its old main and the new `mainRepo`. */
 export const previousExtras = (

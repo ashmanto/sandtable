@@ -97,6 +97,7 @@ it('marks a needsYou session finished when its tmux session ends', async () => {
     fingerprint: async () => '',
     failedLog: async () => '',
     autoMerge: async () => ({ problem: '' }),
+    mergePullRequest: async () => undefined,
     openFolder: async () => '',
     git: {
       ensureWorktree: vi.fn(),

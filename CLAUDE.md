@@ -81,7 +81,8 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
   `--append-system-prompt`.
 - A live session's hooks deny a tool call only when the session reached its token cap, or when a
   ticket session with **Automatic review** on tries to open a pull request before the gate opens,
-  or, in an Autopilot session told to turn on auto-merge, tries to push before the gate opens.
+  or, in an Autopilot session whose pull request merges automatically, tries to push before the
+  gate opens.
 - A worktree with uncommitted or unpushed changes is never removed, and `git worktree remove`
   never gets `--force`. Sandtable ends a session or removes a session's worktree on its own only
   in an Autopilot project, after a sync sees the session's ticket merged and Done, while the ticket
@@ -90,8 +91,12 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
 - External programs run with `execFile` or `spawn` and an argument array, never a shell string.
   The exceptions are the hook and status-line commands Claude Code runs, the `command -v` tool
   probe, the login-shell `PATH` read, and the worktree setup command.
-- Sandtable never merges a pull request. Only an Autopilot project's ticket session is told to turn
-  on auto-merge, only for its pull request in the repo Sandtable checked, and only when that repo
+- Sandtable merges a pull request only in an Autopilot project, only its ticket session's pull
+  request in the ticket's repo, only where GitHub's auto-merge can't be used, and only after every
+  check on its head commit passes, the automatic review ended clean on exactly that commit's files,
+  and GitHub reports it ready to merge, once per head commit and pinned to it with
+  `--match-head-commit`. Otherwise only an Autopilot project's ticket session is told to turn on
+  auto-merge, only for its pull request in the repo Sandtable checked, and only when that repo
   allows auto-merge, its default branch requires checks, and its settings and rulesets allow a
   common merge method.
 - Sandtable starts a ticket session on its own only in an Autopilot project, for a **To do**

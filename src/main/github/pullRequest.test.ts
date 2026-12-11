@@ -18,6 +18,8 @@ const answer = {
             nodes: [
               {
                 commit: {
+                  oid: 'c0ffee',
+                  tree: { oid: 'beef' },
                   statusCheckRollup: {
                     state: 'FAILURE',
                     contexts: {
@@ -153,6 +155,8 @@ describe('fetchPullRequests', () => {
         reviewDecision: 'changesRequested',
         stage: 'checksFailing',
         mergeable: 'MERGEABLE',
+        head: 'c0ffee',
+        tree: 'beef',
         checks: [
           {
             name: 'test',
@@ -241,7 +245,15 @@ describe('fetchPullRequests', () => {
     }
     const gql = vi.fn(async () => ({ repository: { pullRequests: { nodes: [pr] } } }))
     expect(await fetchPullRequests(gql, 'o/r', 'b')).toMatchObject([
-      { number: 13, reviewDecision: null, stage: 'conflicts', checks: [], threads: [] }
+      {
+        number: 13,
+        reviewDecision: null,
+        stage: 'conflicts',
+        head: '',
+        tree: '',
+        checks: [],
+        threads: []
+      }
     ])
   })
 

@@ -14,8 +14,8 @@ import type {
 } from '../../shared/types'
 import { AUTO_CHECK_SENDS, AUTO_REVIEW_ROUNDS } from '../../shared/types'
 import { anchorLine, findingsMessage } from '../../shared/findings'
-import { sessionRepos } from '../../shared/sessions'
-import type { Service } from '../../shared/repo'
+import { sessionRepo, sessionRepos } from '../../shared/sessions'
+import { sameRepo, type Service } from '../../shared/repo'
 import { sessionDraft } from '../../shared/drafts'
 import type { Orchestrator, OrchestratorDeps } from '../orchestrator'
 import type { PrintRun } from './chat'
@@ -79,7 +79,10 @@ type ReviewLoop = Pick<
 
 /** Builds the review loop over the orchestrator's sessions and stored findings. */
 export function createReviewLoop(ctx: {
-  deps: Pick<OrchestratorDeps, 'tmux' | 'pullRequests' | 'failedLog' | 'draft'>
+  deps: Pick<
+    OrchestratorDeps,
+    'tmux' | 'pullRequests' | 'failedLog' | 'draft' | 'autoMerge' | 'mergePullRequest'
+  >
   now: () => Date
   findings: () => Finding[]
   setFindings: (next: Finding[]) => void
@@ -435,6 +438,36 @@ export function createReviewLoop(ctx: {
     }
   }
 
+  const mergeWhenReady = async (s: SessionRecord, read: PrsOf): Promise<void> => {
+    if (!s.ticketKey) return
+    const repo = sessionRepo(projectById(s.projectId).repos, s)
+    const ready = read.flatMap(({ worktree, prs }) =>
+      prs
+        .filter(
+          (pr) =>
+            sameRepo(pr.repo, repo) &&
+            pr.stage === 'readyToMerge' &&
+            !pr.threads.length &&
+            pr.checks.every((c) => c.state === 'passing') &&
+            pr.head &&
+            s.autoReview?.mergeTried !== pr.head
+        )
+        .map((pr) => ({ pr, line: s.worktrees.indexOf(worktree) }))
+    )
+    if (!ready.length) return
+    const gate = await gateText(s)
+    if (gate === null || gate === 'open') return
+    const pr = ready.find(({ pr, line }) => gate.split('\n')[line] === pr.tree)?.pr
+    if (!pr) return
+    const found = await deps.autoMerge(repo)
+    if (!('method' in found) || found.auto) return
+    autoOf(s).mergeTried = pr.head
+    await persist()
+    await deps
+      .mergePullRequest(repo, pr.number, found.method, pr.head)
+      .catch((err) => console.error(`Sandtable could not merge ${repo}#${pr.number}`, err))
+  }
+
   const addingPr = new Set<string>()
   const again = new Set<string>()
   const addPrFindings = async (s: SessionRecord): Promise<void> => {
@@ -498,7 +531,10 @@ export function createReviewLoop(ctx: {
     autoOf(s).prAsked = true
     const capped = (s.autoReview?.checkSends ?? 0) >= AUTO_CHECK_SENDS
     const ids = [...conflicts, ...(capped ? [] : checks)]
-    if (!ids.length) return askToPush(s)
+    if (!ids.length) {
+      await askToPush(s)
+      return mergeWhenReady(s, read)
+    }
     const sent = await sendTo(s, ids, true).catch(() => [])
     if (sent.some((f) => checks.includes(f.id))) {
       const auto = autoOf(s)

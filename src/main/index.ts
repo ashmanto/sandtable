@@ -49,7 +49,7 @@ import { createJiraCredentials, savedJiraRest } from './jira/credentials'
 import { jiraRest } from './jira/rest'
 import { fetchTicketDetails } from './github/ticketDetails'
 import { failedLog, fetchPullRequests } from './github/pullRequest'
-import { autoMerge } from './github/autoMerge'
+import { autoMerge, mergePullRequest } from './github/autoMerge'
 import { postComment } from './github/comments'
 import { registerIpc, reloadAfterCrash } from './ipc'
 import { createDockBadge } from './dockBadge'
@@ -385,6 +385,8 @@ async function start(): Promise<void> {
     fingerprint: (script, trees) => fingerprintTrees(run, script, trees),
     failedLog: (repo, jobId) => failedLog(run, tools.paths.gh ?? 'gh', repo, jobId),
     autoMerge: (repo) => autoMerge(run, tools.paths.gh ?? 'gh', repo),
+    mergePullRequest: (repo, number, method, head) =>
+      mergePullRequest(run, tools.paths.gh ?? 'gh', repo, number, method, head),
     openFolder: (folder, app) => (app ? openInEditor(app, folder) : shell.openPath(folder)),
     git: { ensureWorktree, removeWorktree, checkRemovable, changes: worktreeChanges },
     setup: { problem: ignoredProblem, copy: copyPaths, run: runSetup, suggest: suggestSetup },

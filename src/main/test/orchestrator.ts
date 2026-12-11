@@ -265,8 +265,10 @@ export function setup(
     failedLog: vi.fn<OrchestratorDeps['failedLog']>(async () => 'Error: expected 1'),
     autoMerge: vi.fn<OrchestratorDeps['autoMerge']>(async () => ({
       method: 'squash' as const,
-      base: 'main'
+      base: 'main',
+      auto: true
     })),
+    mergePullRequest: vi.fn<OrchestratorDeps['mergePullRequest']>(async () => undefined),
     openFolder: vi.fn<OrchestratorDeps['openFolder']>(async () => ''),
     git: {
       ensureWorktree: vi.fn<OrchestratorDeps['git']['ensureWorktree']>(async (repo, branch) => ({

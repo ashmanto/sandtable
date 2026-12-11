@@ -27,7 +27,7 @@ import {
   currentSession,
   isLive,
   sessionDir,
-  sessionRepos,
+  sessionRepo,
   tooLong
 } from '../shared/sessions'
 import { columnFor, statusMapOf } from '../shared/columns'
@@ -99,9 +99,6 @@ export const labelOf = (ticketKey: string): string =>
 
 /** A ticket key's last path part. */
 export const shortName = (ticketKey: string): string => ticketKey.split('/').pop() ?? ticketKey
-
-const checkoutRepo = (repos: ProjectRepo[], s: SessionRecord): string =>
-  (sessionRepos(repos, s)[0] ?? repos[0])?.github ?? ''
 
 const fetchWarning = (github: string, fetchError?: string): string | undefined =>
   fetchError &&
@@ -489,9 +486,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
       const project = projectById(s.projectId)
       const conversationId = (await conversationFiles(s)).pop()?.id ?? s.id
       const sandbox = s.routineId ? undefined : sandboxOf(project)
-      const ticket =
-        s.ticketKey && !isTrackerKey(s.ticketKey) ? parseTicketKey(s.ticketKey) : undefined
-      const repo = ticket?.repo ?? checkoutRepo(project.repos, s)
+      const repo = sessionRepo(project.repos, s)
       const merge = s.ticketKey ? await mergeOf(project, repo) : undefined
       launchedAt.set(s.id, now().getTime())
       await launch(

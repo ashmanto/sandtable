@@ -1548,19 +1548,22 @@ describe('AddProject', () => {
     expect(api.projects.save).toHaveBeenLastCalledWith(project)
   })
 
-  it("says which repos won't auto-merge, only while Autopilot is on", async () => {
+  it("says which repos Autopilot can't merge in, only while Autopilot is on", async () => {
     vi.mocked(api.projects.autoMerge).mockImplementation(async (repo) =>
-      repo === 'octo/shop' ? "Auto-merge is off in octo/shop's settings" : ''
+      repo === 'octo/shop' ? "Reading octo/shop's merge settings needs push access" : ''
     )
     render(<AddProject {...props} project={project} />)
     await userEvent.click(screen.getByRole('button', { name: /Review/ }))
     expect(api.projects.autoMerge).not.toHaveBeenCalled()
     const autopilot = screen.getByRole('switch', { name: 'Autopilot' })
     expect(autopilot).toHaveAccessibleDescription(/nobody reads the code before it merges/)
+    expect(autopilot).toHaveAccessibleDescription(
+      /merges their pull requests through GitHub's auto-merge when the repo allows it and requires checks, or otherwise merges them itself after the checks pass and the automatic review ends clean/
+    )
     await userEvent.click(autopilot)
     expect(
       await screen.findByText(
-        "Auto-merge is off in octo/shop's settings, so its pull requests wait for you to merge."
+        "Reading octo/shop's merge settings needs push access, so its pull requests wait for you to merge."
       )
     ).toBeVisible()
     expect(api.projects.autoMerge).toHaveBeenCalledWith('octo/shop-web')

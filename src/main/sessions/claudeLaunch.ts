@@ -570,9 +570,9 @@ export const CHECKS_RULE =
 const CLI_RULE =
   "- To work with another ticket in this project, run `sandtable start|status|wait|summary|info <ticket>`, such as `sandtable wait #12`. `start` runs Sandtable's Start checks and refuses with the reason when one finds something, and its checks can take several minutes, so run it in the background; tell the user, and don't work around it. `wait` returns after 9 minutes with exit code 3; run it again or in the background. Take another session's committed work with git from the branch `info` prints, and never write in its worktree. Its uncommitted work isn't reachable through git, so ask the user to have it committed rather than reading its worktree."
 
-/** The ticket rule that has a session open its pull request in repo against the base and turn on auto-merge for it, and only there. */
-export const mergeRule = ({ method, base }: AutoMerge, repo: string): string =>
-  `- Open the pull request in ${repo} against ${base} with \`gh pr create --base ${shellQuote(base)}\`. Then turn on auto-merge for that pull request, and no other, with \`gh pr merge --auto --${method}\`, and never merge it another way. Leave pull requests in other repos for the user to merge. GitHub merges it after its required checks pass. When its checks pass, run \`gh pr view --json state --jq .state\` each minute, for up to 10 minutes, until it prints MERGED, then finish the issue as these rules say.`
+/** The ticket rule that has a session open its pull request in repo against the base, turn on auto-merge for it only when `auto`, and wait for it to merge. */
+export const mergeRule = ({ method, base, auto }: AutoMerge, repo: string): string =>
+  `- Open the pull request in ${repo} against ${base} with \`gh pr create --base ${shellQuote(base)}\`${auto ? `. Then turn on auto-merge for that pull request, and no other, with \`gh pr merge --auto --${method}\`, and never merge it another way` : ', and never merge it. Sandtable merges it after its checks pass and the automatic review of its last commit ends clean'}. Leave pull requests in other repos for the user to merge.${auto ? ' GitHub merges it after its required checks pass.' : ''} When its checks pass, run \`gh pr view --json state --jq .state\` each minute, for up to 10 minutes, until it prints MERGED, then finish the issue as these rules say.`
 
 /** The system prompt that tells a session how to file and finish issues and stay in its worktree, then your instructions; `ticket` is its label, such as `#12` or `APP-12`. */
 export function sessionRules(opts: {

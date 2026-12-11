@@ -497,13 +497,25 @@ describe('auto-merge rule', () => {
   it("gives an Autopilot project's ticket session the repo's merge method", async () => {
     const { rules, t } = await started({ autopilot: true })
     expect(t.deps.autoMerge).toHaveBeenCalledWith('octo/shop')
-    expect(rules).toContain(mergeRule({ method: 'squash', base: 'main' }, 'octo/shop'))
+    expect(rules).toContain(mergeRule({ method: 'squash', base: 'main', auto: true }, 'octo/shop'))
+    expect(gateCommand(t)).toContain(' push ')
+  })
+
+  it("tells a session whose repo can't auto-merge that Sandtable merges, and still gates its pushes", async () => {
+    const t = setup({ projects: [{ ...project, autopilot: true }] })
+    t.deps.autoMerge.mockResolvedValue({ method: 'squash', base: 'main', auto: false })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await t.orch.start('p1', 'octo/shop#147')
+    expect(rulesOf(t.deps.tmux.startTmux.mock.calls[0][2])).toContain(
+      mergeRule({ method: 'squash', base: 'main', auto: false }, 'octo/shop')
+    )
     expect(gateCommand(t)).toContain(' push ')
   })
 
   it('leaves the rule out when the repo check names a problem', async () => {
     const t = setup({ projects: [{ ...project, autopilot: true }] })
-    t.deps.autoMerge.mockResolvedValue({ problem: 'Auto-merge is off' })
+    t.deps.autoMerge.mockResolvedValue({ problem: 'Needs push access' })
     await t.orch.reconnect()
     await t.orch.sync('p1')
     await t.orch.start('p1', 'octo/shop#147')
@@ -522,11 +534,11 @@ describe('auto-merge rule', () => {
       projects: [{ ...project, autopilot: true }],
       sessions: [session({ state: 'finished', worktrees: [tempDir('st-wt-')] })]
     })
-    t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main' })
+    t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: true })
     await t.orch.reconnect()
     await t.orch.resume('s1')
     expect(rulesOf(t.deps.tmux.startTmux.mock.calls[0][2])).toContain(
-      mergeRule({ method: 'rebase', base: 'main' }, 'octo/shop')
+      mergeRule({ method: 'rebase', base: 'main', auto: true }, 'octo/shop')
     )
   })
 })

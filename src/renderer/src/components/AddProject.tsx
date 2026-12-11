@@ -1089,12 +1089,14 @@ export function AddProject({
               <span id="autopilot-help" className="text-fg-2">
                 Starts To do tickets that have its label, after the Start checks pass, asks their
                 sessions to open the pull request or push after review, sends them pull request
-                conflicts and failing checks, continues them after a plan limit resets, has them
-                turn on auto-merge when the repo allows it and its default branch requires checks,
-                and ends them and removes their clean worktrees after the merge. Without a required
-                review, nobody reads the code before it merges. Turn on Automatic review and Sandbox
-                commands with it. Works only while Sandtable is open and the Mac is awake. Keep your
-                Mac awake while sessions run, in Settings, holds it awake only while a session runs.
+                conflicts and failing checks, continues them after a plan limit resets, and ends
+                them and removes their clean worktrees after the merge. It merges their pull
+                requests through GitHub&apos;s auto-merge when the repo allows it and requires
+                checks, or otherwise merges them itself after the checks pass and the automatic
+                review ends clean. Without a required review, nobody reads the code before it
+                merges. Turn on Automatic review and Sandbox commands with it. Works only while
+                Sandtable is open and the Mac is awake. Keep your Mac awake while sessions run, in
+                Settings, holds it awake only while a session runs.
               </span>
               {autopilot &&
                 mergeProblems.data?.filter(Boolean).map((p) => (

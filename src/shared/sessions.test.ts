@@ -4,6 +4,7 @@ import {
   isDoneOpen,
   previousExtras,
   repoName,
+  sessionRepo,
   sessionRepos,
   STATE_LABELS,
   ticketActions,
@@ -96,6 +97,23 @@ describe('sessionRepos', () => {
       sessionRepos(repos, { worktrees: [], checkout: '/r/a' } as unknown as SessionRecord)
     ).toEqual([repos[0]])
     expect(sessionRepos(repos, { worktrees: [] } as unknown as SessionRecord)).toEqual([])
+  })
+})
+
+describe('sessionRepo', () => {
+  const repos = [
+    { github: 'o/a', path: '/r/a' },
+    { github: 'o/b', path: '/r/b' }
+  ]
+  const of = (over: Partial<SessionRecord>): string =>
+    sessionRepo(repos, { worktrees: ['/r/b-wt.noindex/x'], ...over } as SessionRecord)
+
+  it("takes a GitHub ticket's repo, else the main worktree's, else the first project repo", () => {
+    expect(of({ ticketKey: 'o/c#12' })).toBe('o/c')
+    expect(of({ ticketKey: 'APP-12' })).toBe('o/b')
+    expect(of({})).toBe('o/b')
+    expect(of({ worktrees: [] })).toBe('o/a')
+    expect(sessionRepo([], { worktrees: [] } as unknown as SessionRecord)).toBe('')
   })
 })
 

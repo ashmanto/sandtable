@@ -11,10 +11,10 @@ const METHODS: [MergeMethod, string][] = [
   ['rebase', 'allow_rebase_merge']
 ]
 
-/** The merge method and the default branch a session's auto-merge uses. */
-export type AutoMerge = { method: MergeMethod; base: string }
+/** The merge method and default branch an Autopilot pull request merges with, and whether GitHub's auto-merge merges it after required checks. */
+export type AutoMerge = { method: MergeMethod; base: string; auto: boolean }
 
-/** The merge method and base a session's auto-merge uses in repo, or why the repo can't auto-merge after its required checks. */
+/** How an Autopilot pull request in repo merges, or why it can't. */
 export async function autoMerge(
   run: RunFn,
   gh: string,
@@ -31,11 +31,10 @@ export async function autoMerge(
     const r = await api(`repos/${repo}`)
     if (typeof r?.allow_auto_merge !== 'boolean')
       return { problem: `Reading ${repo}'s merge settings needs push access` }
-    if (!r.allow_auto_merge) return { problem: `Auto-merge is off in ${repo}'s settings` }
     const branch = encodeURIComponent(r.default_branch)
     const [b, rules] = await Promise.all([
       api(`repos/${repo}/branches/${branch}`),
-      api(`repos/${repo}/rules/branches/${branch}?per_page=100`)
+      api(`repos/${repo}/rules/branches/${branch}?per_page=100`).catch(() => [])
     ])
     const list: any[] = Array.isArray(rules) ? rules : []
     const classic = b?.protection?.required_status_checks
@@ -45,7 +44,6 @@ export async function autoMerge(
         (x) =>
           x?.type === 'required_status_checks' && x.parameters?.required_status_checks?.length > 0
       )
-    if (!required) return { problem: `${r.default_branch} in ${repo} has no required checks` }
     const allowed = list
       .filter(
         (x) => x?.type === 'pull_request' && Array.isArray(x.parameters?.allowed_merge_methods)
@@ -57,9 +55,23 @@ export async function autoMerge(
         r[flag] === true && allowed.every((a) => a.includes(m)) && !(linear && m === 'merge')
     )
     return found
-      ? { method: found[0], base: r.default_branch }
+      ? { method: found[0], base: r.default_branch, auto: r.allow_auto_merge && required }
       : { problem: `${repo}'s settings and rulesets allow no merge method in common` }
   } catch (err) {
     return { problem: `Couldn't read ${repo}'s merge settings: ${(err as Error).message}` }
   }
+}
+
+/** Merges pull request `number` in repo with `method`, only while its head is still `head`. */
+export async function mergePullRequest(
+  run: RunFn,
+  gh: string,
+  repo: string,
+  number: number,
+  method: MergeMethod,
+  head: string
+): Promise<void> {
+  const args = ['pr', 'merge', String(number), '-R', repo, `--${method}`]
+  const { stderr, code } = await run(gh, [...args, '--match-head-commit', head], undefined, 60_000)
+  if (code !== 0) throw new Error(stderr.trim() || `gh exited with code ${code}`)
 }

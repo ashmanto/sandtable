@@ -677,6 +677,8 @@ describe('automatic review', () => {
     reviewDecision: null,
     stage: 'checksFailing',
     mergeable: 'MERGEABLE',
+    head: 'c0ffee',
+    tree: 'tree',
     checks: [
       { name: 'test', state: 'failing', jobId: 501 },
       { name: 'lint', state: 'failing' },
@@ -2519,6 +2521,98 @@ describe('automatic review', () => {
       expect(pushes(t)).toBe(0)
     })
 
+    describe('merging', () => {
+      const ready: PullRequestState = {
+        ...pr,
+        stage: 'readyToMerge',
+        checks: [{ name: 'test', state: 'passing' }],
+        threads: []
+      }
+      const reviewed = async (
+        over: Partial<Project> = autopilot,
+        prs: PullRequestState[] = [ready]
+      ): Promise<ReturnType<typeof setup>> => {
+        const { t } = await gated({}, over)
+        t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: false })
+        t.deps.pullRequests.mockResolvedValue(prs)
+        await endTurn(t, 1)
+        await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+        return t
+      }
+      const merges = (t: ReturnType<typeof setup>): unknown[][] =>
+        t.deps.mergePullRequest.mock.calls
+
+      it("merges a ready pull request once per head after a clean review of its commit's files", async () => {
+        const t = await reviewed()
+        await syncOnce(t)
+        expect(t.deps.autoMerge).toHaveBeenLastCalledWith('octo/shop')
+        expect(merges(t)).toEqual([['octo/shop', 12, 'rebase', 'c0ffee']])
+        await t.orch.flush()
+        expect(t.saved().sessions[0].autoReview?.mergeTried).toBe('c0ffee')
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(1)
+      })
+
+      it('merges a pull request with no checks', async () => {
+        const t = await reviewed(autopilot, [{ ...ready, checks: [] }])
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(1)
+      })
+
+      it("logs a failed merge and doesn't retry it at the same head", async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        const t = await reviewed()
+        t.deps.mergePullRequest.mockRejectedValue(new Error('head moved'))
+        await syncOnce(t)
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(1)
+        expect(String(error.mock.calls.flat())).toContain('head moved')
+        error.mockRestore()
+      })
+
+      it.each<[string, Partial<Project>, PullRequestState, (t: ReturnType<typeof setup>) => void]>([
+        ['outside an Autopilot project', {}, ready, () => undefined],
+        [
+          "when GitHub's auto-merge merges it",
+          autopilot,
+          ready,
+          (t) => t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: true })
+        ],
+        [
+          'when the repo check names a problem',
+          autopilot,
+          ready,
+          (t) => t.deps.autoMerge.mockResolvedValue({ problem: 'Needs push access' })
+        ],
+        ['before GitHub says ready to merge', autopilot, { ...ready, stage: 'open' }, () => {}],
+        [
+          'with a pending check',
+          autopilot,
+          { ...ready, checks: [{ name: 'test', state: 'pending' }] },
+          () => undefined
+        ],
+        ['with an unresolved thread', autopilot, { ...ready, threads: pr.threads }, () => {}],
+        [
+          "when the head commit's files aren't the reviewed ones",
+          autopilot,
+          { ...ready, tree: 'other' },
+          () => undefined
+        ],
+        ["in another repo than the ticket's", autopilot, { ...ready, repo: 'octo/api' }, () => {}],
+        [
+          'when the files changed after the review',
+          autopilot,
+          ready,
+          (t) => t.deps.fingerprint.mockResolvedValue('tree2\n')
+        ]
+      ])("doesn't merge %s", async (_, over, state, arrange) => {
+        const t = await reviewed(over, [state])
+        arrange(t)
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(0)
+      })
+    })
+
     it('keeps one unchecked finding for the same lines across rounds in an Autopilot project', async () => {
       const { t, deny } = await gated({}, autopilot)
       t.deps.claude.print.mockResolvedValue(reply('medium'))
@@ -2556,6 +2650,8 @@ describe('pull requests', () => {
     reviewDecision: null,
     stage: 'checksFailing',
     mergeable: 'MERGEABLE',
+    head: 'c0ffee',
+    tree: 'tree',
     checks: [
       { name: 'test', state: 'failing', jobId: 501 },
       { name: 'lint', state: 'passing', jobId: 502 },

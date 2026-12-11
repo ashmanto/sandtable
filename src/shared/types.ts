@@ -306,6 +306,8 @@ export type AutoReview = {
   checkSends?: number
   prAsked?: true
   pushWanted?: string
+  /** The head commit Sandtable last tried to merge the session's pull request at. */
+  mergeTried?: string
 }
 
 /** When a routine runs: days as `Date.getDay()` and a 24-hour "HH:MM" local time. */
@@ -651,7 +653,7 @@ export type FindingsState = {
   gate?: 'held' | 'capped' | 'open'
 }
 
-/** An open pull request for a session's branch, with its review decision, checks, and unresolved threads. */
+/** An open pull request for a session's branch, with its review decision, head commit and its tree hash, checks, and unresolved threads. */
 export type PullRequestState = {
   repo: string
   number: number
@@ -660,6 +662,8 @@ export type PullRequestState = {
   reviewDecision: 'approved' | 'changesRequested' | 'reviewRequired' | null
   stage: PrStage
   mergeable: string
+  head: string
+  tree: string
   checks: { name: string; state: 'passing' | 'failing' | 'pending'; jobId?: number; url?: string }[]
   threads: {
     id: string

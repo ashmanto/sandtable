@@ -523,13 +523,15 @@ refusal, a notification title, or a format example.
 - A plan whose links would close a cycle is refused, and so are labeled tickets from more than one
   GitHub repo.
 - In an Autopilot project, a ticket session's rules tell it to open its pull request against the
-  repo's default branch with `--base`, and to turn on auto-merge for that pull request and no
-  other, so GitHub merges it after its required checks pass. Pull requests in its other repos wait
-  for you.
-- Each start and resume first checks that the ticket's repo allows auto-merge and its default
-  branch requires checks, through branch protection or a ruleset, and picks squash, then merge
-  commit, then rebase, as both allow.
-- When a repo fails that check, its sessions get no auto-merge rule, and the **Review** step says
+  repo's default branch with `--base`. Pull requests in its other repos wait for you.
+- Each start and resume reads the ticket's repo settings and picks squash, then merge commit,
+  then rebase, as the settings and rulesets allow. Rulesets it can't read count as none.
+- When the repo allows auto-merge and its default branch requires checks, through branch
+  protection or a ruleset, the session turns on auto-merge, so GitHub merges after the checks pass.
+- Otherwise Sandtable merges the pull request itself, pinned to its head commit, once every check
+  on that commit passes, no thread is open, GitHub reports it ready to merge, and the automatic
+  review ended clean on exactly that commit's files. It tries once per head commit.
+- When a repo fails that check, its sessions get no merge rule, and the **Review** step says
   why under **Autopilot**. A required review isn't needed, so without one nobody reads the code.
 
 ## Sessions driving sessions
@@ -960,9 +962,9 @@ refusal, a notification title, or a format example.
   Sandtable denies `gh pr create`, drafts included, a `gh api` POST to a `pulls` endpoint, and a
   `gh api graphql` call with `createPullRequest`, anywhere in a Bash command, from Claude or a
   subagent. `gh pr ready` isn't gated.
-- In an Autopilot project, a session told to turn on auto-merge also can't `git push`, including
-  forms such as `git -C <folder> push`, until the gate opens, so each push gets a round. After the
-  3-round cap the push waits for you.
+- In an Autopilot project, a session whose pull request merges automatically also can't
+  `git push`, including forms such as `git -C <folder> push`, until the gate opens, so each push
+  gets a round. After the 3-round cap the push waits for you.
 - When a round that a denied push started ends clean and the pull request is open, a sync asks
   Claude to push, one time per reviewed set of files, under the same conditions as the automatic
   sends of pull request findings.

@@ -371,6 +371,8 @@ describe('GaugesPanel', () => {
         reviewDecision: null,
         stage,
         mergeable: 'MERGEABLE',
+        head: 'c0ffee',
+        tree: 'tree',
         checks: [{ name: 'ci', state: 'failing' }],
         threads: []
       }

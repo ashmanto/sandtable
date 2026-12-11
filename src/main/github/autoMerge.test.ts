@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RunFn } from '../env/tools'
-import { autoMerge } from './autoMerge'
+import { autoMerge, mergePullRequest } from './autoMerge'
 
 const repo = {
   allow_auto_merge: true,
@@ -46,7 +46,8 @@ describe('autoMerge', () => {
   ])('takes required checks from %s', async (_, branch, rules) => {
     expect(await autoMerge(answers(repo, branch, rules), 'gh', 'o/r')).toEqual({
       method: 'squash',
-      base: 'main'
+      base: 'main',
+      auto: true
     })
   })
 
@@ -60,39 +61,56 @@ describe('autoMerge', () => {
     'picks squash, then merge, then rebase, as the repo %j and rules allow',
     async (over, rules, method) => {
       const run = answers({ ...repo, ...over }, classic(['test']), rules)
-      expect(await autoMerge(run, 'gh', 'o/r')).toEqual({ method, base: 'main' })
+      expect(await autoMerge(run, 'gh', 'o/r')).toEqual({ method, base: 'main', auto: true })
     }
   )
 
   it.each([
+    ['auto-merge is off', { ...repo, allow_auto_merge: false }, classic(['test']), []],
+    ['no branch requires checks', repo, classic([]), []],
+    ['classic checks are not enforced', repo, classic(['test'], 'off'), []],
     [
-      'auto-merge is off',
-      { ...repo, allow_auto_merge: false },
-      classic(['test']),
-      [],
-      "Auto-merge is off in o/r's settings"
-    ],
+      'a ruleset lists none',
+      repo,
+      { protected: false },
+      [{ type: 'required_status_checks', parameters: { required_status_checks: [] } }]
+    ]
+  ])("finds a method without GitHub's auto-merge when %s", async (_, r, branch, rules) => {
+    expect(await autoMerge(answers(r, branch, rules), 'gh', 'o/r')).toEqual({
+      method: 'squash',
+      base: 'main',
+      auto: false
+    })
+  })
+
+  it('reads failed rulesets as none, as on a private repo without GitHub Pro', async () => {
+    const run: RunFn = vi.fn(async (_gh: string, args: string[]) =>
+      args[1].includes('/rules/')
+        ? { stdout: '', stderr: 'HTTP 403: Upgrade to GitHub Pro\n', code: 1 }
+        : {
+            stdout: JSON.stringify(
+              args[1].includes('/branches/')
+                ? classic(['test'], 'off')
+                : { ...repo, allow_auto_merge: false }
+            ),
+            stderr: '',
+            code: 0
+          }
+    )
+    expect(await autoMerge(run, 'gh', 'o/r')).toEqual({
+      method: 'squash',
+      base: 'main',
+      auto: false
+    })
+  })
+
+  it.each([
     [
       'the field is hidden without push access',
       { default_branch: 'main' },
       classic(['test']),
       [],
       "Reading o/r's merge settings needs push access"
-    ],
-    ['no branch requires checks', repo, classic([]), [], 'main in o/r has no required checks'],
-    [
-      'classic checks are not enforced',
-      repo,
-      classic(['test'], 'off'),
-      [],
-      'main in o/r has no required checks'
-    ],
-    [
-      'a ruleset lists none',
-      repo,
-      { protected: false },
-      [{ type: 'required_status_checks', parameters: { required_status_checks: [] } }],
-      'main in o/r has no required checks'
     ],
     [
       'no method is allowed by both',
@@ -130,5 +148,23 @@ describe('autoMerge', () => {
     expect(await autoMerge(run, 'gh', 'o/r')).toEqual({
       problem: "Couldn't read o/r's merge settings: HTTP 404"
     })
+  })
+})
+
+describe('mergePullRequest', () => {
+  it('merges the pull request with its method, pinned to the head commit', async () => {
+    const run: RunFn = vi.fn(async () => ({ stdout: '', stderr: '', code: 0 }))
+    await mergePullRequest(run, '/bin/gh', 'o/r', 12, 'rebase', 'abc123')
+    expect(vi.mocked(run).mock.calls[0].slice(0, 2)).toEqual([
+      '/bin/gh',
+      ['pr', 'merge', '12', '-R', 'o/r', '--rebase', '--match-head-commit', 'abc123']
+    ])
+  })
+
+  it('throws what gh says when the merge fails', async () => {
+    const run: RunFn = vi.fn(async () => ({ stdout: '', stderr: 'head moved\n', code: 1 }))
+    await expect(mergePullRequest(run, 'gh', 'o/r', 12, 'squash', 'abc')).rejects.toThrow(
+      'head moved'
+    )
   })
 })

@@ -86,7 +86,7 @@ them through Tailwind classes and never name a raw color.
   heading and follows the chevron in its list group header, always beside the status's name. `yellow` is only for **In
   progress** and a pending check's dot in the Findings rail; `amber` is **Needs you**'s, and otherwise only marks a warning: the readiness check's
   **Not ready** chip, the overlap check's **Overlaps** chip, the setup guide's warning rows, the **Changes requested** chip, a
-  **Medium** finding's severity, and a Run history run's **Waiting on** line, the routine editor's **Written for** note, and the **Autopilot** switch's auto-merge lines on the **Review** step.
+  **Medium** finding's severity, and a Run history run's **Waiting on** line, the routine editor's **Written for** note, and the **Autopilot** switch's merge lines on the **Review** step.
 - No gradients anywhere; tints are flat.
 - Errors use `danger` (Linear's red) text on `danger-soft`.
 - Label colors come from the ticket source's data, GitHub's or Linear's, and only fill a label's dot, on cards, list rows, in
@@ -2308,13 +2308,14 @@ them through Tailwind classes and never name a raw color.
   follows, also with no **Edit**: a switch named "Autopilot", off unless the project saved it on,
   beside "Starts To do tickets that have its label, after the Start checks pass, asks their
   sessions to open the pull request or push after review, sends them pull request conflicts and failing
-  checks, continues them after a plan limit resets, has them turn on auto-merge when the repo
-  allows it and its default branch requires checks, and ends them and removes their clean
-  worktrees after the merge. Without a required review, nobody reads the
+  checks, continues them after a plan limit resets, and ends them and removes their clean
+  worktrees after the merge. It merges their pull requests through GitHub's auto-merge when the
+  repo allows it and requires checks, or otherwise merges them itself after the checks pass and
+  the automatic review ends clean. Without a required review, nobody reads the
   code before it merges. Turn on Automatic review and Sandbox commands with it. Works only while
   Sandtable is open and the Mac is awake. Keep your Mac awake while sessions run, in Settings,
   holds it awake only while a session runs." in 11 px `fg-2`,
-  its description. While the switch is on, each included repo that fails the auto-merge check adds
+  its description. While the switch is on, each included repo that fails the merge check adds
   a line under the description in 11 px `amber`: the reason, then ", so its pull requests wait for
   you to merge.", and two rows with no **Edit** follow: **Autopilot label**, a 160 px input with the placeholder
   "autopilot", and **Work in progress**, a 128 px select of 1 to 10 sessions, 2 by default, beside
