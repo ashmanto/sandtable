@@ -234,10 +234,13 @@ export function createSync(ctx: SyncContext): SyncApi {
         if (t.notPlanned) {
           if (!s.mergedAt && (!s.removedAt || s.noMerge)) continue
           delete s.mergedAt
+          delete s.afterMerge
           if (s.removedAt) s.noMerge = true
         } else if (s.mergedAt) continue
-        else if (mergedAt && Date.parse(s.startedAt) < Date.parse(mergedAt)) s.mergedAt = mergedAt
-        else if (complete && s.removedAt && !s.noMerge) s.noMerge = true
+        else if (mergedAt && Date.parse(s.startedAt) < Date.parse(mergedAt)) {
+          s.mergedAt = mergedAt
+          if (project.autopilot && !s.removedAt && !s.routineId) s.afterMerge = {}
+        } else if (complete && s.removedAt && !s.noMerge) s.noMerge = true
         else continue
         stamped = true
       }

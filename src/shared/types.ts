@@ -233,6 +233,8 @@ export type SessionRecord = {
   asking?: true
   removedAt?: string
   mergedAt?: string
+  /** Set while Autopilot means to end the session after its merge; `from` is the events-file size when it saw the merge. */
+  afterMerge?: { from?: number }
   noMerge?: true
   startWarning?: string
   unprompted?: true

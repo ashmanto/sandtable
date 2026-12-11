@@ -8200,3 +8200,172 @@ describe('a failed store save', () => {
     )
   })
 })
+
+describe('after an Autopilot ticket merges', () => {
+  const pilot: Project = { ...project, autopilot: true }
+  const PROMPT = JSON.stringify({ hook_event_name: 'UserPromptSubmit' })
+  const merged = ticket({ status: 'Done', mergedAt: '2026-10-25T00:00:00Z' })
+  const ready = async (
+    over: { project?: Project; state?: SessionState; live?: boolean; other?: boolean } = {}
+  ): Promise<{ t: ReturnType<typeof setup>; eventsFile: string }> => {
+    const eventsFile = join(tempDir('st-ev-'), 's1.jsonl')
+    writeFileSync(eventsFile, `${PROMPT}\n`)
+    const worktrees = [tempWorktree()]
+    const t = setup({
+      projects: [over.project ?? pilot],
+      tickets: [merged],
+      sessions: [
+        session({ eventsFile, worktrees }),
+        ...(over.other
+          ? [session({ id: 's2', ticketKey: undefined, tmuxName: 'st-p1-s2', worktrees })]
+          : [])
+      ]
+    })
+    if (over.live ?? true) t.live.add('st-p1-octo-shop-147')
+    if (over.other) t.live.add('st-p1-s2')
+    await t.orch.reconnect()
+    if (over.live ?? true) t.emit('s1', over.state ?? 'needsYou')
+    return { t, eventsFile }
+  }
+  const synced = async (t: ReturnType<typeof setup>): Promise<void> => {
+    await t.orch.sync('p1')
+    await vi.waitFor(() => expect(t.saved().sessions[0].mergedAt).toBeDefined())
+    await settle()
+  }
+
+  it('ends the session and removes its clean worktree at the sync that sees the merge', async () => {
+    const { t } = await ready()
+    await synced(t)
+    await vi.waitFor(() => expect(t.orch.session('s1')?.removedAt).toBeDefined())
+    expect(t.deps.tmux.killTmux).toHaveBeenCalledWith('st-p1-octo-shop-147')
+    expect(t.orch.session('s1')?.state).toBe('finished')
+  })
+
+  it("removes a finished session's worktree too", async () => {
+    const { t } = await ready({ live: false })
+    await synced(t)
+    await vi.waitFor(() => expect(t.orch.session('s1')?.removedAt).toBeDefined())
+  })
+
+  it.each(['Uncommitted changes', 'Commits not pushed'])(
+    'ends the session but keeps the worktree, and the card says why, on %s',
+    async (reason) => {
+      const { t } = await ready()
+      t.deps.git.checkRemovable.mockResolvedValue({ removed: false, reason })
+      await synced(t)
+      await vi.waitFor(() =>
+        expect(t.orch.session('s1')?.startWarning).toBe(
+          `Autopilot couldn't remove the worktree: ${reason}`
+        )
+      )
+      expect(t.orch.session('s1')).toMatchObject({ state: 'finished' })
+      expect(t.orch.session('s1')?.removedAt).toBeUndefined()
+      expect(t.deps.git.removeWorktree).not.toHaveBeenCalled()
+      await t.orch.sync('p1')
+      await settle()
+      expect(t.deps.git.checkRemovable).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('keeps the worktree another session uses, and says so', async () => {
+    const { t } = await ready({ other: true })
+    await synced(t)
+    await vi.waitFor(() =>
+      expect(t.orch.session('s1')?.startWarning).toBe(
+        "Autopilot couldn't remove the worktree: Another session uses this worktree"
+      )
+    )
+  })
+
+  it('waits while Claude is still running, then ends it after Claude stops', async () => {
+    const { t } = await ready({ state: 'running' })
+    await synced(t)
+    expect(t.orch.session('s1')?.state).toBe('running')
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    t.emit('s1', 'needsYou')
+    await t.orch.sync('p1')
+    await vi.waitFor(() => expect(t.orch.session('s1')?.removedAt).toBeDefined())
+  })
+
+  it('leaves alone a session you sent a message to after the merge', async () => {
+    const { t, eventsFile } = await ready({ state: 'running' })
+    await synced(t)
+    appendFileSync(eventsFile, `${PROMPT}\n`)
+    t.emit('s1', 'needsYou')
+    await t.orch.sync('p1')
+    await settle()
+    await t.orch.sync('p1')
+    await settle()
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.removedAt).toBeUndefined()
+  })
+
+  it('waits while Claude asks you something', async () => {
+    const { t } = await ready()
+    t.emit('s1', 'needsYou', true)
+    await synced(t)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'a draft in the composer',
+      (t: ReturnType<typeof setup>) => t.deps.draft.mockResolvedValue({ text: 'more', images: [] })
+    ],
+    [
+      'text at the terminal prompt',
+      (t: ReturnType<typeof setup>) =>
+        t.deps.tmux.captureTmux.mockResolvedValue('❯ run the tests\n')
+    ]
+  ])('waits while the session holds %s', async (_, hold) => {
+    const { t } = await ready()
+    hold(t)
+    await synced(t)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.afterMerge).toBeDefined()
+  })
+
+  it('waits while an automatic review round runs', async () => {
+    const { t } = await ready({ state: 'reviewing' })
+    await synced(t)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+  })
+
+  it('leaves the session alone once its ticket moves out of Done', async () => {
+    const { t } = await ready({ state: 'running' })
+    await synced(t)
+    t.deps.board.tickets.mockResolvedValue([{ ...merged, status: 'In Progress' }])
+    t.emit('s1', 'needsYou')
+    await t.orch.sync('p1')
+    await settle()
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.afterMerge).toBeUndefined()
+  })
+
+  it('forgets the session when Autopilot is turned off', async () => {
+    const { t } = await ready({ state: 'running' })
+    await synced(t)
+    await t.orch.saveProject(project)
+    t.emit('s1', 'needsYou')
+    await t.orch.sync('p1')
+    await settle()
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.afterMerge).toBeUndefined()
+  })
+
+  it('forgets a finished session you resume', async () => {
+    const { t } = await ready({ live: false })
+    t.deps.git.checkRemovable.mockRejectedValueOnce(new Error('git failed'))
+    await synced(t)
+    expect(t.orch.session('s1')?.afterMerge).toBeDefined()
+    await t.orch.resume('s1')
+    expect(t.orch.session('s1')?.afterMerge).toBeUndefined()
+  })
+
+  it('touches nothing in a project without Autopilot', async () => {
+    const { t } = await ready({ project })
+    await synced(t)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.removedAt).toBeUndefined()
+  })
+})

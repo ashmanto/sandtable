@@ -80,7 +80,10 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
 - A live session's hooks deny a tool call only when the session reached its token cap, or when a
   ticket session with **Automatic review** on tries to open a pull request before the gate opens.
 - A worktree with uncommitted or unpushed changes is never removed, and `git worktree remove`
-  never gets `--force`.
+  never gets `--force`. Sandtable ends a session or removes a session's worktree on its own only
+  in an Autopilot project, after a sync sees the session's ticket merged and Done, while the ticket
+  stays Done, Claude isn't running, reviewing, or asking, nothing is typed or drafted, and the
+  session got no message after that sync.
 - External programs run with `execFile` or `spawn` and an argument array, never a shell string.
   The exceptions are the hook and status-line commands Claude Code runs, the `command -v` tool
   probe, the login-shell `PATH` read, and the worktree setup command.

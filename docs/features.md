@@ -27,9 +27,9 @@ refusal, a notification title, or a format example.
   The board header shows **Autopilot** while it's on. It doesn't require **Automatic review** or
   **Sandbox commands**, and its description recommends both; it asks for the pull request and
   sends conflicts and failing checks only with **Automatic review** on. It continues a session
-  after its plan limit resets, and has it turn on auto-merge where the repo allows it. It works
-  only while Sandtable is open and the Mac is awake. See
-  [Autopilot starts](#autopilot-starts).
+  after its plan limit resets, has it turn on auto-merge where the repo allows it, and ends it and
+  removes its clean worktree after the merge. It works only while Sandtable is open and the Mac
+  is awake. See [Autopilot starts](#autopilot-starts).
 - The arrow keys move between the radio boxes in a group, here and in **New session**.
 - Projects are saved in Sandtable's data folder.
 
@@ -1095,7 +1095,12 @@ refusal, a notification title, or a format example.
 - **End session and remove worktree**, on the card and in the ticket view, ends the tmux session
   and then removes the worktree. If the removal refuses, the session stays ended and the reason
   shows.
-- Nothing ends a session or removes a worktree on its own.
+- In an Autopilot project, after a sync sees a ticket merged and Done, Sandtable ends its session
+  and removes the worktree, as **End session and remove worktree** does. It waits while Claude
+  runs, reviews, or asks, or while the composer or terminal prompt holds text, and skips a session
+  that got a message after that sync or whose ticket left Done. A refused removal shows "Autopilot
+  couldn't remove the worktree" and why on the card.
+- Nothing else ends a session or removes a session's worktree on its own.
 
 ### Resume
 

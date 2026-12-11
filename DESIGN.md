@@ -2285,8 +2285,9 @@ them through Tailwind classes and never name a raw color.
   follows, also with no **Edit**: a switch named "Autopilot", off unless the project saved it on,
   beside "Starts To do tickets that have its label, after the Start checks pass, asks their
   sessions to open the pull request after review, sends them pull request conflicts and failing
-  checks, continues them after a plan limit resets, and has them turn on auto-merge when the repo
-  allows it and its default branch requires checks. Without a required review, nobody reads the
+  checks, continues them after a plan limit resets, has them turn on auto-merge when the repo
+  allows it and its default branch requires checks, and ends them and removes their clean
+  worktrees after the merge. Without a required review, nobody reads the
   code before it merges. Turn on Automatic review and Sandbox commands with it. Works only while
   Sandtable is open and the Mac is awake. Keep your Mac awake while sessions run, in Settings,
   holds it awake only while a session runs." in 11 px `fg-2`,

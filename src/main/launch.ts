@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type {
@@ -53,7 +53,7 @@ import {
   fitBytes,
   MAX_NOTE_BYTES
 } from './sessions/claudeLaunch'
-import { hasStarted } from './sessions/hookEvents'
+import { eventsSize, hasStarted } from './sessions/hookEvents'
 import type { createSetupRuns } from './sessions/setupRuns'
 import { tmuxName } from './sessions/tmux'
 import { SETUP_CANCELLED, SETUP_FAILED } from '../shared/worktreeSetup'
@@ -400,7 +400,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
       rules: sessionRules({ ...rules, cli: !!cliSocket })
     })
     const inherit = dir === deps.claudeDir && !deps.claudeDirSet
-    startFrom.set(id, (await stat(eventsFile).catch(() => null))?.size ?? 0)
+    startFrom.set(id, await eventsSize(eventsFile))
     await deps.tmux.startTmux(
       tmux,
       cwd,
@@ -480,6 +480,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     try {
       launches.set(s.id, (launches.get(s.id) ?? 0) + 1)
       delete s.startWarning
+      delete s.afterMerge
       assertModel(s.model)
       assertEffort(s.effort)
       const project = projectById(s.projectId)

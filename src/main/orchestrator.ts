@@ -90,6 +90,8 @@ import {
 import {
   ANSWERED_EVENT,
   conversationIds,
+  eventsSize,
+  hasEvent,
   IDLE_EVENT,
   readAgentRequests,
   STOPPED_EVENT
@@ -1238,7 +1240,16 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     checkReady: (projectId, ticketKey) => api.checkReady(projectId, ticketKey),
     overlap: (projectId, ticketKey, exclude) => api.overlapFor(projectId, ticketKey, exclude),
     start: (projectId, ticketKey, mainRepo) =>
-      api.startFor(AUTOPILOT, projectId, ticketKey, [], mainRepo)
+      api.startFor(AUTOPILOT, projectId, ticketKey, [], mainRepo),
+    eventsSize: (s) => eventsSize(s.eventsFile),
+    prompted: (s, from) => hasEvent(s.eventsFile, 'UserPromptSubmit', from),
+    busy: async (s) =>
+      s.state === 'running' ||
+      s.state === 'reviewing' ||
+      !!s.asking ||
+      reviewLoop.pending(s.id) ||
+      !(await reviewLoop.untouched(s)),
+    cleanUp: (sessionId, end) => (end ? api.endAndRemove(sessionId) : removeWorktree(sessionId))
   })
 
   const { readLiveUsage, ...usageApi } = createUsageTracking({

@@ -68,6 +68,10 @@ const make = (
     setStartFailures: (next) => (failures = next),
     persist: async () => undefined,
     changed: () => undefined,
+    eventsSize: async () => 0,
+    prompted: async () => false,
+    busy: async () => false,
+    cleanUp: async () => ({ removed: true }),
     ...fakes
   })
   return { pilot, projects, fakes, failures: () => failures, sessions }

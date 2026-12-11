@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import type {
   AutoReview,
@@ -24,7 +24,7 @@ import { diffText, MAX_ISSUE_BYTES, parseReview, reviewArgs, reviewPrompt } from
 import { typeIntoTmux } from './tmux'
 import { promptTyped } from './prompt'
 import { messageOf } from '../../shared/errors'
-import { hasEvent } from './hookEvents'
+import { eventsSize, hasEvent } from './hookEvents'
 
 const MAX_ANCHOR_FILE_BYTES = 5_000_000
 
@@ -69,6 +69,7 @@ type ReviewLoop = Pick<
   inRound(sessionId: string): boolean
   leaveRound(sessionId: string): void
   pending(sessionId: string): boolean
+  untouched(s: SessionRecord): Promise<boolean>
   syncGate(s: SessionRecord): Promise<void>
   continueAfterLimit(s: SessionRecord): Promise<void>
 }
@@ -115,14 +116,14 @@ export function createReviewLoop(ctx: {
   const autoOf = (s: SessionRecord): AutoReview => (s.autoReview ??= { rounds: 0 })
   const drafted = async (s: SessionRecord): Promise<boolean> =>
     !!(await deps.draft(sessionDraft(s.id)))
-  const quiet = async (s: SessionRecord, state: SessionState = 'needsYou'): Promise<boolean> =>
-    s.state === state &&
-    !s.capped &&
+  const untouched = async (s: SessionRecord): Promise<boolean> =>
     !(await drafted(s)) &&
     (await deps.tmux.captureTmux(s.tmuxName, true).then(
       (pane) => !promptTyped(pane),
       () => false
     ))
+  const quiet = async (s: SessionRecord, state: SessionState = 'needsYou'): Promise<boolean> =>
+    s.state === state && !s.capped && (await untouched(s))
 
   const waitingFor = (s: SessionRecord): number =>
     ctx
@@ -417,6 +418,7 @@ export function createReviewLoop(ctx: {
   }
 
   const addingPr = new Set<string>()
+  const again = new Set<string>()
   const addPrFindings = async (s: SessionRecord): Promise<void> => {
     const read = await pullRequestsOf(s)
     const prs = read.flatMap((w) => w.prs)
@@ -492,6 +494,7 @@ export function createReviewLoop(ctx: {
     inRound: (sessionId) => inRound.has(sessionId),
     leaveRound: (sessionId) => void inRound.delete(sessionId),
     pending: (sessionId) => autoRunning.has(sessionId),
+    untouched,
     syncGate,
 
     async continueAfterLimit(s) {
@@ -521,7 +524,7 @@ export function createReviewLoop(ctx: {
       try {
         await assertSendable(s)
         if (await drafted(s)) return
-        const size = (await stat(s.eventsFile).catch(() => null))?.size ?? 0
+        const size = await eventsSize(s.eventsFile)
         const from = Math.max(s.autoReview?.gateFrom ?? 0, scanned.get(s.id) ?? 0)
         const gated = await hasEvent(s.eventsFile, 'SandtableGate', from)
         if (!gated) scanned.set(s.id, size)
@@ -641,12 +644,17 @@ export function createReviewLoop(ctx: {
     },
 
     async autoPrFindings(s) {
-      if (!autoOn(s) || addingPr.has(s.id)) return
+      if (!autoOn(s)) return
+      if (addingPr.has(s.id)) return void again.add(s.id)
       addingPr.add(s.id)
       try {
-        await addPrFindings(s)
+        do {
+          again.delete(s.id)
+          await addPrFindings(s)
+        } while (again.has(s.id) && autoOn(s))
       } finally {
         addingPr.delete(s.id)
+        again.delete(s.id)
       }
     },
 

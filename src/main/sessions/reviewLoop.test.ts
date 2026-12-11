@@ -1885,6 +1885,23 @@ describe('automatic review', () => {
     expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(2)
   })
 
+  it('reads the pull requests again for a sync that arrives while an earlier read runs', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    await settle()
+    const reads = t.deps.pullRequests.mock.calls.length
+    let release = (): void => undefined
+    t.deps.pullRequests.mockImplementationOnce(
+      () => new Promise((r) => (release = () => r([conflicting])))
+    )
+    t.deps.pullRequests.mockResolvedValue([conflicting])
+    await t.orch.sync('p1')
+    await vi.waitFor(() => expect(t.deps.pullRequests).toHaveBeenCalledTimes(reads + 1))
+    await t.orch.sync('p1')
+    await settle()
+    release()
+    await vi.waitFor(() => expect(t.deps.pullRequests).toHaveBeenCalledTimes(reads + 2))
+  })
+
   it('sends a held conflict at a later sync after the session is quiet', async () => {
     const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
     t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })

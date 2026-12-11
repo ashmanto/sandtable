@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, watch } from 'node:fs'
-import { open, readFile } from 'node:fs/promises'
+import { open, readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { parseJson } from '../../shared/json'
 import { readAppended } from './appended'
@@ -149,6 +149,10 @@ export const readAsking = async (eventsFile: string): Promise<boolean> =>
 /** How many times an events file's session went to Needs you. */
 export const countNeedsYou = async (eventsFile: string): Promise<number> =>
   (await replay(eventsFile)).needsYou
+
+/** An events file's size in bytes, or 0 when it's missing. */
+export const eventsSize = async (eventsFile: string): Promise<number> =>
+  (await stat(eventsFile).catch(() => null))?.size ?? 0
 
 /** Whether an events file has a `name` event after byte `from`. */
 export async function hasEvent(eventsFile: string, name: string, from = 0): Promise<boolean> {

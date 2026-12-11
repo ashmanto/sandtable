@@ -5,6 +5,7 @@ import { AUTOPILOT_LABEL, AUTOPILOT_WIP, isDoneOpen, isLive } from '../shared/se
 import type {
   Overlap,
   Project,
+  RemoveResult,
   SessionRecord,
   StartCheck,
   StartFailure,
@@ -33,8 +34,33 @@ export function createAutopilot(ctx: {
   checkReady: (projectId: string, ticketKey: string) => Promise<string[]>
   overlap: (projectId: string, ticketKey: string, exclude: string[]) => Promise<Overlap[]>
   start: (projectId: string, ticketKey: string, mainRepo: string) => Promise<void>
+  eventsSize: (s: SessionRecord) => Promise<number>
+  prompted: (s: SessionRecord, from: number) => Promise<boolean>
+  busy: (s: SessionRecord) => Promise<boolean>
+  cleanUp: (sessionId: string, end: boolean) => Promise<RemoveResult>
 }): { run: (projectId: string) => Promise<void> } {
   const running = new Set<string>()
+
+  const endMerged = async (s: SessionRecord, done: boolean): Promise<void> => {
+    const after = s.afterMerge!
+    const drop = (): void => {
+      delete s.afterMerge
+      void ctx.persist().catch(() => undefined)
+    }
+    if (!done) return drop()
+    if (after.from === undefined) {
+      after.from = await ctx.eventsSize(s)
+      void ctx.persist().catch(() => undefined)
+    } else if (await ctx.prompted(s, after.from)) return drop()
+    if (isLive(s) && (await ctx.busy(s))) return
+    if (s.afterMerge !== after) return
+    const result = await ctx.cleanUp(s.id, isLive(s)).catch(() => null)
+    if (!result) return
+    delete s.afterMerge
+    if (!result.removed) s.startWarning = `Autopilot couldn't remove the worktree: ${result.reason}`
+    await ctx.persist().catch(() => undefined)
+    ctx.changed(s.projectId)
+  }
 
   const tryStart = async (project: Project, t: Ticket, check: StartCheck): Promise<void> => {
     const label = ticketLabel(t)
@@ -55,6 +81,21 @@ export function createAutopilot(ctx: {
     const ours = (): SessionRecord[] => ctx.sessions().filter((s) => s.projectId === projectId)
     const ticketOf = (key: string): Ticket | undefined =>
       ctx.synced.get(projectId)?.tickets.find((t) => t.key === key)
+    const merged = ours()
+      .filter((s) => s.afterMerge)
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+    for (const s of merged) {
+      const project = ctx.projects().find((p) => p.id === projectId)
+      if (ctx.stopped() || !project) return
+      const t = ticketOf(s.ticketKey!)
+      await endMerged(
+        s,
+        !!project.autopilot &&
+          !s.removedAt &&
+          !!t &&
+          columnFor(t.status, ctx.statusMapOf(project)) === 'done'
+      )
+    }
     const taken = (key: string): boolean => {
       const { starting, checking } = ctx.busyKeys(projectId)
       return (
