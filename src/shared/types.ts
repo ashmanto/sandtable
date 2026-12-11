@@ -79,6 +79,7 @@ export type Project = {
   tokenCap?: number
   readyCheck?: false
   autoReview?: true
+  autopilot?: true
   sandbox?: true
   sandboxDomains?: string[]
   instructions?: { all?: string; labels?: { label: string; text: string }[] }

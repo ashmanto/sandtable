@@ -176,6 +176,7 @@ export function AddProject({
   const [editor, setEditor] = useState(isApp(project?.editor) ? project.editor : undefined)
   const [readyCheck, setReadyCheck] = useState(project?.readyCheck !== false)
   const [autoReview, setAutoReview] = useState(!!project?.autoReview)
+  const [autopilot, setAutopilot] = useState(!!project?.autopilot)
   const [sandbox, setSandbox] = useState(!!project?.sandbox)
   const [domains, setDomains] = useState(project?.sandboxDomains?.join(', ') ?? '')
   const [instructions, setInstructions] = useState(project?.instructions)
@@ -392,6 +393,7 @@ export function AddProject({
       ...(tokenCap > 0 && { tokenCap }),
       ...(!readyCheck && { readyCheck: false as const }),
       ...(autoReview && { autoReview: true as const }),
+      ...(autopilot && { autopilot: true as const }),
       ...(sandbox && { sandbox: true as const }),
       ...(sandboxDomains.length > 0 && { sandboxDomains: [...new Set(sandboxDomains)] }),
       ...(kept && { instructions: kept })
@@ -1049,6 +1051,22 @@ export function AddProject({
               Sandtable sends the High proposals to the session, and the rest wait for you. Up to{' '}
               {AUTO_REVIEW_ROUNDS} rounds. You can turn it on or off for each session in its side
               panel.
+            </span>
+          </div>
+        )}
+        {row(
+          'Autopilot',
+          null,
+          <div className="flex items-start gap-3">
+            <Switch
+              aria-label="Autopilot"
+              aria-describedby="autopilot-help"
+              checked={autopilot}
+              onCheckedChange={setAutopilot}
+            />
+            <span id="autopilot-help" className="text-xs text-fg-2">
+              Marks this project for Autopilot. Turn on Automatic review and Sandbox commands with
+              it.
             </span>
           </div>
         )}

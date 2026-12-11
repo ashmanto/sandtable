@@ -20,6 +20,9 @@ refusal, a notification title, or a format example.
   keyboard-usable grid that works offline.
 - A project can hold your own instructions for its ticket sessions, for every ticket and per
   label. When you edit a project, the labels on its board are suggested.
+- **Autopilot** is set per project on the **Review** step, off by default, and the board header
+  shows **Autopilot** while it's on. It doesn't require **Automatic review** or **Sandbox
+  commands**, and its description recommends both.
 - The arrow keys move between the radio boxes in a group, here and in **New session**.
 - Projects are saved in Sandtable's data folder.
 

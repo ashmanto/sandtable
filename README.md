@@ -53,7 +53,7 @@ The following list is an overview. For the full list, see [What works today](doc
 - Sessions without a ticket, and routines: saved session starts you can run by hand, on a
   schedule, or when a ticket gets a label or its pull request checks fail.
 - Per-project settings for the Claude Code account, model, effort, token cap, automatic review,
-  sandboxed commands, worktree setup, and instructions for ticket sessions.
+  Autopilot, sandboxed commands, worktree setup, and instructions for ticket sessions.
 - A **Usage** page with token use, estimated API cost, and ticket throughput by week, and live
   token use for running sessions.
 - Remote Control, so you can use a session from claude.ai or the Claude app.
@@ -171,7 +171,7 @@ Click **Add project**, the plus beside the sidebar's **Projects** heading, then 
    Sandtable stops its tool calls (**Token cap**: 10M, 25M, 50M, 100M, or 250M, off by default), whether **Start** first checks that a
    ticket is ready (**Readiness check**, on by default), whether Claude reviews a ticket
    session's changes when it ends its turn with an open pull request (**Automatic review**, off by
-   default), whether its sessions run Bash in Claude
+   default), whether the project is marked for **Autopilot** (off by default), whether its sessions run Bash in Claude
    Code's sandbox (**Sandbox commands**, off by default, with optional **Allowed domains**), optionally write **Instructions** that
    ticket sessions get after Sandtable's rules, for every ticket and for tickets with a given
    label, and click **Save**. Add an account on the **Settings** screen

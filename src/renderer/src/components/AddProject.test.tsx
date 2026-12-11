@@ -1532,6 +1532,22 @@ describe('AddProject', () => {
     expect(api.projects.save).toHaveBeenLastCalledWith(project)
   })
 
+  it('leaves Autopilot off by default, and saves it turned on and back off', async () => {
+    const { rerender } = render(<AddProject {...props} project={project} />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    const autopilot = screen.getByRole('switch', { name: 'Autopilot' })
+    expect(autopilot).not.toBeChecked()
+    expect(autopilot).toHaveAccessibleDescription(/Automatic review and Sandbox commands/)
+    await userEvent.click(autopilot)
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).toHaveBeenCalledWith({ ...project, autopilot: true })
+    rerender(<AddProject {...props} project={{ ...project, autopilot: true }} key="again" />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Autopilot' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).toHaveBeenLastCalledWith(project)
+  })
+
   it('leaves commands unsandboxed by default, and saves the sandbox with its extra domains', async () => {
     const { rerender } = render(<AddProject {...props} project={project} />)
     await userEvent.click(screen.getByRole('button', { name: /Review/ }))

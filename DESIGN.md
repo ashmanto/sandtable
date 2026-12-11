@@ -381,7 +381,8 @@ them through Tailwind classes and never name a raw color.
   for the next launch.
 - The board has a header with the project's emoji, when it has one, 6 px before the project name, then where its tickets come from in `fg-3` ("Issues from
   <repo>, <repo>", "GitHub Projects board", "Linear team <team>" followed by ", " and the
-  chosen Linear projects' names, or "Jira project <key> (<name>)"), the last sync time, **To clean up** while any
+  chosen Linear projects' names, or "Jira project <key> (<name>)"), an **Autopilot** badge
+  (`neutral-soft`, `fg-2`) when the project has Autopilot on, the last sync time, **To clean up** while any
   session in any project is left over (see **Leftover sessions** under Settings), an outline 28 px
   icon button labeled **Sync** (`RefreshCw`, turning while it syncs). **Edit project** is in the project's **More** menu in the sidebar. The toolbar
   under the **Sessions** strip is a bar 12 px in from the panel's sides, with a 1 px `line` border,
@@ -2279,7 +2280,10 @@ them through Tailwind classes and never name a raw color.
   **Edit**: a switch named "Automatic review", off unless the project saved it on, beside "When
   Claude ends its turn with an open pull request, Claude reviews the changes, Sandtable sends the
   High proposals to the session, and the rest wait for you. Up to 3 rounds. You can turn it on or
-  off for each session in its side panel." in 11 px `fg-2`, its description. A **Sandbox commands** row follows, also with no
+  off for each session in its side panel." in 11 px `fg-2`, its description. An **Autopilot** row
+  follows, also with no **Edit**: a switch named "Autopilot", off unless the project saved it on,
+  beside "Marks this project for Autopilot. Turn on Automatic review and Sandbox commands with it."
+  in 11 px `fg-2`, its description. A **Sandbox commands** row follows, also with no
   **Edit**: a switch named "Sandbox commands", off unless the project saved it on, beside a
   description in 11 px `fg-2` that says what a sandboxed command can't do, that SSH remotes, Docker,
   and tmux don't work there, and that routines aren't sandboxed. While it's on, an **Allowed

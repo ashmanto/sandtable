@@ -751,6 +751,29 @@ describe('Board', () => {
     expect(screen.getByText('Issues from shop, shop-web')).toBeInTheDocument()
   })
 
+  it('shows Autopilot in the header only when the project has it on', () => {
+    const { rerender } = render(
+      <Board
+        {...handlers}
+        project={{ ...project, autopilot: true }}
+        view={boardView()}
+        onSync={vi.fn()}
+        onOpenTicket={vi.fn()}
+      />
+    )
+    expect(screen.getByText('Autopilot')).toBeInTheDocument()
+    rerender(
+      <Board
+        {...handlers}
+        project={project}
+        view={boardView()}
+        onSync={vi.fn()}
+        onOpenTicket={vi.fn()}
+      />
+    )
+    expect(screen.queryByText('Autopilot')).toBeNull()
+  })
+
   it("shows the project's icon before its name in the header, only when set", () => {
     const { rerender } = render(
       <Board

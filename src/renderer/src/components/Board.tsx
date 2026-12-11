@@ -64,6 +64,7 @@ import {
   whereOf,
   type Drop
 } from '@/lib/lanes'
+import { badgeClass } from '@/components/ui/badge'
 import { cn, errorMessage, flip, motion, overRing, plural, ringFade } from '@/lib/utils'
 import {
   currentSession,
@@ -471,6 +472,9 @@ export function Board({
                 ? `Jira project ${project.jira.project} (${project.jira.name})`
                 : `Issues from ${project.repos.map((r) => r.github.split('/')[1]).join(', ')}`}
         </span>
+        {project.autopilot && (
+          <span className={cn(badgeClass, 'shrink-0 bg-neutral-soft text-fg-2')}>Autopilot</span>
+        )}
         <span className="ml-auto text-xs text-muted-foreground">
           {view?.syncedAt
             ? `Synced ${new Date(view.syncedAt).toLocaleTimeString()}`
