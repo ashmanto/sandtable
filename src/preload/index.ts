@@ -34,6 +34,7 @@ const api: SandtableApi = {
     jiraProjects: invoke('projects.jiraProjects'),
     jiraBoards: invoke('projects.jiraBoards'),
     boardRepos: invoke('projects.boardRepos'),
+    autoMerge: invoke('projects.autoMerge'),
     me: invoke('projects.me'),
     pickFolder: invoke('projects.pickFolder'),
     pickEditor: invoke('projects.pickEditor'),

@@ -20,6 +20,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { RadioBox } from './RadioBox'
 import { useSteps } from '../hooks/useSteps'
+import { useLoad } from '../hooks/useLoad'
 import { Problem, Spinner, StepFlow } from './StepFlow'
 import { EmojiPicker } from './EmojiPicker'
 import { ProjectTile } from './ProjectTile'
@@ -233,6 +234,12 @@ export function AddProject({
 
   const board = source === 'board' ? boardSource.board : null
   const included = entries.filter((e) => e.include)
+  const repoNames = included.map((e) => e.github)
+  const mergeProblems = useLoad(
+    () => Promise.all(repoNames.map((r) => window.sandtable.projects.autoMerge(r))),
+    [repoNames.join()],
+    autopilot
+  )
   function issue(i: number): string | null {
     if (i === 0) return name.trim() ? null : 'Enter a name'
     if (i === 1) {
@@ -1078,12 +1085,22 @@ export function AddProject({
               checked={autopilot}
               onCheckedChange={setAutopilot}
             />
-            <span id="autopilot-help" className="text-xs text-fg-2">
-              Starts To do tickets that have its label, after the Start checks pass, asks their
-              sessions to open the pull request after review, sends them pull request conflicts and
-              failing checks, and continues them after a plan limit resets. Turn on Automatic review
-              and Sandbox commands with it.
-            </span>
+            <div className="flex flex-col gap-1 text-xs">
+              <span id="autopilot-help" className="text-fg-2">
+                Starts To do tickets that have its label, after the Start checks pass, asks their
+                sessions to open the pull request after review, sends them pull request conflicts
+                and failing checks, continues them after a plan limit resets, and has them turn on
+                auto-merge when the repo allows it and its default branch requires checks. Without a
+                required review, nobody reads the code before it merges. Turn on Automatic review
+                and Sandbox commands with it.
+              </span>
+              {autopilot &&
+                mergeProblems.data?.filter(Boolean).map((p) => (
+                  <p key={p} className="text-amber">
+                    {p}, so its pull requests wait for you to merge.
+                  </p>
+                ))}
+            </div>
           </div>
         )}
         {autopilot &&

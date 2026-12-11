@@ -23,6 +23,7 @@ export const ORCHESTRATOR_CHANNELS = {
   'projects.arrange': 'arrangeProjects',
   'projects.statusOptions': 'statusOptions',
   'projects.boardRepos': 'boardRepos',
+  'projects.autoMerge': 'autoMergeProblem',
   'projects.me': 'me',
   'projects.linearTeams': 'linearTeams',
   'projects.linearWorkspaces': 'linearWorkspaces',

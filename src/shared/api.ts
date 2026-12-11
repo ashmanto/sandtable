@@ -106,6 +106,8 @@ export type SandtableApi = {
     arrange(groups: ProjectGroup[], order: { id: string; group?: string }[]): Promise<void>
     statusOptions(url: string): Promise<string[]>
     boardRepos(url: string): Promise<string[]>
+    /** Why an Autopilot session in repo gets no auto-merge rule, or '' when it gets one. */
+    autoMerge(repo: string): Promise<string>
     /** The signed-in login on the project's ticket source: GitHub, the Linear workspace, or the Jira site. */
     me(projectId: string): Promise<string>
     linearTeams(workspace?: string): Promise<LinearTeam[]>

@@ -56,7 +56,8 @@ import {
   schemaArgs,
   STATUS_SCRIPT,
   GATE_SCRIPT,
-  CHECKS_RULE
+  CHECKS_RULE,
+  mergeRule
 } from './sessions/claudeLaunch'
 import { compactText, prepareText } from '../shared/compact'
 import { ANSWERED_EVENT, IDLE_EVENT, stateFromEvent, STOPPED_EVENT } from './sessions/hookEvents'
@@ -470,6 +471,53 @@ describe('start', () => {
     await t.orch.sync('p1')
     await expect(t.orch.start('p1', 'octo/other#1')).rejects.toThrow('Repo not in this project')
     await expect(t.orch.start('p1', 'octo/shop#9')).rejects.toThrow('Unknown ticket')
+  })
+})
+
+describe('auto-merge rule', () => {
+  const rulesOf = (cmd: string[]): string => cmd[cmd.indexOf('--append-system-prompt') + 1]
+  const started = async (
+    over: Partial<Project>
+  ): Promise<{ rules: string; t: ReturnType<typeof setup> }> => {
+    const t = setup({ projects: [{ ...project, ...over }] })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await t.orch.start('p1', 'octo/shop#147')
+    return { rules: rulesOf(t.deps.tmux.startTmux.mock.calls[0][2]), t }
+  }
+
+  it("gives an Autopilot project's ticket session the repo's merge method", async () => {
+    const { rules, t } = await started({ autopilot: true })
+    expect(t.deps.autoMerge).toHaveBeenCalledWith('octo/shop')
+    expect(rules).toContain(mergeRule('squash', 'octo/shop'))
+  })
+
+  it('leaves the rule out when the repo check names a problem', async () => {
+    const t = setup({ projects: [{ ...project, autopilot: true }] })
+    t.deps.autoMerge.mockResolvedValue({ problem: 'Auto-merge is off' })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await t.orch.start('p1', 'octo/shop#147')
+    expect(rulesOf(t.deps.tmux.startTmux.mock.calls[0][2])).not.toContain('gh pr merge')
+  })
+
+  it('checks no repo outside Autopilot', async () => {
+    const { rules, t } = await started({})
+    expect(t.deps.autoMerge).not.toHaveBeenCalled()
+    expect(rules).not.toContain('gh pr merge')
+  })
+
+  it('checks again on Resume', async () => {
+    const t = setup({
+      projects: [{ ...project, autopilot: true }],
+      sessions: [session({ state: 'finished', worktrees: [tempDir('st-wt-')] })]
+    })
+    t.deps.autoMerge.mockResolvedValue({ method: 'rebase' })
+    await t.orch.reconnect()
+    await t.orch.resume('s1')
+    expect(rulesOf(t.deps.tmux.startTmux.mock.calls[0][2])).toContain(
+      mergeRule('rebase', 'octo/shop')
+    )
   })
 })
 

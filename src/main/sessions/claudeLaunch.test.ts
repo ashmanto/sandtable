@@ -18,6 +18,7 @@ import {
   STATUS_SCRIPT,
   withoutUnsafe,
   CHECKS_RULE,
+  mergeRule,
   GATE_EVENT,
   GATE_REASON,
   GATE_SCRIPT,
@@ -1338,6 +1339,41 @@ describe('fingerprintTrees', () => {
     )
     run.mockResolvedValueOnce({ stdout: '', stderr: 'killed', code: -1 })
     expect(await fingerprintTrees(run, '/s.sh', [['/g', '/w']])).toBe('')
+  })
+})
+
+describe('sessionRules auto-merge', () => {
+  const trackers = [
+    {},
+    { linear: { team: 'APP', projects: [] } },
+    { jira: { site: 'acme.atlassian.net', project: 'INF', name: 'Internal' } }
+  ]
+
+  it.each(trackers)('tells a ticket session with a merge method to turn on auto-merge %j', (t) => {
+    const r = sessionRules({
+      repo: 'octo/shop',
+      ticket: '#46',
+      worktree: true,
+      merge: 'rebase',
+      ...t
+    })
+    expect(r).toContain(mergeRule('rebase', 'octo/shop'))
+    expect(r.indexOf(mergeRule('rebase', 'octo/shop'))).toBeGreaterThan(r.indexOf(CHECKS_RULE))
+  })
+
+  it('names the method and keeps the session from merging another way', () => {
+    expect(mergeRule('squash', 'octo/shop')).toBe(
+      '- After you open the pull request in octo/shop, turn on auto-merge for it with `gh pr merge --auto --squash`, and never merge it another way. Leave pull requests in other repos for the user to merge. GitHub merges it after its required checks pass. When its checks pass, run `gh pr view --json state --jq .state` each minute, for up to 10 minutes, until it prints MERGED, then finish the issue as these rules say.'
+    )
+  })
+
+  it('leaves the rule out without a merge method or a ticket', () => {
+    expect(sessionRules({ repo: 'octo/shop', ticket: '#46', worktree: true })).not.toContain(
+      'gh pr merge'
+    )
+    expect(sessionRules({ repo: 'octo/shop', worktree: true, merge: 'squash' })).not.toContain(
+      'gh pr merge'
+    )
   })
 })
 

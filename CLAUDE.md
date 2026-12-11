@@ -84,6 +84,10 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
 - External programs run with `execFile` or `spawn` and an argument array, never a shell string.
   The exceptions are the hook and status-line commands Claude Code runs, the `command -v` tool
   probe, the login-shell `PATH` read, and the worktree setup command.
+- Sandtable never merges a pull request. Only an Autopilot project's ticket session is told to turn
+  on auto-merge, only for its pull request in the repo Sandtable checked, and only when that repo
+  allows auto-merge, its default branch requires checks, and its settings and rulesets allow a
+  common merge method.
 - Sandtable starts a ticket session on its own only in an Autopilot project, for a **To do**
   ticket with the project's Autopilot label, below its work in progress limit, and only when every
   **Start** check passes; a check that would ask you is a refusal, and it never applies triage.

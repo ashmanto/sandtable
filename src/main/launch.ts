@@ -17,6 +17,7 @@ import type {
   TicketDraft
 } from '../shared/types'
 import { EFFORTS, MODELS } from '../shared/types'
+import type { MergeMethod } from './github/autoMerge'
 import { sandboxDomains } from '../shared/sandbox'
 import { branchName } from './git/branchName'
 import { ownGitDir, worktreePath } from './git/worktree'
@@ -118,6 +119,7 @@ export type LaunchContext = {
     | 'tmux'
     | 'events'
     | 'git'
+    | 'autoMerge'
   >
   now: () => Date
   sessions: () => SessionRecord[]
@@ -267,6 +269,12 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     assertNoSetup,
     setupProgress
   } = ctx.setupRuns
+
+  const mergeOf = async (project: Project, repo: string): Promise<MergeMethod | undefined> => {
+    if (!project.autopilot) return undefined
+    const found = await deps.autoMerge(repo).catch(() => undefined)
+    return found && 'method' in found ? found.method : undefined
+  }
   const { writing, moveTicket } = ctx.sync
   const settingsDir = join(deps.dataDir, 'settings')
   const eventsDir = join(deps.dataDir, 'events')
@@ -471,7 +479,6 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
   const relaunch = async (s: SessionRecord, dir: string): Promise<void> => {
     try {
       launches.set(s.id, (launches.get(s.id) ?? 0) + 1)
-      launchedAt.set(s.id, now().getTime())
       delete s.startWarning
       assertModel(s.model)
       assertEffort(s.effort)
@@ -480,18 +487,22 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
       const sandbox = s.routineId ? undefined : sandboxOf(project)
       const ticket =
         s.ticketKey && !isTrackerKey(s.ticketKey) ? parseTicketKey(s.ticketKey) : undefined
+      const repo = ticket?.repo ?? checkoutRepo(project.repos, s)
+      const merge = s.ticketKey ? await mergeOf(project, repo) : undefined
+      launchedAt.set(s.id, now().getTime())
       await launch(
         s.id,
         s.tmuxName,
         dir,
         {
-          repo: ticket?.repo ?? checkoutRepo(project.repos, s),
+          repo,
           ticket: s.ticketKey && labelOf(s.ticketKey),
           worktree: s.worktrees.length > 0,
           routine: !!s.routineId,
           board: project.board,
           linear: project.linear,
           jira: project.jira,
+          merge,
           yours: s.ticketKey
             ? instructionsFor(
                 project,
@@ -728,6 +739,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
       try {
         if (!ticket.repo && !mainRepo) throw new Error('Choose the repo for this ticket')
         const main = repoOf(project, mainRepo || ticket.repo)
+        const merging = mergeOf(project, main.github)
         const extras = extraRepos.map((r) => repoOf(project, r))
         if (extras.includes(main)) throw new Error('Extra repo is the main repo')
         const repos = [...new Set([main, ...extras])]
@@ -807,6 +819,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
               board: project.board,
               linear: project.linear,
               jira: project.jira,
+              merge: await merging,
               yours: instructionsFor(project, ticket.labels)
             },
             {

@@ -27,7 +27,7 @@ refusal, a notification title, or a format example.
   The board header shows **Autopilot** while it's on. It doesn't require **Automatic review** or
   **Sandbox commands**, and its description recommends both; it asks for the pull request and
   sends conflicts and failing checks only with **Automatic review** on. It continues a session
-  after its plan limit resets. See
+  after its plan limit resets, and has it turn on auto-merge where the repo allows it. See
   [Autopilot starts](#autopilot-starts).
 - The arrow keys move between the radio boxes in a group, here and in **New session**.
 - Projects are saved in Sandtable's data folder.
@@ -503,6 +503,13 @@ refusal, a notification title, or a format example.
   repo.
 - A refused ticket is tried again only after it, its blockers, or the work it could overlap
   change. The session panel shows "Started by Autopilot" until you resume the session.
+- In an Autopilot project, a ticket session's rules tell it to turn on auto-merge after it opens
+  its pull request, so GitHub merges it after its required checks pass. Each start and resume first
+  checks that the ticket's repo allows auto-merge and its default branch requires checks, through
+  branch protection or a ruleset, and picks squash, then merge commit, then rebase, as both allow.
+  Pull requests in a session's other repos wait for you.
+- When a repo fails that check, its sessions get no auto-merge rule, and **Edit project** says why
+  under **Autopilot**. A required review isn't needed, so without one nobody reads the code.
 
 ## Sessions driving sessions
 

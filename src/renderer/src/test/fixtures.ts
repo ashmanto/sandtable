@@ -130,6 +130,7 @@ export function fakeSandtable(): SandtableApi {
       statusOptions: vi.fn(async () => []),
       me: vi.fn(async () => 'me'),
       boardRepos: vi.fn(async () => []),
+      autoMerge: vi.fn(async () => ''),
       linearTeams: vi.fn(async () => []),
       linearWorkspaces: vi.fn(async () => []),
       jiraAccounts: vi.fn<SandtableApi['projects']['jiraAccounts']>(async () => []),

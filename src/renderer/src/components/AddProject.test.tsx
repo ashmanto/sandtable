@@ -1548,6 +1548,27 @@ describe('AddProject', () => {
     expect(api.projects.save).toHaveBeenLastCalledWith(project)
   })
 
+  it("says which repos won't auto-merge, only while Autopilot is on", async () => {
+    vi.mocked(api.projects.autoMerge).mockImplementation(async (repo) =>
+      repo === 'octo/shop' ? "Auto-merge is off in octo/shop's settings" : ''
+    )
+    render(<AddProject {...props} project={project} />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    expect(api.projects.autoMerge).not.toHaveBeenCalled()
+    const autopilot = screen.getByRole('switch', { name: 'Autopilot' })
+    expect(autopilot).toHaveAccessibleDescription(/nobody reads the code before it merges/)
+    await userEvent.click(autopilot)
+    expect(
+      await screen.findByText(
+        "Auto-merge is off in octo/shop's settings, so its pull requests wait for you to merge."
+      )
+    ).toBeVisible()
+    expect(api.projects.autoMerge).toHaveBeenCalledWith('octo/shop-web')
+    expect(screen.getAllByText(/wait for you to merge/)).toHaveLength(1)
+    await userEvent.click(autopilot)
+    expect(screen.queryByText(/wait for you to merge/)).toBeNull()
+  })
+
   it('shows the Autopilot label and limit only while Autopilot is on, and saves them', async () => {
     const { rerender } = render(<AddProject {...props} project={project} />)
     await userEvent.click(screen.getByRole('button', { name: /Review/ }))
