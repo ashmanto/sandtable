@@ -11,7 +11,7 @@ import type {
   SessionRecord,
   Ticket
 } from '../../shared/types'
-import { AUTO_REVIEW_ROUNDS } from '../../shared/types'
+import { AUTO_CHECK_SENDS, AUTO_REVIEW_ROUNDS } from '../../shared/types'
 import { anchorLine, findingsMessage } from '../../shared/findings'
 import { sessionRepos } from '../../shared/sessions'
 import type { Service } from '../../shared/repo'
@@ -279,18 +279,18 @@ export function createReviewLoop(ctx: {
     }
   }
 
-  const sendTo = async (s: SessionRecord, ids: string[], automated = false): Promise<void> => {
+  const sendTo = async (s: SessionRecord, ids: string[], automated = false): Promise<Finding[]> => {
     await assertSendable(s)
     if (sending.has(s.id)) throw new Error('Already sending')
     const chosen = ctx
       .findings()
       .filter((f) => f.sessionId === s.id && ids.includes(f.id) && !f.proposed && !f.sentAt)
-    if (!chosen.length) return
+    if (!chosen.length) return []
     sending.add(s.id)
     try {
       const anchored = await Promise.all(chosen.map(anchoredToFile))
       await assertSendable(s)
-      if (automated && !(await quiet(s))) return
+      if (automated && !(await quiet(s))) return []
       await typeIntoTmux(
         deps.tmux,
         s.tmuxName,
@@ -308,6 +308,7 @@ export function createReviewLoop(ctx: {
         await syncGate(s)
       }
     }
+    return chosen.filter((f) => f.sentAt)
   }
 
   const checkTo = async (
@@ -381,7 +382,14 @@ export function createReviewLoop(ctx: {
       auto.added = [...(auto.added ?? []), ref]
       await persist()
     }
+    const unsent = (source: Finding['source'], refs: (ref: string) => boolean): Finding[] =>
+      ctx
+        .findings()
+        .filter(
+          (f) => f.sessionId === s.id && f.source === source && !f.sentAt && refs(f.ref ?? '')
+        )
     const conflicts: string[] = []
+    const checks: string[] = []
     for (const pr of prs) {
       const key = `conflict:${pr.repo}#${pr.number}:`
       const known = s.autoReview?.added ?? []
@@ -391,18 +399,9 @@ export function createReviewLoop(ctx: {
           await persist()
         }
       } else if (pr.stage === 'conflicts') {
-        const unsent = (): Finding[] =>
-          ctx
-            .findings()
-            .filter(
-              (f) =>
-                f.sessionId === s.id &&
-                f.source === 'conflict' &&
-                !f.sentAt &&
-                `conflict:${f.ref}`.startsWith(key)
-            )
+        const open = (): Finding[] => unsent('conflict', (ref) => `conflict:${ref}`.startsWith(key))
         if (!known.some((r) => r.startsWith(key))) {
-          const ref = unsent()[0]?.ref ?? `${pr.repo}#${pr.number}:${randomUUID()}`
+          const ref = open()[0]?.ref ?? `${pr.repo}#${pr.number}:${randomUUID()}`
           await add(`conflict:${ref}`, () =>
             addPrFinding(s, 'conflict', ref, false, async () => ({
               title: `${pr.repo}#${pr.number}`,
@@ -410,7 +409,7 @@ export function createReviewLoop(ctx: {
             }))
           ).catch(() => undefined)
         }
-        conflicts.push(...unsent().map((f) => f.id))
+        conflicts.push(...open().map((f) => f.id))
       }
       for (const c of pr.checks)
         if (c.state === 'failing' && c.jobId !== undefined) {
@@ -418,14 +417,27 @@ export function createReviewLoop(ctx: {
           await add(`check:${jobId}`, () => checkTo(s, pr.repo, jobId, c.name, false, read)).catch(
             () => undefined
           )
+          checks.push(
+            ...unsent('check', (ref) => ref === String(jobId))
+              .filter((f) => f.log)
+              .map((f) => f.id)
+          )
         }
       for (const t of pr.threads)
         await add(`thread:${t.id}`, () => threadTo(s, pr.repo, t.id, false, read)).catch(
           () => undefined
         )
     }
-    if (conflicts.length && projectById(s.projectId).autopilot)
-      await sendTo(s, conflicts, true).catch(() => undefined)
+    if (!projectById(s.projectId).autopilot || autoRunning.has(s.id)) return
+    const capped = (s.autoReview?.checkSends ?? 0) >= AUTO_CHECK_SENDS
+    const ids = [...conflicts, ...(capped ? [] : checks)]
+    if (!ids.length) return
+    const sent = await sendTo(s, ids, true).catch(() => [])
+    if (sent.some((f) => checks.includes(f.id))) {
+      const auto = autoOf(s)
+      auto.checkSends = (auto.checkSends ?? 0) + 1
+      await persist()
+    }
   }
 
   const loop: ReviewLoop = {
@@ -561,7 +573,10 @@ export function createReviewLoop(ctx: {
       if (!s.ticketKey) throw new Error('Only a ticket session has a review')
       if (s.removedAt) throw new Error('The worktree was removed')
       const added = s.autoReview?.added
-      s.autoReview = on ? { on, rounds: 0, ...(added && { added }) } : { ...autoOf(s), on }
+      const checkSends = s.autoReview?.checkSends
+      s.autoReview = on
+        ? { on, rounds: 0, ...(added && { added }), ...(checkSends && { checkSends }) }
+        : { ...autoOf(s), on }
       await persist()
       changed(s.projectId)
       await syncGate(s)

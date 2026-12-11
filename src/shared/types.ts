@@ -271,6 +271,9 @@ type ReviewCount = { count: number; at: string }
 /** The most review rounds an automatic review runs. */
 export const AUTO_REVIEW_ROUNDS = 3
 
+/** The most failing-check sends Autopilot types into one session. */
+export const AUTO_CHECK_SENDS = 3
+
 /** A session's automatic review: its override of the project setting, the rounds run, the hash of the diff last reviewed, why it stopped, and the pull request checks, threads, and conflicts already added. */
 export type AutoReview = {
   on?: boolean
@@ -281,6 +284,7 @@ export type AutoReview = {
   fingerprint?: string
   gateFrom?: number
   held?: true
+  checkSends?: number
 }
 
 /** When a routine runs: days as `Date.getDay()` and a 24-hour "HH:MM" local time. */

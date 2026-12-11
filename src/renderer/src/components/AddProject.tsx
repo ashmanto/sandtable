@@ -1080,8 +1080,8 @@ export function AddProject({
             />
             <span id="autopilot-help" className="text-xs text-fg-2">
               Starts To do tickets that have its label, after the Start checks pass, and sends pull
-              request conflicts to their sessions. Turn on Automatic review and Sandbox commands
-              with it.
+              request conflicts and failing checks to their sessions. Turn on Automatic review and
+              Sandbox commands with it.
             </span>
           </div>
         )}

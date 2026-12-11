@@ -25,8 +25,8 @@ refusal, a notification title, or a format example.
 - **Autopilot** is set per project on the **Review** step, off by default, with its label
   (`autopilot` by default) and its **Work in progress** limit (1 to 10 sessions, 2 by default).
   The board header shows **Autopilot** while it's on. It doesn't require **Automatic review** or
-  **Sandbox commands**, and its description recommends both; it sends conflicts only with
-  **Automatic review** on. See [Autopilot starts](#autopilot-starts).
+  **Sandbox commands**, and its description recommends both; it sends conflicts and failing
+  checks only with **Automatic review** on. See [Autopilot starts](#autopilot-starts).
 - The arrow keys move between the radio boxes in a group, here and in **New session**.
 - Projects are saved in Sandtable's data folder.
 
@@ -950,9 +950,11 @@ refusal, a notification title, or a format example.
   stays as it is. After GitHub reports the pull request mergeable again, a returning conflict adds
   a new finding, unless the earlier one is still unsent.
 - These findings wait for you to check and send them, or to send them with **Send all**. In an
-  Autopilot project, a sync sends its unsent **PR conflict** findings itself, one time, in one
-  message, when the session is at **Needs you**, isn't capped, and has no draft in the composer or
-  text at the terminal prompt.
+  Autopilot project, a sync itself sends each unsent **PR conflict** and **PR check** finding
+  whose conflict or check still fails, one time, in one message, when the session is at
+  **Needs you**, isn't capped or in a review round, and has no draft in the composer or text at
+  the terminal prompt. Failing checks go at most 3 times per session; a check whose log Sandtable
+  couldn't read, and every review thread, waits for you.
 
 ### Automatic review states and notifications
 

@@ -1668,6 +1668,12 @@ describe('automatic review', () => {
     threads: []
   }
   const cleared: PullRequestState = { ...conflicting, stage: 'open', mergeable: 'MERGEABLE' }
+  const failing: PullRequestState = {
+    ...pr,
+    repo: 'octo/api',
+    checks: [{ name: 'test', state: 'failing', jobId: 701 }],
+    threads: []
+  }
   const conflictsOf = async (t: ReturnType<typeof setup>): Promise<Finding[]> =>
     (await t.orch.findings('s1')).findings
 
@@ -1780,12 +1786,79 @@ describe('automatic review', () => {
       { state: 'needsYou' },
       (t) => t.deps.tmux.captureTmux.mockResolvedValue('────\n\x1b[39m❯ typed\n────')
     ]
-  ])("doesn't send a conflict %s", async (_, over, own, arrange) => {
+  ])("doesn't send a conflict or a failing check %s", async (_, over, own, arrange) => {
     const t = await ready(over, undefined, own)
     arrange(t)
-    t.deps.pullRequests.mockResolvedValue([conflicting])
+    t.deps.pullRequests.mockResolvedValue([conflicting, failing])
+    await syncOnce(t)
+    expect(await conflictsOf(t)).toHaveLength(2)
+    expect(t.deps.tmux.pasteTmux).not.toHaveBeenCalled()
+  })
+
+  it('sends a failing check with its log to a quiet session in an Autopilot project, one time', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.pullRequests.mockResolvedValue([pr])
+    await syncOnce(t)
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(1)
+    expect(t.deps.tmux.pasteTmux.mock.calls[0][1]).toContain('Error: expected 1')
+    const found = await conflictsOf(t)
+    expect(found.find((f) => f.source === 'check')?.sentAt).toBeDefined()
+    expect(found.find((f) => f.source === 'thread')?.sentAt).toBeUndefined()
+  })
+
+  it('sends failing checks at most 3 times per session', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    for (const jobId of [601, 602, 603, 604]) {
+      t.deps.pullRequests.mockResolvedValue([
+        { ...failing, checks: [{ name: 'test', state: 'failing', jobId }] }
+      ])
+      await syncOnce(t)
+    }
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(3)
+    await t.orch.setAutoReview('s1', false)
+    await t.orch.setAutoReview('s1', true)
+    t.deps.pullRequests.mockResolvedValue([
+      { ...conflicting, checks: [{ name: 'test', state: 'failing', jobId: 605 }] }
+    ])
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(4)
+    expect(conflictSent(t)).toBe(true)
+    expect(t.deps.tmux.pasteTmux.mock.calls[3][1]).not.toContain('This check failed.')
+  })
+
+  it("doesn't count a held send toward the failing-check limit", async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+    t.deps.pullRequests.mockResolvedValue([failing])
+    await syncOnce(t)
+    t.deps.draft.mockResolvedValue(null)
+    for (const jobId of [601, 602, 603]) {
+      t.deps.pullRequests.mockResolvedValue([
+        { ...failing, checks: [{ name: 'test', state: 'failing', jobId }] }
+      ])
+      await syncOnce(t)
+    }
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(3)
+  })
+
+  it("leaves a failing check whose log couldn't be read for you to send", async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.failedLog.mockRejectedValue(new Error('rate limited'))
+    t.deps.pullRequests.mockResolvedValue([failing])
     await syncOnce(t)
     expect(await conflictsOf(t)).toHaveLength(1)
+    expect(t.deps.tmux.pasteTmux).not.toHaveBeenCalled()
+  })
+
+  it("doesn't send a failing check while a review round is pending", async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.git.changes.mockImplementation(() => new Promise(() => undefined))
+    t.emit('s1', 'running')
+    t.emit('s1', 'needsYou')
+    await vi.waitFor(() => expect(t.deps.git.changes).toHaveBeenCalled())
+    t.deps.pullRequests.mockResolvedValue([failing])
+    await syncOnce(t)
     expect(t.deps.tmux.pasteTmux).not.toHaveBeenCalled()
   })
 

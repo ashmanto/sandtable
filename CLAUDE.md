@@ -63,10 +63,10 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
 - Sandtable types into a live session only when you click **Send to session** or **Send all**, send from the
   composer, click **Stop** (Esc), turn on the **Remote Control** switch to type `/remote-control`, or click
   **Prepare to compact** or **Compact** by the context meter, when an automatic review sends its
-  **High** proposals, or when an Autopilot project's sync sends a **PR conflict** finding, and
-  never while Claude asks you something or the session starts; the automatic sends happen only at
-  **Needs you**, never to a capped session, and never while the composer holds a draft or the
-  terminal prompt holds typed text. The one exception is the question card: while Claude asks,
+  **High** proposals, or when an Autopilot project's sync sends a **PR conflict** or **PR check**
+  finding, and never while Claude asks you something or the session starts; the automatic sends
+  happen only at **Needs you**, never to a capped session, and never while the composer holds a
+  draft or the terminal prompt holds typed text. The one exception is the question card: while Claude asks,
   answering on it types the keys for that answer, only after checking that Claude still asks what
   the card shows and the terminal shows it untouched.
 - Sandtable never changes a repo's `.claude/settings.json`. Its hooks, status line, a routine's or

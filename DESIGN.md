@@ -2284,7 +2284,8 @@ them through Tailwind classes and never name a raw color.
   off for each session in its side panel." in 11 px `fg-2`, its description. An **Autopilot** row
   follows, also with no **Edit**: a switch named "Autopilot", off unless the project saved it on,
   beside "Starts To do tickets that have its label, after the Start checks pass, and sends pull
-  request conflicts to their sessions. Turn on Automatic review and Sandbox commands with it." in 11 px `fg-2`, its description. While the switch is on,
+  request conflicts and failing checks to their sessions. Turn on Automatic review and Sandbox
+  commands with it." in 11 px `fg-2`, its description. While the switch is on,
   two rows with no **Edit** follow: **Autopilot label**, a 160 px input with the placeholder
   "autopilot", and **Work in progress**, a 128 px select of 1 to 10 sessions, 2 by default, beside
   "The most live ticket sessions Autopilot keeps. A session at Needs you counts." in 11 px `fg-2`,
