@@ -1408,6 +1408,25 @@ describe('sync', () => {
       t.orch.stop()
     })
 
+    it('keeps syncing an Autopilot project each minute while the window is hidden', async () => {
+      const projects = three.map((p) => (p.id === 'p2' ? { ...p, autopilot: true } : p))
+      const t = setup({ projects, sessions: [session({ projectId: 'p3' })] })
+      t.live.add(session().tmuxName)
+      await t.orch.reconnect()
+      t.orch.watch('p1', false)
+      await settle()
+      t.deps.board.tickets.mockClear()
+      t.deps.githubStamp.mockClear()
+      let n = 0
+      t.deps.githubStamp.mockImplementation(async () => String(n++))
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(synced(t)).toEqual([2, 2])
+      expect(t.deps.githubStamp.mock.invocationCallOrder[0]).toBeLessThan(
+        t.deps.board.tickets.mock.invocationCallOrder[0]
+      )
+      t.orch.stop()
+    })
+
     describe('the minute check', () => {
       const minute = (): Promise<unknown> => vi.advanceTimersByTimeAsync(60_000)
       const afterTimedSync = async (): Promise<ReturnType<typeof setup>> => {

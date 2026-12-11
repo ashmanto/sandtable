@@ -887,49 +887,40 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     if (!ticket) throw new Error('Unknown ticket')
     return ticket
   }
-  const {
-    sync,
-    joinSync,
-    syncWatched,
-    visible,
-    moveTicket,
-    detailsOf,
-    resetSource,
-    writing,
-    watch
-  } = createSync({
-    deps,
-    now,
-    projects: () => projects,
-    sessions: () => sessions,
-    routines: () => routines,
-    startFailures: () => startFailures,
-    setStartFailures: (failures) => {
-      startFailures = failures
-    },
-    synced,
-    mergedPrs,
-    projectById,
-    trackerFor,
-    stampOf,
-    tracked,
-    keepDoneDaysOf,
-    persist,
-    persistCache,
-    changed,
-    clearFixedFolders,
-    ticketId,
-    syncedTicket,
-    onSync: (...a) => onSync(...a),
-    autopilot: (projectId) => {
-      for (const s of sessions)
-        if (s.projectId === projectId && isLive(s))
-          void reviewLoop.continueAfterLimit(s).catch(() => undefined)
-      void autopilot.run(projectId).catch(() => undefined)
-    },
-    autoOn: (s) => reviewLoop.autoOn(s),
-    autoPrFindings: (s) => reviewLoop.autoPrFindings(s)
-  })
+  const { sync, joinSync, syncWatched, moveTicket, detailsOf, resetSource, writing, watch } =
+    createSync({
+      deps,
+      now,
+      projects: () => projects,
+      sessions: () => sessions,
+      routines: () => routines,
+      startFailures: () => startFailures,
+      setStartFailures: (failures) => {
+        startFailures = failures
+      },
+      synced,
+      mergedPrs,
+      projectById,
+      trackerFor,
+      stampOf,
+      tracked,
+      keepDoneDaysOf,
+      persist,
+      persistCache,
+      changed,
+      clearFixedFolders,
+      ticketId,
+      syncedTicket,
+      onSync: (...a) => onSync(...a),
+      autopilot: (projectId) => {
+        for (const s of sessions)
+          if (s.projectId === projectId && isLive(s))
+            void reviewLoop.continueAfterLimit(s).catch(() => undefined)
+        void autopilot.run(projectId).catch(() => undefined)
+      },
+      autoOn: (s) => reviewLoop.autoOn(s),
+      autoPrFindings: (s) => reviewLoop.autoPrFindings(s)
+    })
   const candidatesFor = (projectId: string, ticket: Ticket, exclude: string[] = []): Ticket[] => {
     const tickets = synced.get(projectId)?.tickets ?? []
     const map = statusMapOf(projectById(projectId))
@@ -1355,7 +1346,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       }
     await persist()
     const syncTimer = setInterval(
-      unlessBusy(async () => visible() && syncWatched(true)),
+      unlessBusy(() => syncWatched(true)),
       SYNC_MS
     )
     stoppers.push(() => clearInterval(syncTimer))

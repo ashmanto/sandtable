@@ -2287,7 +2287,9 @@ them through Tailwind classes and never name a raw color.
   sessions to open the pull request after review, sends them pull request conflicts and failing
   checks, continues them after a plan limit resets, and has them turn on auto-merge when the repo
   allows it and its default branch requires checks. Without a required review, nobody reads the
-  code before it merges. Turn on Automatic review and Sandbox commands with it." in 11 px `fg-2`,
+  code before it merges. Turn on Automatic review and Sandbox commands with it. Works only while
+  Sandtable is open and the Mac is awake. Keep your Mac awake while sessions run, in Settings,
+  holds it awake only while a session runs." in 11 px `fg-2`,
   its description. While the switch is on, each included repo that fails the auto-merge check adds
   a line under the description in 11 px `amber`: the reason, then ", so its pull requests wait for
   you to merge.", and two rows with no **Edit** follow: **Autopilot label**, a 160 px input with the placeholder

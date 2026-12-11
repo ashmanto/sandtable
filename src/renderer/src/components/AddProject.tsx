@@ -1092,7 +1092,9 @@ export function AddProject({
                 and failing checks, continues them after a plan limit resets, and has them turn on
                 auto-merge when the repo allows it and its default branch requires checks. Without a
                 required review, nobody reads the code before it merges. Turn on Automatic review
-                and Sandbox commands with it.
+                and Sandbox commands with it. Works only while Sandtable is open and the Mac is
+                awake. Keep your Mac awake while sessions run, in Settings, holds it awake only
+                while a session runs.
               </span>
               {autopilot &&
                 mergeProblems.data?.filter(Boolean).map((p) => (

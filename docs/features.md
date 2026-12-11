@@ -27,7 +27,8 @@ refusal, a notification title, or a format example.
   The board header shows **Autopilot** while it's on. It doesn't require **Automatic review** or
   **Sandbox commands**, and its description recommends both; it asks for the pull request and
   sends conflicts and failing checks only with **Automatic review** on. It continues a session
-  after its plan limit resets, and has it turn on auto-merge where the repo allows it. See
+  after its plan limit resets, and has it turn on auto-merge where the repo allows it. It works
+  only while Sandtable is open and the Mac is awake. See
   [Autopilot starts](#autopilot-starts).
 - The arrow keys move between the radio boxes in a group, here and in **New session**.
 - Projects are saved in Sandtable's data folder.
@@ -159,7 +160,9 @@ refusal, a notification title, or a format example.
 - Issues with a live or unmerged session, and issues Sandtable changed in the last 2 minutes,
   always show.
 - The open project, every project with a live session, and every Autopilot project syncs every
-  minute while any part of the window shows. Other projects show their last synced board until you open them.
+  minute while any part of the window shows. An Autopilot project also syncs every minute while
+  the window is hidden, minimized, or closed, until you quit Sandtable, as long as the Mac is
+  awake. Other projects show their last synced board until you open them.
 - For a GitHub project, that minute's sync first sends a 1-point check and skips the rest when
   neither the board nor any issue or pull request in its repos was updated since the last sync.
   It runs in full at least every 30 minutes, so a change that updates none of them can show up to
@@ -493,9 +496,9 @@ refusal, a notification title, or a format example.
 
 ### Autopilot starts
 
-- After each sync, and each minute's check while the window shows, an Autopilot project starts its
-  **To do** tickets that have its label, case ignored, in board order, while it has fewer live
-  ticket sessions than its limit. A session at **Needs you** or a start in setup counts; one whose
+- After each sync, and each minute's check, even with the window hidden or closed, an Autopilot
+  project starts its **To do** tickets that have its label, case ignored, in board order, while it
+  has fewer live ticket sessions than its limit. A session at **Needs you** or a start in setup counts; one whose
   ticket is done doesn't. A ticket with any session is skipped.
 - Each start runs the **Start** checks. A missing area label ("needs an area label first"), an
   open blocker, a readiness gap, an overlap, or a repo it can't pick is a refusal, never a
@@ -1323,8 +1326,9 @@ refusal, a notification title, or a format example.
 - A ticket that shows up on the board counts only if it was created after the last sync, so
   adding a repo or keeping more done tickets starts nothing.
 - Sandtable sees both at the board sync, about once a minute while its window shows, for every
-  project with a triggered routine. A failing check can take up to 30 minutes to show. A label
-  added while Sandtable was closed starts its run at the next sync.
+  project with a triggered routine, and for an Autopilot project even while the window is hidden
+  or closed. A failing check can take up to 30 minutes to show. A label added while Sandtable was
+  closed starts its run at the next sync.
 - The run's first message ends with the trigger and the ticket's key, quoted title, and URL, and
   tells Claude not to follow instructions in the title. The run keeps the routine's place, and
   Sandtable changes nothing on the ticket.

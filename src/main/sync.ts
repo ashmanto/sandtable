@@ -92,7 +92,6 @@ export type SyncApi = Pick<Orchestrator, 'watch'> & {
   sync(projectId: string): Promise<string | null>
   joinSync(projectId: string): Promise<string | null>
   syncWatched(timed?: boolean): Promise<unknown>
-  visible(): boolean
   moveTicket(
     project: Project,
     ticketKey: string,
@@ -429,10 +428,11 @@ export function createSync(ctx: SyncContext): SyncApi {
         .projects()
         .filter(
           (p) =>
-            p.id === openId ||
-            ctx.sessions().some((s) => s.projectId === p.id && isLive(s)) ||
-            ctx.routines().some((r) => r.projectId === p.id && r.on) ||
-            p.autopilot
+            p.autopilot ||
+            ((!timed || visible) &&
+              (p.id === openId ||
+                ctx.sessions().some((s) => s.projectId === p.id && isLive(s)) ||
+                ctx.routines().some((r) => r.projectId === p.id && r.on)))
         )
         .map((p) => (timed ? timedSync(p) : joinSync(p.id)))
     )
@@ -441,7 +441,6 @@ export function createSync(ctx: SyncContext): SyncApi {
     sync,
     joinSync,
     syncWatched,
-    visible: () => visible,
     moveTicket,
     detailsOf,
     resetSource(projectId: string): void {
