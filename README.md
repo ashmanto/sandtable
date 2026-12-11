@@ -177,10 +177,10 @@ Click **Add project**, the plus beside the sidebar's **Projects** heading, then 
    ticket is ready (**Readiness check**, on by default), whether Claude reviews a ticket
    session's changes when it ends its turn with an open pull request (**Automatic review**, off by
    default), whether Sandtable starts its **To do** tickets that have a label on its own, asks
-   their sessions to open the pull request after review, sends them pull request conflicts and
+   their sessions to open the pull request or push after review, sends them pull request conflicts and
    failing checks, continues them after a plan limit resets, has them turn on auto-merge when the repo allows it and requires checks, and ends them and removes their clean worktrees after the merge (**Autopilot**, off by default, with **Autopilot label** and **Work in progress**), which permission
-   rules its ticket sessions use without asking (**Allowed without asking**; sessions Autopilot or
-   its sessions start use them only with the sandbox on, which covers only Bash commands), whether its sessions run Bash in Claude
+   rules its ticket sessions use without asking (**Allowed without asking**; in an Autopilot project,
+   sessions that Autopilot or a session's `sandtable` command starts use them only with the sandbox on, which covers only Bash commands), whether its sessions run Bash in Claude
    Code's sandbox (**Sandbox commands**, off by default, with optional **Allowed domains**), optionally write **Instructions** that
    ticket sessions get after Sandtable's rules, for every ticket and for tickets with a given
    label, and click **Save**. Add an account on the **Settings** screen

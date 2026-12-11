@@ -31,7 +31,7 @@ export function createAutopilot(ctx: {
   paused: (projectId: string) => boolean
   projects: () => Project[]
   sessions: () => SessionRecord[]
-  synced: Map<string, { tickets: Ticket[] }>
+  synced: Map<string, { tickets: Ticket[]; syncedAt: string | null }>
   statusMapOf: (p: Project) => StatusMap
   busyKeys: (projectId: string) => { starting: string[]; checking: string[] }
   startFailures: () => StartFailure[]
@@ -77,15 +77,20 @@ export function createAutopilot(ctx: {
     const merged = ours()
       .filter((s) => s.afterMerge)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-    for (const [i, s] of merged.entries()) {
+    for (const s of merged) {
       const project = ctx.projects().find((p) => p.id === projectId)
       if (ctx.stopped() || !project) return
-      if (
-        merged
-          .slice(0, i)
-          .some((n) => n.afterMerge && n.worktrees.some((w) => s.worktrees.includes(w)))
+      const newer = ours().filter(
+        (n) =>
+          n.startedAt > s.startedAt &&
+          !n.removedAt &&
+          n.worktrees.some((w) => s.worktrees.includes(w))
       )
-        continue
+      if (newer.some((n) => !n.afterMerge)) {
+        delete s.afterMerge
+        void ctx.persist().catch(() => undefined)
+      }
+      if (newer.length) continue
       const t = ticketOf(s.ticketKey!)
       await endMerged(
         s,
@@ -153,11 +158,8 @@ export function createAutopilot(ctx: {
       }
       const overlaps = await ctx.overlap(project.id, t.key, [])
       if (overlaps.length) return overlapText(label, overlaps)
-      if (!eligible(t.key)) return ''
-      return ctx.start(project.id, t.key, repo).then(
-        () => '',
-        (err) => messageOf(err)
-      )
+      if (eligible(t.key)) await ctx.start(project.id, t.key, repo)
+      return ''
     }
     const keys = [...(ctx.synced.get(projectId)?.tickets ?? [])].sort(byPriority).map((t) => t.key)
     for (const key of keys) {
@@ -166,13 +168,15 @@ export function createAutopilot(ctx: {
       if (!found) continue
       const { project, t } = found
       const since = ctx.now().toISOString()
+      const failed = ctx
+        .startFailures()
+        .find((f) => f.projectId === projectId && f.ticketKey === key)
+      const syncedAt = ctx.synced.get(projectId)?.syncedAt
+      if (failed && failed.seen === undefined && syncedAt && failed.at >= syncedAt) continue
       try {
         const check = await ctx.checkStart(projectId, key)
         const seen = seenOf(t, check)
-        const refused = ctx
-          .startFailures()
-          .some((f) => f.projectId === projectId && f.ticketKey === key && f.seen === seen)
-        if (refused) continue
+        if (failed?.seen === seen) continue
         const reason = await refusal(project, t, check)
         if (reason) refuse(t, reason, seen, since)
       } catch (err) {

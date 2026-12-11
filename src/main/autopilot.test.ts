@@ -40,6 +40,7 @@ const make = (
   fakes: Fakes
   failures: () => StartFailure[]
   sessions: SessionRecord[]
+  synced: Ctx['synced']
 } => {
   const sessions = opts.sessions ?? []
   let failures = opts.failures ?? []
@@ -58,13 +59,14 @@ const make = (
     }),
     ...opts.fakes
   }
+  const synced: Ctx['synced'] = new Map([['p1', { tickets, syncedAt: '2026-12-11T09:59:00.000Z' }]])
   const pilot = createAutopilot({
     now: () => new Date('2026-12-11T10:00:00.000Z'),
     stopped: () => false,
     paused: () => false,
     projects: () => projects,
     sessions: () => sessions,
-    synced: new Map([['p1', { tickets }]]),
+    synced,
     statusMapOf,
     busyKeys: () => ({ starting: opts.starting ?? [], checking: [] }),
     startFailures: () => failures,
@@ -78,7 +80,7 @@ const make = (
     ...fakes,
     ...opts.over
   })
-  return { pilot, projects, fakes, failures: () => failures, sessions }
+  return { pilot, projects, fakes, failures: () => failures, sessions, synced }
 }
 
 const started = (fakes: Fakes): string[] => fakes.start.mock.calls.map((c) => c[1])
@@ -214,12 +216,6 @@ describe('Autopilot', () => {
       {},
       labeled(1, { key: 'APP-1', repo: '' }),
       'Choose the repo for this ticket'
-    ],
-    [
-      'a failed start',
-      { start: vi.fn<Ctx['start']>(async () => Promise.reject(new Error('Setup failed'))) },
-      labeled(1),
-      'Setup failed'
     ]
   ])('records a refusal for %s and starts nothing', async (_name, fakes, t1, reason) => {
     const t = make([t1], { fakes })
@@ -264,9 +260,8 @@ describe('Autopilot', () => {
       }
     })
     await t.pilot.run('p1')
-    expect(t.failures()).toEqual([
-      expect.objectContaining({ lines: ['npm ERR!'], seen: expect.any(String) })
-    ])
+    expect(t.failures()).toEqual([expect.objectContaining({ lines: ['npm ERR!'] })])
+    expect(t.failures()[0].seen).toBeUndefined()
   })
 
   it('tries a refused ticket again only after it, its blockers, or the work it overlaps change', async () => {
@@ -447,8 +442,8 @@ describe('Autopilot', () => {
     expect(cleanUp).toHaveBeenCalledWith('m', true)
   })
 
-  it.each(['checkStart', 'checkReady', 'overlap'] as const)(
-    'shows an error %s throws, and tries the ticket again at the next sync',
+  it.each(['checkStart', 'checkReady', 'overlap', 'start'] as const)(
+    'shows an error %s throws, and tries the ticket again once at the next sync',
     async (name) => {
       const t = make([labeled(1)], {
         fakes: {
@@ -465,7 +460,11 @@ describe('Autopilot', () => {
       expect(t.failures()).toEqual([expect.objectContaining({ reason: 'network down' })])
       expect(t.failures()[0].seen).toBeUndefined()
       await t.pilot.run('p1')
-      expect(started(t.fakes)).toEqual(['octo/shop#1'])
+      expect(t.fakes[name]).toHaveBeenCalledTimes(1)
+      t.synced.get('p1')!.syncedAt = '2026-12-11T10:00:30.000Z'
+      await t.pilot.run('p1')
+      expect(t.fakes[name]).toHaveBeenCalledTimes(2)
+      expect(t.sessions.map((s) => s.ticketKey)).toEqual(['octo/shop#1'])
     }
   )
 
@@ -504,7 +503,58 @@ describe('Autopilot', () => {
     expect(cleanUp).not.toHaveBeenCalled()
     expect(old.afterMerge).toBeDefined()
     busy = false
+    cleanUp.mockImplementation(async (id) => {
+      t.sessions.find((s) => s.id === id)!.removedAt = '2026-12-11T10:00:00.000Z'
+      return { removed: true }
+    })
     await t.pilot.run('p1')
     expect(cleanUp.mock.calls.map((c) => c[0])).toEqual(['new', 'old'])
+  })
+
+  it('keeps the worktree of an older session when the newer one on it was sent a message', async () => {
+    const cleanUp = vi.fn<Ctx['cleanUp']>(async () => ({ removed: true }))
+    const old = session({
+      id: 'old',
+      ticketKey: 'octo/shop#9',
+      state: 'finished',
+      afterMerge: { from: 0 }
+    })
+    const newer = session({
+      id: 'new',
+      ticketKey: 'octo/shop#9',
+      startedAt: '2026-10-25T00:00:00.000Z',
+      afterMerge: { from: 0 }
+    })
+    const t = make([ticket({ key: 'octo/shop#9', number: 9, status: 'Done' })], {
+      sessions: [old, newer],
+      over: { prompted: async (s) => s.id === 'new', cleanUp }
+    })
+    await t.pilot.run('p1')
+    await t.pilot.run('p1')
+    expect(cleanUp).not.toHaveBeenCalled()
+    expect(newer.afterMerge).toBeUndefined()
+    expect(old.afterMerge).toBeUndefined()
+  })
+
+  it("drops an older session's cleanup at a later pass after the newer one was sent a message", async () => {
+    const cleanUp = vi.fn<Ctx['cleanUp']>(async () => ({ removed: true }))
+    const old = session({
+      id: 'old',
+      ticketKey: 'octo/shop#9',
+      state: 'finished',
+      afterMerge: { from: 0 }
+    })
+    const newer = session({
+      id: 'new',
+      ticketKey: 'octo/shop#9',
+      startedAt: '2026-10-25T00:00:00.000Z'
+    })
+    const t = make([ticket({ key: 'octo/shop#9', number: 9, status: 'Done' })], {
+      sessions: [old, newer],
+      over: { cleanUp }
+    })
+    await t.pilot.run('p1')
+    expect(cleanUp).not.toHaveBeenCalled()
+    expect(old.afterMerge).toBeUndefined()
   })
 })

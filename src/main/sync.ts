@@ -128,6 +128,13 @@ export function createSync(ctx: SyncContext): SyncApi {
     autoOn,
     autoPrFindings
   } = ctx
+  const sizeOf = (file: string): number => {
+    try {
+      return statSync(file).size
+    } catch {
+      return 0
+    }
+  }
   const stamps = new Map<string, { stamp: string; at: number }>()
   const moves = new Map<string, Move>()
   const appliedSync = new Map<string, number>()
@@ -241,7 +248,7 @@ export function createSync(ctx: SyncContext): SyncApi {
         else if (mergedAt && Date.parse(s.startedAt) < Date.parse(mergedAt)) {
           s.mergedAt = mergedAt
           if (project.autopilot && !s.removedAt && !s.routineId)
-            s.afterMerge = { from: statSync(s.eventsFile, { throwIfNoEntry: false })?.size ?? 0 }
+            s.afterMerge = { from: sizeOf(s.eventsFile) }
         } else if (complete && s.removedAt && !s.noMerge) s.noMerge = true
         else continue
         stamped = true

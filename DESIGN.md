@@ -2307,7 +2307,7 @@ them through Tailwind classes and never name a raw color.
   off for each session in its side panel." in 11 px `fg-2`, its description. An **Autopilot** row
   follows, also with no **Edit**: a switch named "Autopilot", off unless the project saved it on,
   beside "Starts To do tickets that have its label, after the Start checks pass, asks their
-  sessions to open the pull request after review, sends them pull request conflicts and failing
+  sessions to open the pull request or push after review, sends them pull request conflicts and failing
   checks, continues them after a plan limit resets, has them turn on auto-merge when the repo
   allows it and its default branch requires checks, and ends them and removes their clean
   worktrees after the merge. Without a required review, nobody reads the
@@ -2322,8 +2322,8 @@ them through Tailwind classes and never name a raw color.
   its description. An **Allowed without asking** row follows, also with no
   **Edit**: the routine editor's monospace textarea, named "Allowed without asking", with "One
   permission rule per line, such as Bash(npm test). This project's ticket sessions use them
-  without asking. Sessions that Autopilot or its sessions start use them only with Sandbox
-  commands on, which covers only Bash: rules for Read, Edit, WebFetch, or MCP tools still apply
+  without asking. In an Autopilot project, sessions that Autopilot or a session's sandtable
+  command starts use them only with Sandbox commands on, which covers only Bash: rules for Read, Edit, WebFetch, or MCP tools still apply
   outside it. Resume gives such a session the rules." in 11 px `fg-2` under it, which a refusal replaces in `danger`. A **Sandbox
   commands** row follows, also with no
   **Edit**: a switch named "Sandbox commands", off unless the project saved it on, beside a

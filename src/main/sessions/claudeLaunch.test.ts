@@ -1188,6 +1188,7 @@ describe('gate script', () => {
     'gh pr create>/dev/null',
     '\\gh pr create',
     '"gh" pr create',
+    "g''h pr create",
     'gh api repos/o/r/pulls -fhead=b',
     "gh api graphql -f query='mutation($i:ID!){createPullRequest(input:{repositoryId:$i}){pullRequest{url}}}'",
     'gh api graphql -f query=mutation{createPullRequest}',
@@ -1234,7 +1235,14 @@ describe('gate script', () => {
     'npm test && git push',
     '"git" push',
     "bash -c 'git push'",
-    'git \\\n  push'
+    'git \\\n  push',
+    'git -C "/a b" push',
+    "git -C '/a b' push",
+    'git -C /a\\ b push',
+    'git pu""sh',
+    'git --config-env k=V push',
+    'git -c alias.p=push p',
+    'bash -c \'git -C "/a b" push\''
   ]
 
   it.each(pushes)('denies %j while the gate is closed only in push mode', (command) => {
@@ -1246,13 +1254,20 @@ describe('gate script', () => {
     expect(hook(f, command, 'push')).toBe('')
   })
 
-  it.each(['git log', 'git commit -m push', 'git stash push', 'git log --grep push', 'gh pr view'])(
-    'allows %j in push mode',
-    (command) => {
-      const f = fixture()
-      expect(hook(f, command, 'push')).toBe('')
-    }
-  )
+  it.each([
+    'git log',
+    'git commit -m push',
+    'git stash push',
+    'git log --grep push',
+    'gh pr view',
+    'git -C "/a b" status',
+    'git commit -m "x git push y"',
+    'grep -rn "git push" src',
+    'git -C push status'
+  ])('allows %j in push mode', (command) => {
+    const f = fixture()
+    expect(hook(f, command, 'push')).toBe('')
+  })
 
   it('still denies a pull request command in push mode', () => {
     const f = fixture()

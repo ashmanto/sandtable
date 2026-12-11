@@ -41,6 +41,9 @@ const LIMIT_WAIT_MS = 120_000
 export const PR_ASK =
   'The automatic review passed, so the pull request gate is open. Open the pull request.'
 
+/** What an Autopilot project's sync types to ask Claude to push after a push waited for a clean round. */
+export const PUSH_ASK = 'The automatic review passed. Push your changes now.'
+
 const sameLines = (a: Finding, b: Finding): boolean =>
   a.worktree === b.worktree &&
   a.path === b.path &&
@@ -389,9 +392,24 @@ export function createReviewLoop(ctx: {
     await typeWhenQuiet(
       s,
       PR_ASK,
-      () => (autoOf(s).prAsked = true),
+      () => {
+        autoOf(s).prAsked = true
+        delete autoOf(s).pushWanted
+      },
       'needsYou',
       () => !!s.autoReview?.prAsked || !autoOn(s)
+    )
+  }
+
+  const askToPush = async (s: SessionRecord): Promise<void> => {
+    const want = s.autoReview?.pushWanted
+    if (!want || (await gateText(s)) !== want) return
+    await typeWhenQuiet(
+      s,
+      PUSH_ASK,
+      () => delete autoOf(s).pushWanted,
+      'needsYou',
+      () => s.autoReview?.pushWanted !== want || !autoOn(s)
     )
   }
 
@@ -480,7 +498,7 @@ export function createReviewLoop(ctx: {
     autoOf(s).prAsked = true
     const capped = (s.autoReview?.checkSends ?? 0) >= AUTO_CHECK_SENDS
     const ids = [...conflicts, ...(capped ? [] : checks)]
-    if (!ids.length) return
+    if (!ids.length) return askToPush(s)
     const sent = await sendTo(s, ids, true).catch(() => [])
     if (sent.some((f) => checks.includes(f.id))) {
       const auto = autoOf(s)
@@ -611,6 +629,8 @@ export function createReviewLoop(ctx: {
               )
           )
         }
+        if (gated && !high.length) auto.pushWanted = fingerprint
+        else if (gated) delete auto.pushWanted
         if (!high.length) auto.stopped = 'clean'
         else if (auto.rounds >= AUTO_REVIEW_ROUNDS) auto.stopped = 'rounds'
         await persist()

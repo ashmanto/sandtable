@@ -331,10 +331,10 @@ export async function fingerprintTrees(
   return code === 0 ? stdout : ''
 }
 
-/** The events-file line the gate script appends when it denies a pull request command. */
+/** The events-file line the gate script appends when it denies a pull request command or a push. */
 export const GATE_EVENT = JSON.stringify({ hook_event_name: 'SandtableGate' })
 
-/** Why the gate script denies a pull request command, which Claude reads as the tool result. */
+/** Why the gate script denies a pull request command or a push, which Claude reads as the tool result. */
 export const GATE_REASON =
   "Sandtable is reviewing this work before the pull request opens or the push goes out. End your turn now and wait. Don't open the pull request or push another way."
 
@@ -373,14 +373,40 @@ case $1 in
 esac
 in=$(cat)
 cmd=$(printf '%s' "$in" | plutil -extract tool_input.command raw -o - - 2>/dev/null) || cmd=$in
-case $cmd in *gh*|*push*) ;; *) exit 0 ;; esac
+case $(printf '%s' "$cmd" | tr -d '\\"'"'") in *gh*|*push*) ;; *) exit 0 ;; esac
 set -f
 pieces() { printf '%s\n' "$cmd" | awk '{ if (sub(/\\$/, "")) printf "%s ", $0; else print }' | tr "$1" '\n\n\n\n\n\n\n\n' | tr ' \t' '\001\001'; }
 bare() { printf '%s' "$1" | tr '\001' ' ' | tr -d '\\"'"'"; }
+words() {
+  printf '%s\n' "$1" | tr '\001' ' ' | awk '
+    function word(w, prev) {
+      if (prev ~ /^-[A-Za-z]*c$/ || prev == "eval") return norm(w)
+      gsub(/[ \t]/, "\002", w)
+      return " " w
+    }
+    function norm(s,  i, c, q, w, out, prev, inw) {
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (q == "\047") { if (c == q) q = ""; else w = w c; continue }
+        if (q == "\"") {
+          if (c == q) q = ""
+          else if (c == "\\") w = w substr(s, ++i, 1)
+          else w = w c
+          continue
+        }
+        if (c == "\\") { w = w substr(s, ++i, 1); inw = 1 }
+        else if (c == "\047" || c == "\"") { q = c; inw = 1 }
+        else if (c == " " || c == "\t") { if (inw) { out = out word(w, prev); prev = w; w = ""; inw = 0 } }
+        else { w = w c; inw = 1 }
+      }
+      return inw ? out word(w, prev) : out
+    }
+    { print norm($0) }'
+}
 hit=
-for s in $(pieces ';&|()<>\140'); do
-  s=$(bare "$s")
-  if [ "$mode" = push ] && printf '%s' "$s" | grep -Eq '(^|[[:space:]/])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace)[[:space:]]+[^[:space:]]+|-[^[:space:]]+))*[[:space:]]+push([[:space:]]|$)'; then hit=1; break; fi
+for p in $(pieces ';&|()<>\140'); do
+  s=$(bare "$p")
+  if [ "$mode" = push ] && words "$p" | grep -Eq '(^| )([^ ]*/)?git(( (-[Cc]|--(git-dir|work-tree|namespace|config-env)) [^ ]+| -([^Cc -][^ ]*|[Cc][^ ]+)| --[^ ]+)* push( |$)| ([^ ]+ )*-c alias\.[^ ]*push)'; then hit=1; break; fi
   if printf '%s' "$s" | grep -Eq '(^|[[:space:]/"'"'"'])gh[[:space:]]+pr[[:space:]]+(create|new)([[:space:]"'"'"']|$)'; then hit=1; break; fi
   printf '%s' "$s" | grep -Eq '(^|[[:space:]/"'"'"'])gh[[:space:]]+api[[:space:]]' || continue
   printf '%s' "$s" | grep -Eq '(^|[[:space:]/])pulls["'"'"']?([[:space:]]|$)' || continue

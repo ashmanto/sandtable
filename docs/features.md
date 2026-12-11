@@ -512,8 +512,8 @@ refusal, a notification title, or a format example.
   question, and goes in the "couldn't start" list. A ticket with no repo uses the project's only
   repo.
 - A refused ticket is tried again only after it, its blockers, or the work it could overlap
-  change. An error from a check itself, such as a network failure, shows in the list too, but the
-  ticket is tried again at the next sync.
+  change. An error from a check or the start itself, such as a network or worktree failure, shows
+  in the list too, and the ticket is tried again once after the next board sync.
 - The session panel shows "Started by Autopilot" until you resume the session.
 - **Plan queue** in an Autopilot project's board header asks Claude, in one run, for an area for
   each labeled **To do** ticket without one and the missing **Blocked by** links between them and
@@ -961,8 +961,11 @@ refusal, a notification title, or a format example.
   `gh api graphql` call with `createPullRequest`, anywhere in a Bash command, from Claude or a
   subagent. `gh pr ready` isn't gated.
 - In an Autopilot project, a session told to turn on auto-merge also can't `git push`, including
-  forms such as `git -C <folder> push`, until the gate opens, so each push gets a round. Sandtable
-  doesn't ask Claude to push once the gate opens, and after the 3-round cap the push waits for you.
+  forms such as `git -C <folder> push`, until the gate opens, so each push gets a round. After the
+  3-round cap the push waits for you.
+- When a round that a denied push started ends clean and the pull request is open, a sync asks
+  Claude to push, one time per reviewed set of files, under the same conditions as the automatic
+  sends of pull request findings.
 - The denial tells Claude to end its turn and wait, and a round runs at **Needs you** without an
   open pull request. For changed files, it starts over a round that stopped clean, never one
   stopped after 3 rounds.
@@ -1124,7 +1127,8 @@ refusal, a notification title, or a format example.
 - It waits while Claude runs, reviews, or asks, while a message is being sent or the session
   resumes, or while the composer or terminal prompt holds text. It skips a session that got a
   message after that sync or whose ticket left Done.
-- An older session on the same worktree waits until the newer one is handled.
+- An older session on the same worktree waits until the newer one's worktree is removed, and
+  keeps its worktree when the newer one's removal is skipped or refused.
 - Nothing else ends a session or removes a session's worktree on its own.
 
 ### Resume

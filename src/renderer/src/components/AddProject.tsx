@@ -1088,11 +1088,11 @@ export function AddProject({
             <div className="flex flex-col gap-1 text-xs">
               <span id="autopilot-help" className="text-fg-2">
                 Starts To do tickets that have its label, after the Start checks pass, asks their
-                sessions to open the pull request after review, sends them pull request conflicts
-                and failing checks, continues them after a plan limit resets, has them turn on
-                auto-merge when the repo allows it and its default branch requires checks, and ends
-                them and removes their clean worktrees after the merge. Without a required review,
-                nobody reads the code before it merges. Turn on Automatic review and Sandbox
+                sessions to open the pull request or push after review, sends them pull request
+                conflicts and failing checks, continues them after a plan limit resets, has them
+                turn on auto-merge when the repo allows it and its default branch requires checks,
+                and ends them and removes their clean worktrees after the merge. Without a required
+                review, nobody reads the code before it merges. Turn on Automatic review and Sandbox
                 commands with it. Works only while Sandtable is open and the Mac is awake. Keep your
                 Mac awake while sessions run, in Settings, holds it awake only while a session runs.
               </span>
@@ -1151,7 +1151,7 @@ export function AddProject({
             label="Allowed without asking"
             value={allow}
             onChange={setAllow}
-            help="One permission rule per line, such as Bash(npm test). This project's ticket sessions use them without asking. Sessions that Autopilot or its sessions start use them only with Sandbox commands on, which covers only Bash: rules for Read, Edit, WebFetch, or MCP tools still apply outside it. Resume gives such a session the rules."
+            help="One permission rule per line, such as Bash(npm test). This project's ticket sessions use them without asking. In an Autopilot project, sessions that Autopilot or a session's sandtable command starts use them only with Sandbox commands on, which covers only Bash: rules for Read, Edit, WebFetch, or MCP tools still apply outside it. Resume gives such a session the rules."
           />
         )}
         {row(

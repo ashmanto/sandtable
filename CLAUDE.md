@@ -65,7 +65,8 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
   composer, click **Stop** (Esc), turn on the **Remote Control** switch to type `/remote-control`, or click
   **Prepare to compact** or **Compact** by the context meter, when an automatic review sends its
   **High** proposals, or when an Autopilot project's sync sends a **PR conflict** or **PR check**
-  finding, asks Claude to open the pull request after the gate opens, or asks Claude to continue
+  finding, asks Claude to open the pull request after the gate opens, asks Claude to push after
+  a push waited for a review round that ended clean, or asks Claude to continue
   2 minutes after a plan limit resets, and never while Claude asks you something or the session
   starts; the automatic sends happen only at **Needs you** (the continue only at **Limit
   reached**), never to a capped session, and never while the composer holds a

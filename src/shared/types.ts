@@ -293,7 +293,7 @@ export const AUTO_REVIEW_ROUNDS = 3
 /** The most failing-check sends Autopilot types into one session. */
 export const AUTO_CHECK_SENDS = 3
 
-/** A session's automatic review: its override of the project setting, the rounds run, the hash of the diff last reviewed, why it stopped, and the pull request checks, threads, and conflicts already added. */
+/** A session's automatic review: its override of the project setting, the rounds run, the hash of the diff last reviewed, why it stopped, the pull request checks, threads, and conflicts already added, and the clean fingerprint a held push waits to be asked for. */
 export type AutoReview = {
   on?: boolean
   rounds: number
@@ -305,6 +305,7 @@ export type AutoReview = {
   held?: true
   checkSends?: number
   prAsked?: true
+  pushWanted?: string
 }
 
 /** When a routine runs: days as `Date.getDay()` and a 24-hour "HH:MM" local time. */

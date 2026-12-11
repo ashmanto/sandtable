@@ -74,6 +74,16 @@ describe('createSync', () => {
     expect(s.afterMerge).toEqual({ from: 30 })
   })
 
+  it("starts a merged Autopilot session's events from 0 when its file can't be read", async () => {
+    const s = session({ eventsFile: 'bad\0path' })
+    const { sync, tracker } = build({ project: { ...project, autopilot: true }, sessions: [s] })
+    tracker.tickets.mockResolvedValueOnce([
+      ticket({ status: 'Done', mergedAt: '2026-10-25T00:00:00Z' })
+    ])
+    await sync.sync('p1')
+    expect(s.afterMerge).toEqual({ from: 0 })
+  })
+
   it('writes into the shared synced map', async () => {
     const { sync, synced } = build()
     expect(await sync.sync('p1')).toBeNull()

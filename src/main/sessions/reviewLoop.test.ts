@@ -33,7 +33,7 @@ import {
 import { diffText, reviewArgs, reviewPrompt } from './review'
 import { sessionDraft } from '../../shared/drafts'
 import { GATE_EVENT } from './claudeLaunch'
-import { GATE_UNCHECKED, LIMIT_CONTINUE, PR_ASK } from './reviewLoop'
+import { GATE_UNCHECKED, LIMIT_CONTINUE, PR_ASK, PUSH_ASK } from './reviewLoop'
 
 vi.mock('../env/tools', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../env/tools')>()),
@@ -2428,6 +2428,79 @@ describe('automatic review', () => {
       await syncOnce(t)
       expect(gateOf(t)).toBe('tree\n')
       expect(asks(t)).toBe(0)
+    })
+
+    const pushes = (t: ReturnType<typeof setup>): number =>
+      t.deps.tmux.pasteTmux.mock.calls.filter(([, text]) => text.includes(PUSH_ASK)).length
+    const pushGated = async (
+      own: Partial<SessionRecord> = {},
+      over: Partial<Project> = autopilot
+    ): Promise<{ t: ReturnType<typeof setup>; deny: () => void }> => {
+      const g = await gated(own, over)
+      g.t.deps.pullRequests.mockResolvedValue([{ ...pr, checks: [], threads: [] }])
+      return g
+    }
+
+    it('asks Claude to push once per reviewed fingerprint after a clean gated round with an open pull request', async () => {
+      const { t, deny } = await pushGated()
+      deny()
+      await endTurn(t, 1)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+      await t.orch.flush()
+      expect(t.saved().sessions[0].autoReview?.pushWanted).toBe('tree\n')
+      await syncOnce(t)
+      expect(pushes(t)).toBe(1)
+      await syncOnce(t)
+      expect(pushes(t)).toBe(1)
+      expect(asks(t)).toBe(0)
+      await t.orch.flush()
+      expect(t.saved().sessions[0].autoReview?.pushWanted).toBeUndefined()
+      t.deps.fingerprint.mockResolvedValue('tree2\n')
+      deny()
+      await endTurn(t, 2)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+      await syncOnce(t)
+      expect(pushes(t)).toBe(2)
+    })
+
+    it("doesn't ask Claude to push after a round no push started", async () => {
+      const { t } = await pushGated()
+      await endTurn(t, 1)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+      await syncOnce(t)
+      expect(pushes(t)).toBe(0)
+    })
+
+    it("doesn't ask Claude to push after asking it to open the pull request", async () => {
+      const { t, deny } = await gated({}, autopilot)
+      deny()
+      await endTurn(t, 1)
+      await syncOnce(t)
+      expect(asks(t)).toBe(1)
+      t.deps.pullRequests.mockResolvedValue([{ ...pr, checks: [], threads: [] }])
+      await syncOnce(t)
+      expect(pushes(t)).toBe(0)
+    })
+
+    it.each<[string, Partial<Project>, (t: ReturnType<typeof setup>) => void]>([
+      ['outside an Autopilot project', {}, () => undefined],
+      [
+        'while the composer holds a draft',
+        autopilot,
+        (t) => t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+      ],
+      [
+        'while Claude asks',
+        autopilot,
+        (t) => void t.askingFiles.add(t.orch.session('s1')!.eventsFile)
+      ]
+    ])("doesn't ask Claude to push %s", async (_, over, arrange) => {
+      const { t, deny } = await pushGated({}, over)
+      deny()
+      await endTurn(t, 1)
+      arrange(t)
+      await syncOnce(t)
+      expect(pushes(t)).toBe(0)
     })
 
     it('keeps one unchecked finding for the same lines across rounds in an Autopilot project', async () => {
