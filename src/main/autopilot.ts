@@ -17,6 +17,9 @@ import { gapsText, overlapText } from './sessions/cliCommands'
 const seenOf = (t: Ticket, check: StartCheck): string =>
   [t.updatedAt, ...t.blockedBy.map((b) => b.key), '|', ...check.overlap.map((o) => o.key)].join(' ')
 
+const byPriority = (a: Ticket, b: Ticket): number =>
+  (a.priority ?? Infinity) - (b.priority ?? Infinity) || a.createdAt.localeCompare(b.createdAt)
+
 /** Starts an Autopilot project's labeled To do tickets through the Start checks, up to its limit. */
 export function createAutopilot(ctx: {
   now: () => Date
@@ -123,7 +126,7 @@ export function createAutopilot(ctx: {
       void ctx.persist().catch(() => undefined)
       ctx.changed(projectId)
     }
-    const keys = (ctx.synced.get(projectId)?.tickets ?? []).map((t) => t.key)
+    const keys = [...(ctx.synced.get(projectId)?.tickets ?? [])].sort(byPriority).map((t) => t.key)
     for (const key of keys) {
       const project = ctx.projects().find((p) => p.id === projectId)
       if (ctx.stopped() || !project?.autopilot) return

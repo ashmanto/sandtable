@@ -28,7 +28,7 @@ query($filter: IssueFilter!, $cursor: String) {
   issues(first: 100, after: $cursor, filter: $filter, orderBy: updatedAt) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id identifier number title description url createdAt updatedAt completedAt state { type name }
+      id identifier number title description url createdAt updatedAt priority completedAt state { type name }
       labels(first: 50) { nodes { name color } }
       assignee { id name displayName }
       parent { identifier number title url state { type } children(first: 100) { nodes { state { type } } } }
@@ -180,6 +180,7 @@ const toTicket = (i: any): Ticket => ({
     : [],
   createdAt: i.createdAt,
   updatedAt: i.updatedAt,
+  ...(i.priority > 0 && { priority: i.priority - 1 }),
   parent: i.parent && {
     ...ref(i.parent),
     subIssues: {

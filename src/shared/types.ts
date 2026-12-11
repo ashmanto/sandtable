@@ -151,6 +151,8 @@ export type Ticket = {
   mergedAt: string | null
   prStage: PrStage | null
   notPlanned?: true
+  /** Rank in the tracker's priority order, 0 first; absent when the ticket has none. */
+  priority?: number
 }
 
 /** A parent or sub-issue as a ticket names it, with `column` from its issue state. */

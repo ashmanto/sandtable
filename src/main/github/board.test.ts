@@ -206,6 +206,23 @@ describe('tickets', () => {
     expect(query).toContain('subIssuesSummary { completed total }')
   })
 
+  it("ranks tickets by the board's Priority options, in the order the board lists them", async () => {
+    const valued = (n: number, value?: string): Record<string, unknown> => ({
+      ...issue(n),
+      fieldValues: { nodes: value ? [{ name: value, field: { name: 'Priority' } }] : [] }
+    })
+    const data = page([valued(1, 'P2'), valued(2), valued(3, 'P0')], null) as {
+      user: { projectV2: Record<string, unknown> }
+    }
+    data.user.projectV2.fields = {
+      nodes: [{}, { name: 'priority', options: [{ name: 'P0' }, { name: 'P1' }, { name: 'P2' }] }]
+    }
+    const gql = vi.fn().mockResolvedValue(data)
+    const tickets = await createBoardClient(gql).tickets(src, map)
+    expect(tickets.map((t) => t.priority)).toEqual([2, undefined, 0])
+    expect(gql.mock.calls[0][0]).toContain('fields(first: 50)')
+  })
+
   it('maps open blockers and drops closed ones', async () => {
     const blocked = {
       blockedBy: {
@@ -337,6 +354,31 @@ describe('tickets', () => {
     expect(keyCall[1]).toEqual({ owner: 'octo', name: 'shop' })
     expect(keyCall[0]).toContain('i5: issueOrPullRequest(number: 5)')
     expect(keyCall[0]).not.toContain('number: 1)')
+  })
+
+  it('ranks a ticket fetched by key by the board’s Priority options', async () => {
+    const { content, ...rest } = issue(5)
+    const item = {
+      ...(content as object),
+      projectItems: {
+        nodes: [
+          {
+            ...rest,
+            fieldValues: { nodes: [{ name: 'P1', field: { name: 'Priority' } }] },
+            project: { url: src.url }
+          }
+        ]
+      }
+    }
+    const items = page([], null) as { user: { projectV2: Record<string, unknown> } }
+    items.user.projectV2.fields = {
+      nodes: [{ name: 'Priority', options: [{ name: 'P0' }, { name: 'P1' }] }]
+    }
+    const gql = vi.fn(async (q: string) =>
+      q.includes('repository(') ? { repository: { i5: item } } : items
+    )
+    const [t] = await createBoardClient(gql).tickets(src, map, undefined, ['octo/shop#5'])
+    expect(t.priority).toBe(1)
   })
 })
 

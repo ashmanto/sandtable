@@ -80,7 +80,7 @@ const make = (
 const started = (fakes: Fakes): string[] => fakes.start.mock.calls.map((c) => c[1])
 
 describe('Autopilot', () => {
-  it('starts labeled To do tickets in board order, up to the limit', async () => {
+  it('starts labeled To do tickets up to the limit', async () => {
     const t = make([
       labeled(1),
       ticket({ key: 'octo/shop#2', number: 2 }),
@@ -91,6 +91,21 @@ describe('Autopilot', () => {
     await t.pilot.run('p1')
     expect(started(t.fakes)).toEqual(['octo/shop#1', 'octo/shop#4'])
     expect(t.fakes.start).toHaveBeenCalledWith('p1', 'octo/shop#1', 'octo/shop')
+  })
+
+  it('starts by priority, then oldest first, with unprioritized tickets last', async () => {
+    const t = make(
+      [
+        labeled(1, { createdAt: '2026-10-01T00:00:00Z' }),
+        labeled(2, { priority: 2, createdAt: '2026-10-02T00:00:00Z' }),
+        labeled(3, { priority: 1, createdAt: '2026-10-05T00:00:00Z' }),
+        labeled(4, { priority: 1, createdAt: '2026-10-03T00:00:00Z' }),
+        labeled(5, { createdAt: '2026-09-01T00:00:00Z' })
+      ],
+      { project: { ...on, wipLimit: 5 } }
+    )
+    await t.pilot.run('p1')
+    expect(started(t.fakes)).toEqual([4, 3, 2, 5, 1].map((n) => `octo/shop#${n}`))
   })
 
   it('does nothing in a project without Autopilot', async () => {

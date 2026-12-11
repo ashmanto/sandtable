@@ -377,6 +377,19 @@ describe('tickets', () => {
     ])
   })
 
+  it('ranks Urgent first and leaves No priority unranked', async () => {
+    const { gql, calls } = fake(() => ({
+      issues: conn([
+        issue(1, { priority: 1 }),
+        issue(2, { priority: 4 }),
+        issue(3, { priority: 0 })
+      ])
+    }))
+    const tickets = await createLinearClient(gql).tickets('DEMO', [], since, [])
+    expect(tickets.map((t) => t.priority)).toEqual([0, 3, undefined])
+    expect(calls[0].query).toContain('createdAt updatedAt priority')
+  })
+
   it('treats a missing description as an empty body and no assignee as none', async () => {
     const { gql } = fake(() => ({ issues: conn([issue(1, { description: null })]) }))
     const [t] = await createLinearClient(gql).tickets('DEMO', [], since, [])

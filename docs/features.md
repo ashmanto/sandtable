@@ -498,9 +498,12 @@ refusal, a notification title, or a format example.
 ### Autopilot starts
 
 - After each sync, and each minute's check, even with the window hidden or closed, an Autopilot
-  project starts its **To do** tickets that have its label, case ignored, in board order, while it
+  project starts its **To do** tickets that have its label, case ignored, while it
   has fewer live ticket sessions than its limit. A session at **Needs you** or a start in setup counts; one whose
   ticket is done doesn't. A ticket with any session is skipped.
+- Autopilot starts tickets by priority, oldest first within the same priority, and tickets with
+  no priority last, oldest first. Priority is Linear's or Jira's, or on a GitHub Projects board a single-select field named
+  Priority, case ignored, ranked in the order the board lists its options.
 - Each start runs the **Start** checks. A missing area label ("needs an area label first"), an
   open blocker, a readiness gap, an overlap, or a repo it can't pick is a refusal, never a
   question, and goes in the "couldn't start" list. A ticket with no repo uses the project's only

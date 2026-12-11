@@ -48,6 +48,7 @@ const ITEMS_QUERY = (r: string): string => `
 query($owner: String!, $number: Int!, $cursor: String, $query: String) {
   ${r}(login: $owner) {
     projectV2(number: $number) {
+      fields(first: 50) { nodes { ... on ProjectV2SingleSelectField { name options { name } } } }
       items(first: 100, after: $cursor, query: $query) {
         pageInfo { hasNextPage endCursor }
         nodes {
@@ -113,13 +114,21 @@ export function createBoardClient(gql: GraphqlFn): BoardClient {
             ]
           ]
         : [[undefined, 'items']]
+      let ranks: string[] = []
       const pages = await Promise.all(
         queries.map(([query, what]) =>
           paginate(
             gql,
             ITEMS_QUERY(root(src)),
             { owner: src.owner, number: src.number, query },
-            (data) => data[root(src)].projectV2.items,
+            (data) => {
+              const board = data[root(src)].projectV2
+              ranks =
+                board.fields?.nodes
+                  .find((f: any) => f.name?.toLowerCase() === 'priority')
+                  ?.options.map((o: any) => o.name) ?? ranks
+              return board.items
+            },
             {
               pages: 10,
               truncated: () =>
@@ -164,6 +173,12 @@ export function createBoardClient(gql: GraphqlFn): BoardClient {
         const set = node.fieldValueByName?.name ?? null
         const lags = c.state === 'CLOSED' && ['todo', 'inProgress'].includes(columnFor(set, map))
         const status = lags ? map.done : set
+        const boardFields = node.fieldValues.nodes
+          .filter((v: any) => v?.field && v.field.name !== 'Status')
+          .map((v: any) => ({ name: v.field.name, value: v.name }))
+        const rank = ranks.indexOf(
+          boardFields.find((f: any) => f.name.toLowerCase() === 'priority')?.value
+        )
         tickets.push({
           ...issueProps(c),
           itemId: node.id,
@@ -173,9 +188,8 @@ export function createBoardClient(gql: GraphqlFn): BoardClient {
             : set === map.done
               ? (node.fieldValueByName.updatedAt ?? c.closedAt ?? null)
               : null,
-          boardFields: node.fieldValues.nodes
-            .filter((v: any) => v?.field && v.field.name !== 'Status')
-            .map((v: any) => ({ name: v.field.name, value: v.name }))
+          boardFields,
+          ...(rank >= 0 && { priority: rank })
         })
       }
       return tickets
