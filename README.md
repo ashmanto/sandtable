@@ -52,7 +52,8 @@ The following list is an overview. For the full list, see [What works today](doc
   when a session finishes. Sandtable posts or applies nothing until you click.
 - Autopilot: a project can start its labeled **To do** tickets on its own, through the **Start**
   checks, up to a work in progress limit, ask the session to open its pull request after review,
-  and send it the pull request's conflicts and failing checks.
+  send it the pull request's conflicts and failing checks, and continue it after a plan limit
+  resets.
 - Sessions without a ticket, and routines: saved session starts you can run by hand, on a
   schedule, or when a ticket gets a label or its pull request checks fail.
 - Per-project settings for the Claude Code account, model, effort, token cap, automatic review,
@@ -175,8 +176,8 @@ Click **Add project**, the plus beside the sidebar's **Projects** heading, then 
    ticket is ready (**Readiness check**, on by default), whether Claude reviews a ticket
    session's changes when it ends its turn with an open pull request (**Automatic review**, off by
    default), whether Sandtable starts its **To do** tickets that have a label on its own, asks
-   their sessions to open the pull request after review, and sends them pull request conflicts and
-   failing checks (**Autopilot**, off by default, with **Autopilot label** and **Work in progress**), which permission
+   their sessions to open the pull request after review, sends them pull request conflicts and
+   failing checks, and continues them after a plan limit resets (**Autopilot**, off by default, with **Autopilot label** and **Work in progress**), which permission
    rules its ticket sessions use without asking (**Allowed without asking**; Autopilot's only with
    the sandbox on), whether its sessions run Bash in Claude
    Code's sandbox (**Sandbox commands**, off by default, with optional **Allowed domains**), optionally write **Instructions** that

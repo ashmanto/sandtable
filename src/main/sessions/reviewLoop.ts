@@ -9,6 +9,7 @@ import type {
   RepoChanges,
   ReviewRound,
   SessionRecord,
+  SessionState,
   Ticket
 } from '../../shared/types'
 import { AUTO_CHECK_SENDS, AUTO_REVIEW_ROUNDS } from '../../shared/types'
@@ -30,6 +31,11 @@ const MAX_ANCHOR_FILE_BYTES = 5_000_000
 /** Why a held pull request can't be released when the worktrees' files can't be fingerprinted. */
 export const GATE_UNCHECKED =
   "Sandtable couldn't check the worktree's files, so it can't open the pull request gate. Turn off Automatic review for this session to let Claude open it."
+
+/** What an Autopilot project's sync types to continue a session after its plan limit resets. */
+export const LIMIT_CONTINUE = 'Your plan limit has reset. Continue where you stopped.'
+
+const LIMIT_WAIT_MS = 120_000
 
 /** What an Autopilot project's sync types to ask Claude to open the pull request after the gate opens. */
 export const PR_ASK =
@@ -64,6 +70,7 @@ type ReviewLoop = Pick<
   leaveRound(sessionId: string): void
   pending(sessionId: string): boolean
   syncGate(s: SessionRecord): Promise<void>
+  continueAfterLimit(s: SessionRecord): Promise<void>
 }
 
 /** Builds the review loop over the orchestrator's sessions and stored findings. */
@@ -108,10 +115,9 @@ export function createReviewLoop(ctx: {
   const autoOf = (s: SessionRecord): AutoReview => (s.autoReview ??= { rounds: 0 })
   const drafted = async (s: SessionRecord): Promise<boolean> =>
     !!(await deps.draft(sessionDraft(s.id)))
-  const quiet = async (s: SessionRecord): Promise<boolean> =>
-    s.state === 'needsYou' &&
+  const quiet = async (s: SessionRecord, state: SessionState = 'needsYou'): Promise<boolean> =>
+    s.state === state &&
     !s.capped &&
-    autoOn(s) &&
     !(await drafted(s)) &&
     (await deps.tmux.captureTmux(s.tmuxName, true).then(
       (pane) => !promptTyped(pane),
@@ -294,7 +300,7 @@ export function createReviewLoop(ctx: {
     try {
       const anchored = await Promise.all(chosen.map(anchoredToFile))
       await assertSendable(s)
-      if (automated && !(await quiet(s))) return []
+      if (automated && !(autoOn(s) && (await quiet(s)))) return []
       await typeIntoTmux(
         deps.tmux,
         s.tmuxName,
@@ -379,15 +385,34 @@ export function createReviewLoop(ctx: {
     if (s.autoReview?.prAsked || s.autoReview?.stopped === 'rounds' || s.mergedAt) return
     const gate = await gateText(s)
     if (gate === null || gate === 'open') return
+    await typeWhenQuiet(
+      s,
+      PR_ASK,
+      () => (autoOf(s).prAsked = true),
+      'needsYou',
+      () => !!s.autoReview?.prAsked || !autoOn(s)
+    )
+  }
+
+  const typeWhenQuiet = async (
+    s: SessionRecord,
+    text: string,
+    typed: () => void,
+    state: SessionState,
+    done: () => boolean
+  ): Promise<void> => {
     await assertSendable(s)
-    if (s.autoReview?.prAsked || sending.has(s.id) || autoRunning.has(s.id)) return
+    if (done() || sending.has(s.id) || autoRunning.has(s.id)) return
     sending.add(s.id)
     try {
-      if (!(await quiet(s))) return
-      await typeIntoTmux(deps.tmux, s.tmuxName, PR_ASK, () => (autoOf(s).prAsked = true))
+      if (!(await quiet(s, state))) return
+      await typeIntoTmux(deps.tmux, s.tmuxName, text, typed)
     } finally {
       sending.delete(s.id)
-      if (s.autoReview?.prAsked) await persist()
+      if (done()) {
+        await persist()
+        changed(s.projectId)
+      }
     }
   }
 
@@ -468,6 +493,20 @@ export function createReviewLoop(ctx: {
     leaveRound: (sessionId) => void inRound.delete(sessionId),
     pending: (sessionId) => autoRunning.has(sessionId),
     syncGate,
+
+    async continueAfterLimit(s) {
+      const at = s.stop?.resetsAt
+      if (s.state !== 'limitReached' || !s.ticketKey || at === undefined) return
+      if (s.continuedFor === at || at + LIMIT_WAIT_MS > now().getTime()) return
+      if (!projectById(s.projectId).autopilot) return
+      await typeWhenQuiet(
+        s,
+        LIMIT_CONTINUE,
+        () => (s.continuedFor = at),
+        'limitReached',
+        () => s.continuedFor === at
+      )
+    },
 
     async autoRound(s) {
       const { ticketKey } = s
@@ -574,7 +613,8 @@ export function createReviewLoop(ctx: {
         await persist()
         changed(s.projectId)
         const ids = high.map((f) => f.id)
-        if (ids.length && (await quiet(s))) await sendTo(s, ids, true).catch(() => undefined)
+        if (ids.length && autoOn(s) && (await quiet(s)))
+          await sendTo(s, ids, true).catch(() => undefined)
         round.sent = high.filter((f) => f.sentAt).length
         const waiting = waitingFor(s)
         round.waiting = waiting

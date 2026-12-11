@@ -64,8 +64,10 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
   composer, click **Stop** (Esc), turn on the **Remote Control** switch to type `/remote-control`, or click
   **Prepare to compact** or **Compact** by the context meter, when an automatic review sends its
   **High** proposals, or when an Autopilot project's sync sends a **PR conflict** or **PR check**
-  finding or asks Claude to open the pull request after the gate opens, and never while Claude asks you something or the session starts; the automatic sends
-  happen only at **Needs you**, never to a capped session, and never while the composer holds a
+  finding, asks Claude to open the pull request after the gate opens, or asks Claude to continue
+  2 minutes after a plan limit resets, and never while Claude asks you something or the session
+  starts; the automatic sends happen only at **Needs you** (the continue only at **Limit
+  reached**), never to a capped session, and never while the composer holds a
   draft or the terminal prompt holds typed text. The one exception is the question card: while Claude asks,
   answering on it types the keys for that answer, only after checking that Claude still asks what
   the card shows and the terminal shows it untouched.

@@ -33,7 +33,7 @@ import {
 import { diffText, reviewArgs, reviewPrompt } from './review'
 import { sessionDraft } from '../../shared/drafts'
 import { GATE_EVENT } from './claudeLaunch'
-import { GATE_UNCHECKED, PR_ASK } from './reviewLoop'
+import { GATE_UNCHECKED, LIMIT_CONTINUE, PR_ASK } from './reviewLoop'
 
 vi.mock('../env/tools', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../env/tools')>()),
@@ -1972,6 +1972,134 @@ describe('automatic review', () => {
       await settle()
       expect(t.deps.pullRequests).not.toHaveBeenCalled()
     }
+  })
+
+  describe('plan limit', () => {
+    const NOW = new Date('2026-10-24T12:00:00.000Z').getTime()
+    const limited = (
+      resetsAt: number | undefined,
+      own: Partial<SessionRecord> = {}
+    ): Partial<SessionRecord> => ({
+      state: 'limitReached' as const,
+      stop: { message: "You've hit your limit", ...(resetsAt !== undefined && { resetsAt }) },
+      ...own
+    })
+    const continues = (t: ReturnType<typeof setup>): number =>
+      t.deps.tmux.pasteTmux.mock.calls.filter(([, text]) => text === LIMIT_CONTINUE).length
+    const autopilot: Partial<Project> = { autoReview: true, autopilot: true }
+
+    it('asks Claude to continue once, 2 minutes after the limit resets', async () => {
+      const t = await ready(autopilot, undefined, limited(NOW - 120_000), [])
+      await syncOnce(t)
+      expect(continues(t)).toBe(1)
+      await syncOnce(t)
+      expect(continues(t)).toBe(1)
+      await t.orch.flush()
+      expect(t.saved().sessions[0].continuedFor).toBe(NOW - 120_000)
+    })
+
+    it("doesn't ask a session without a ticket to continue", async () => {
+      const t = await ready(
+        autopilot,
+        undefined,
+        limited(NOW - 120_000, { ticketKey: undefined }),
+        []
+      )
+      await t.orch.sync('p1')
+      await settle()
+      await settle()
+      expect(continues(t)).toBe(0)
+    })
+
+    it("doesn't type into a send already under way", async () => {
+      const t = await ready(
+        autopilot,
+        undefined,
+        limited(NOW - 120_000, { stop: { message: 'later' } }),
+        []
+      )
+      const f = await t.orch.addFinding('s1', { source: 'you', text: 'Fix it' })
+      let release = (): void => undefined
+      t.deps.tmux.pasteTmux.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+      const sent = t.orch.sendFindings('s1', [f.id])
+      await vi.waitFor(() => expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(1))
+      t.orch.session('s1')!.stop = { message: 'limit', resetsAt: NOW - 120_000 }
+      await syncOnce(t)
+      release()
+      await sent
+      expect(continues(t)).toBe(0)
+    })
+
+    it('asks without Automatic review', async () => {
+      const t = await ready({ autopilot: true }, undefined, limited(NOW - 120_000), [])
+      await t.orch.sync('p1')
+      await vi.waitFor(() => expect(continues(t)).toBe(1))
+    })
+
+    it('asks again after a later limit resets', async () => {
+      const t = await ready(
+        autopilot,
+        undefined,
+        limited(NOW - 600_000, { continuedFor: NOW - 900_000 }),
+        []
+      )
+      await syncOnce(t)
+      expect(continues(t)).toBe(1)
+    })
+
+    it.each<
+      [string, Partial<Project>, Partial<SessionRecord>, (t: ReturnType<typeof setup>) => void]
+    >([
+      ['before 2 minutes pass', autopilot, limited(NOW - 60_000), () => undefined],
+      [
+        'without a reset time',
+        autopilot,
+        limited(undefined, { continuedFor: NOW - 900_000 }),
+        () => undefined
+      ],
+      [
+        'outside an Autopilot project',
+        { autoReview: true },
+        limited(NOW - 120_000),
+        () => undefined
+      ],
+      [
+        'at an API error',
+        autopilot,
+        { ...limited(NOW - 120_000), state: 'apiError' },
+        () => undefined
+      ],
+      [
+        'while the session is capped',
+        autopilot,
+        limited(NOW - 120_000, { capped: true }),
+        () => undefined
+      ],
+      [
+        'while Claude asks',
+        autopilot,
+        limited(NOW - 120_000),
+        (t) => void t.askingFiles.add(session().eventsFile)
+      ],
+      [
+        'while the composer holds a draft',
+        autopilot,
+        limited(NOW - 120_000),
+        (t) => t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+      ],
+      [
+        'while the terminal prompt holds text',
+        autopilot,
+        limited(NOW - 120_000),
+        (t) => t.deps.tmux.captureTmux.mockResolvedValue('────\n\x1b[39m❯ typed\n────')
+      ]
+    ])("doesn't ask Claude to continue %s", async (_, over, own, arrange) => {
+      const t = await ready(over, undefined, { ...own, stop: { message: 'later' } }, [])
+      arrange(t)
+      t.orch.session('s1')!.stop = own.stop
+      await syncOnce(t)
+      expect(continues(t)).toBe(0)
+    })
   })
 
   describe('pull request gate', () => {

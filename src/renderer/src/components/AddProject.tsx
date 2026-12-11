@@ -1080,8 +1080,9 @@ export function AddProject({
             />
             <span id="autopilot-help" className="text-xs text-fg-2">
               Starts To do tickets that have its label, after the Start checks pass, asks their
-              sessions to open the pull request after review, and sends them pull request conflicts
-              and failing checks. Turn on Automatic review and Sandbox commands with it.
+              sessions to open the pull request after review, sends them pull request conflicts and
+              failing checks, and continues them after a plan limit resets. Turn on Automatic review
+              and Sandbox commands with it.
             </span>
           </div>
         )}

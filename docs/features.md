@@ -26,7 +26,8 @@ refusal, a notification title, or a format example.
   (`autopilot` by default) and its **Work in progress** limit (1 to 10 sessions, 2 by default).
   The board header shows **Autopilot** while it's on. It doesn't require **Automatic review** or
   **Sandbox commands**, and its description recommends both; it asks for the pull request and
-  sends conflicts and failing checks only with **Automatic review** on. See
+  sends conflicts and failing checks only with **Automatic review** on. It continues a session
+  after its plan limit resets. See
   [Autopilot starts](#autopilot-starts).
 - The arrow keys move between the radio boxes in a group, here and in **New session**.
 - Projects are saved in Sandtable's data folder.
@@ -1049,6 +1050,9 @@ refusal, a notification title, or a format example.
   when it ends on any other API failure after Claude Code's own retries, read from Claude Code's
   `StopFailure` hook and the transcript's error row. **API error** counts toward **Needs you** and
   notifies; **Limit reached** doesn't.
+- In an Autopilot project, a sync asks a ticket session at **Limit reached** to continue, one time
+  per limit, at the first sync 2 minutes or more after its reset time, when it isn't capped and has no draft in the composer
+  or text at the terminal prompt. A limit with no reset time, and **API error**, wait for you.
 - Sessions live in tmux, so they survive closing Sandtable; on start Sandtable reconnects to them.
 
 ### Activity

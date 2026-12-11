@@ -229,6 +229,7 @@ export type SessionRecord = {
   startedAt: string
   state: SessionState
   stop?: SessionStop
+  continuedFor?: number
   asking?: true
   removedAt?: string
   mergedAt?: string
