@@ -1733,6 +1733,94 @@ describe('automatic review', () => {
     expect(await conflictsOf(t)).toEqual([])
   })
 
+  const conflictSent = (t: ReturnType<typeof setup>): boolean =>
+    t.deps.tmux.pasteTmux.mock.calls.some(([, text]) => text.includes('conflicts with its base'))
+
+  it('sends a conflict to a quiet session in an Autopilot project, one time', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.pullRequests.mockResolvedValue([conflicting])
+    await syncOnce(t)
+    expect(conflictSent(t)).toBe(true)
+    expect((await conflictsOf(t))[0].sentAt).toBeDefined()
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(1)
+  })
+
+  it.each<
+    [string, Partial<Project>, Partial<SessionRecord>, (t: ReturnType<typeof setup>) => void]
+  >([
+    ['outside an Autopilot project', { autoReview: true }, { state: 'needsYou' }, () => undefined],
+    [
+      'while Claude asks',
+      { autoReview: true, autopilot: true },
+      { state: 'needsYou' },
+      (t) => void t.askingFiles.add(session().eventsFile)
+    ],
+    [
+      'while the session is capped',
+      { autoReview: true, autopilot: true },
+      { state: 'needsYou', capped: true },
+      () => undefined
+    ],
+    [
+      'while Claude works',
+      { autoReview: true, autopilot: true },
+      { state: 'running' },
+      () => undefined
+    ],
+    [
+      'while the composer holds a draft',
+      { autoReview: true, autopilot: true },
+      { state: 'needsYou' },
+      (t) => t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+    ],
+    [
+      'while the terminal prompt holds text',
+      { autoReview: true, autopilot: true },
+      { state: 'needsYou' },
+      (t) => t.deps.tmux.captureTmux.mockResolvedValue('────\n\x1b[39m❯ typed\n────')
+    ]
+  ])("doesn't send a conflict %s", async (_, over, own, arrange) => {
+    const t = await ready(over, undefined, own)
+    arrange(t)
+    t.deps.pullRequests.mockResolvedValue([conflicting])
+    await syncOnce(t)
+    expect(await conflictsOf(t)).toHaveLength(1)
+    expect(t.deps.tmux.pasteTmux).not.toHaveBeenCalled()
+  })
+
+  it('sends the conflicts of several pull requests in one message, without the reviewer caution', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.pullRequests.mockResolvedValue([conflicting, { ...conflicting, repo: 'octo/api' }])
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(1)
+    const text = t.deps.tmux.pasteTmux.mock.calls[0][1]
+    expect(text).toContain('octo/api#12')
+    expect(text).not.toContain('automated reviewer')
+  })
+
+  it('sends a conflict again after it clears and returns', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.pullRequests.mockResolvedValue([conflicting])
+    await syncOnce(t)
+    t.deps.pullRequests.mockResolvedValue([cleared])
+    await syncOnce(t)
+    t.deps.pullRequests.mockResolvedValue([conflicting])
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends a held conflict at a later sync after the session is quiet', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+    t.deps.pullRequests.mockResolvedValue([conflicting])
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).not.toHaveBeenCalled()
+    t.deps.draft.mockResolvedValue(null)
+    await syncOnce(t)
+    expect(conflictSent(t)).toBe(true)
+  })
+
   it('adds a conflict finding for each conflicting pull request', async () => {
     const t = await ready()
     t.deps.pullRequests.mockResolvedValue([conflicting, { ...conflicting, repo: 'octo/api' }])

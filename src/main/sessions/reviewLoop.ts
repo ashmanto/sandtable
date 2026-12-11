@@ -381,6 +381,7 @@ export function createReviewLoop(ctx: {
       auto.added = [...(auto.added ?? []), ref]
       await persist()
     }
+    const conflicts: string[] = []
     for (const pr of prs) {
       const key = `conflict:${pr.repo}#${pr.number}:`
       const known = s.autoReview?.added ?? []
@@ -389,23 +390,27 @@ export function createReviewLoop(ctx: {
           autoOf(s).added = known.filter((r) => !r.startsWith(key))
           await persist()
         }
-      } else if (pr.stage === 'conflicts' && !known.some((r) => r.startsWith(key))) {
-        const open = ctx
-          .findings()
-          .find(
-            (f) =>
-              f.sessionId === s.id &&
-              f.source === 'conflict' &&
-              !f.sentAt &&
-              `conflict:${f.ref}`.startsWith(key)
-          )
-        const ref = open?.ref ?? `${pr.repo}#${pr.number}:${randomUUID()}`
-        await add(`conflict:${ref}`, () =>
-          addPrFinding(s, 'conflict', ref, false, async () => ({
-            title: `${pr.repo}#${pr.number}`,
-            text: 'This pull request conflicts with its base branch. Merge or rebase on the base branch, resolve the conflicts, and push.'
-          }))
-        ).catch(() => undefined)
+      } else if (pr.stage === 'conflicts') {
+        const unsent = (): Finding[] =>
+          ctx
+            .findings()
+            .filter(
+              (f) =>
+                f.sessionId === s.id &&
+                f.source === 'conflict' &&
+                !f.sentAt &&
+                `conflict:${f.ref}`.startsWith(key)
+            )
+        if (!known.some((r) => r.startsWith(key))) {
+          const ref = unsent()[0]?.ref ?? `${pr.repo}#${pr.number}:${randomUUID()}`
+          await add(`conflict:${ref}`, () =>
+            addPrFinding(s, 'conflict', ref, false, async () => ({
+              title: `${pr.repo}#${pr.number}`,
+              text: 'This pull request conflicts with its base branch. Merge or rebase on the base branch, resolve the conflicts, and push.'
+            }))
+          ).catch(() => undefined)
+        }
+        conflicts.push(...unsent().map((f) => f.id))
       }
       for (const c of pr.checks)
         if (c.state === 'failing' && c.jobId !== undefined) {
@@ -419,6 +424,8 @@ export function createReviewLoop(ctx: {
           () => undefined
         )
     }
+    if (conflicts.length && projectById(s.projectId).autopilot)
+      await sendTo(s, conflicts, true).catch(() => undefined)
   }
 
   const loop: ReviewLoop = {
