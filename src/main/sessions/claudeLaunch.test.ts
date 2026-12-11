@@ -20,6 +20,7 @@ import {
   CHECKS_RULE,
   mergeRule,
   GATE_EVENT,
+  GATE_PUSH_EVENT,
   GATE_REASON,
   GATE_SCRIPT,
   fingerprintTrees
@@ -1242,14 +1243,18 @@ describe('gate script', () => {
     'git pu""sh',
     'git --config-env k=V push',
     'git -c alias.p=push p',
-    'bash -c \'git -C "/a b" push\''
+    'bash -c \'git -C "/a b" push\'',
+    'git -c user.name="A B" push',
+    "git -c core.sshCommand='ssh -i k' push",
+    'git -c "x=a b" push',
+    "git -C 'a b' -c x='y z' push origin"
   ]
 
   it.each(pushes)('denies %j while the gate is closed only in push mode', (command) => {
     const f = fixture()
     expect(hook(f, command)).toBe('')
     expect(JSON.parse(hook(f, command, 'push')).hookSpecificOutput.permissionDecision).toBe('deny')
-    expect(events(f.dir)).toBe(GATE_EVENT + '\n')
+    expect(events(f.dir)).toBe(GATE_EVENT + '\n' + GATE_PUSH_EVENT + '\n')
     writeFileSync(join(f.dir, 's1.gate'), fingerprint(f.script, f.gd, f.wt))
     expect(hook(f, command, 'push')).toBe('')
   })
@@ -1272,6 +1277,7 @@ describe('gate script', () => {
   it('still denies a pull request command in push mode', () => {
     const f = fixture()
     expect(hook(f, 'gh pr create', 'push')).not.toBe('')
+    expect(events(f.dir)).toBe(GATE_EVENT + '\n')
   })
 
   it("denies a pull request command it can't parse", () => {

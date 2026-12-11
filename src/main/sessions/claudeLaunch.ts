@@ -334,6 +334,9 @@ export async function fingerprintTrees(
 /** The events-file line the gate script appends when it denies a pull request command or a push. */
 export const GATE_EVENT = JSON.stringify({ hook_event_name: 'SandtableGate' })
 
+/** The events-file line the gate script appends after GATE_EVENT when what it denied is a push. */
+export const GATE_PUSH_EVENT = JSON.stringify({ hook_event_name: 'SandtablePushGate' })
+
 /** Why the gate script denies a pull request command or a push, which Claude reads as the tool result. */
 export const GATE_REASON =
   "Sandtable is reviewing this work before the pull request opens or the push goes out. End your turn now and wait. Don't open the pull request or push another way."
@@ -379,8 +382,8 @@ pieces() { printf '%s\n' "$cmd" | awk '{ if (sub(/\\$/, "")) printf "%s ", $0; e
 bare() { printf '%s' "$1" | tr '\001' ' ' | tr -d '\\"'"'"; }
 words() {
   printf '%s\n' "$1" | tr '\001' ' ' | awk '
-    function word(w, prev) {
-      if (prev ~ /^-[A-Za-z]*c$/ || prev == "eval") return norm(w)
+    function word(w, prev,  n) {
+      if (prev ~ /^-[A-Za-z]*c$/ || prev == "eval") { n = norm(w); nested = nested "\n" n }
       gsub(/[ \t]/, "\002", w)
       return " " w
     }
@@ -401,12 +404,12 @@ words() {
       }
       return inw ? out word(w, prev) : out
     }
-    { print norm($0) }'
+    { nested = ""; print norm($0) nested }'
 }
 hit=
 for p in $(pieces ';&|()<>\140'); do
   s=$(bare "$p")
-  if [ "$mode" = push ] && words "$p" | grep -Eq '(^| )([^ ]*/)?git(( (-[Cc]|--(git-dir|work-tree|namespace|config-env)) [^ ]+| -([^Cc -][^ ]*|[Cc][^ ]+)| --[^ ]+)* push( |$)| ([^ ]+ )*-c alias\.[^ ]*push)'; then hit=1; break; fi
+  if [ "$mode" = push ] && words "$p" | grep -Eq '(^| )([^ ]*/)?git(( (-[Cc]|--(git-dir|work-tree|namespace|config-env)) [^ ]+| -([^Cc -][^ ]*|[Cc][^ ]+)| --[^ ]+)* push( |$)| ([^ ]+ )*-c alias\.[^ ]*push)'; then hit=push; break; fi
   if printf '%s' "$s" | grep -Eq '(^|[[:space:]/"'"'"'])gh[[:space:]]+pr[[:space:]]+(create|new)([[:space:]"'"'"']|$)'; then hit=1; break; fi
   printf '%s' "$s" | grep -Eq '(^|[[:space:]/"'"'"'])gh[[:space:]]+api[[:space:]]' || continue
   printf '%s' "$s" | grep -Eq '(^|[[:space:]/])pulls["'"'"']?([[:space:]]|$)' || continue
@@ -424,6 +427,7 @@ want=$(cat "$gate" 2>/dev/null)
 [ "$want" = open ] && exit 0
 [ -n "$want" ] && [ "$want" = "$(print "$@")" ] && exit 0
 printf '%s\n' ${shellQuote(GATE_EVENT)} >> "$events"
+[ "$hit" != push ] || printf '%s\n' ${shellQuote(GATE_PUSH_EVENT)} >> "$events"
 printf '%s\n' ${shellQuote(GATE_OUTPUT)}
 `
 

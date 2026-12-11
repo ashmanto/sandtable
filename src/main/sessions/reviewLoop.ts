@@ -545,6 +545,7 @@ export function createReviewLoop(ctx: {
         const size = await eventsSize(s.eventsFile)
         const from = Math.max(s.autoReview?.gateFrom ?? 0, scanned.get(s.id) ?? 0)
         const gated = await hasEvent(s.eventsFile, 'SandtableGate', from)
+        const pushed = gated && (await hasEvent(s.eventsFile, 'SandtablePushGate', from))
         if (!gated) scanned.set(s.id, size)
         if (gated && !s.autoReview?.held) {
           autoOf(s).held = true
@@ -629,7 +630,7 @@ export function createReviewLoop(ctx: {
               )
           )
         }
-        if (gated && !high.length) auto.pushWanted = fingerprint
+        if (pushed && !high.length) auto.pushWanted = fingerprint
         else if (gated) delete auto.pushWanted
         if (!high.length) auto.stopped = 'clean'
         else if (auto.rounds >= AUTO_REVIEW_ROUNDS) auto.stopped = 'rounds'

@@ -32,7 +32,7 @@ import {
 } from '../test/orchestrator'
 import { diffText, reviewArgs, reviewPrompt } from './review'
 import { sessionDraft } from '../../shared/drafts'
-import { GATE_EVENT } from './claudeLaunch'
+import { GATE_EVENT, GATE_PUSH_EVENT } from './claudeLaunch'
 import { GATE_UNCHECKED, LIMIT_CONTINUE, PR_ASK, PUSH_ASK } from './reviewLoop'
 
 vi.mock('../env/tools', async (importOriginal) => ({
@@ -2123,12 +2123,16 @@ describe('automatic review', () => {
     const gated = async (
       own: Partial<SessionRecord> = {},
       over: Partial<Project> = {}
-    ): Promise<{ t: ReturnType<typeof setup>; deny: () => void }> => {
+    ): Promise<{ t: ReturnType<typeof setup>; deny: (push?: boolean) => void }> => {
       const eventsFile = join(tempDir('st-gate-'), 'e.jsonl')
       writeFileSync(eventsFile, '')
       const t = await ready({ autoReview: true, ...over }, undefined, { eventsFile, ...own }, [])
       t.deps.claude.print.mockResolvedValue(reply())
-      return { t, deny: () => appendFileSync(eventsFile, GATE_EVENT + '\n') }
+      return {
+        t,
+        deny: (push = false) =>
+          appendFileSync(eventsFile, GATE_EVENT + '\n' + (push ? GATE_PUSH_EVENT + '\n' : ''))
+      }
     }
     const gateOf = (t: ReturnType<typeof setup>): string | null => {
       const file = join(t.dataDir, 'settings', 's1.gate')
@@ -2438,7 +2442,7 @@ describe('automatic review', () => {
     ): Promise<{ t: ReturnType<typeof setup>; deny: () => void }> => {
       const g = await gated(own, over)
       g.t.deps.pullRequests.mockResolvedValue([{ ...pr, checks: [], threads: [] }])
-      return g
+      return { t: g.t, deny: () => g.deny(true) }
     }
 
     it('asks Claude to push once per reviewed fingerprint after a clean gated round with an open pull request', async () => {
@@ -2461,6 +2465,18 @@ describe('automatic review', () => {
       await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
       await syncOnce(t)
       expect(pushes(t)).toBe(2)
+    })
+
+    it("doesn't ask Claude to push after a clean round a denied pull request command started", async () => {
+      const { t, deny } = await gated({}, autopilot)
+      t.deps.pullRequests.mockResolvedValue([{ ...pr, checks: [], threads: [] }])
+      deny()
+      await endTurn(t, 1)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+      await t.orch.flush()
+      expect(t.saved().sessions[0].autoReview?.pushWanted).toBeUndefined()
+      await syncOnce(t)
+      expect(pushes(t)).toBe(0)
     })
 
     it("doesn't ask Claude to push after a round no push started", async () => {
