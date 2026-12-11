@@ -7736,6 +7736,89 @@ describe('Sandbox commands', () => {
   })
 })
 
+describe('Autopilot', () => {
+  const labeled = (): Ticket =>
+    ticket({
+      labels: [
+        { name: 'autopilot', color: 'fff' },
+        { name: 'area: shop', color: 'fff' }
+      ]
+    })
+  const pilot: Project = {
+    ...project,
+    autopilot: true,
+    readyCheck: false,
+    allow: ['Bash(npm test)']
+  }
+  const allowOf = (t: ReturnType<typeof setup>, id: string): string[] =>
+    JSON.parse(readFileSync(join(t.dataDir, 'settings', `${id}.json`), 'utf8')).permissions
+      ?.allow ?? []
+  const startedBySync = async (p: Project): Promise<ReturnType<typeof setup>> => {
+    const t = setup({ projects: [p], tickets: [labeled()] })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await vi.waitFor(async () => {
+      const b = await t.orch.getBoard('p1')
+      expect([b.sessions.length, b.couldntStart]).toEqual([1, {}])
+    })
+    await t.orch.flush()
+    return t
+  }
+
+  it('starts a labeled To do ticket at sync, marked as started by Autopilot', async () => {
+    const t = await startedBySync(pilot)
+    const [s] = (await t.orch.getBoard('p1')).sessions
+    expect(s).toMatchObject({ ticketKey: 'octo/shop#147', startedBy: 'autopilot' })
+    expect(allowOf(t, s.id)).not.toContain('Bash(npm test)')
+  })
+
+  it("gives its sessions the project's allowed rules only while the sandbox is on, until you resume one", async () => {
+    const t = await startedBySync({ ...pilot, sandbox: true })
+    const [s] = (await t.orch.getBoard('p1')).sessions
+    expect(allowOf(t, s.id)).toContain('Bash(npm test)')
+    const r = setup({
+      projects: [pilot],
+      sessions: [
+        session({ state: 'finished', worktrees: [tempWorktree()], startedBy: 'autopilot' })
+      ]
+    })
+    await r.orch.reconnect()
+    await r.orch.resume('s1')
+    expect(allowOf(r, 's1')).toContain('Bash(npm test)')
+    expect(r.orch.session('s1')).not.toHaveProperty('startedBy')
+  })
+
+  it('saves the label trimmed, and refuses a limit outside 1 to 10', async () => {
+    const t = setup()
+    await t.orch.reconnect()
+    await t.orch.saveProject({ ...project, autopilotLabel: ' ship-it ', wipLimit: 3 })
+    expect((await t.orch.listProjects())[0]).toMatchObject({
+      autopilotLabel: 'ship-it',
+      wipLimit: 3
+    })
+    await t.orch.saveProject({ ...project, autopilotLabel: ' ' })
+    expect((await t.orch.listProjects())[0]).not.toHaveProperty('autopilotLabel')
+    await expect(t.orch.saveProject({ ...project, autopilotLabel: 7 as never })).rejects.toThrow(
+      'Not a label'
+    )
+    await expect(t.orch.saveProject({ ...project, autopilot: 1 as never })).rejects.toThrow(
+      'Not an Autopilot choice'
+    )
+    for (const wipLimit of [0, 11, 1.5])
+      await expect(t.orch.saveProject({ ...project, wipLimit })).rejects.toThrow(
+        'Not a work in progress limit'
+      )
+  })
+
+  it('starts nothing in a project without Autopilot', async () => {
+    const t = setup({ projects: [{ ...pilot, autopilot: undefined }], tickets: [labeled()] })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await settle()
+    expect((await t.orch.getBoard('p1')).sessions).toEqual([])
+  })
+})
+
 describe("a project's allowed rules", () => {
   const allowing: Project = { ...project, allow: ['Bash(npm test)'] }
   const allowOf = (t: ReturnType<typeof setup>, id: string): string[] =>

@@ -19,6 +19,18 @@ export const STATE_LABELS: Record<CardState, string> = {
   cantStart: "Can't start"
 }
 
+/** The `startedBy` of a session Autopilot started. */
+export const AUTOPILOT = 'autopilot'
+
+/** The label that marks a ticket for Autopilot when the project names none. */
+export const AUTOPILOT_LABEL = 'autopilot'
+
+/** The most live ticket sessions Autopilot keeps when the project sets no limit. */
+export const AUTOPILOT_WIP = 2
+
+/** The highest work in progress limit a project can set. */
+export const MAX_WIP = 10
+
 /** The most bytes of text Sandtable passes to claude as a first message. */
 export const MAX_BODY_BYTES = 10000
 

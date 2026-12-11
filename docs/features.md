@@ -22,9 +22,11 @@ refusal, a notification title, or a format example.
   keyboard-usable grid that works offline.
 - A project can hold your own instructions for its ticket sessions, for every ticket and per
   label. When you edit a project, the labels on its board are suggested.
-- **Autopilot** is set per project on the **Review** step, off by default, and the board header
-  shows **Autopilot** while it's on. It doesn't require **Automatic review** or **Sandbox
-  commands**, and its description recommends both.
+- **Autopilot** is set per project on the **Review** step, off by default, with its label
+  (`autopilot` by default) and its **Work in progress** limit (1 to 10 sessions, 2 by default).
+  The board header shows **Autopilot** while it's on. It doesn't require **Automatic review** or
+  **Sandbox commands**, and its description recommends both. See
+  [Autopilot starts](#autopilot-starts).
 - The arrow keys move between the radio boxes in a group, here and in **New session**.
 - Projects are saved in Sandtable's data folder.
 
@@ -154,8 +156,8 @@ refusal, a notification title, or a format example.
   are hidden, unless their last session still has a worktree.
 - Issues with a live or unmerged session, and issues Sandtable changed in the last 2 minutes,
   always show.
-- The open project, and every project with a live session, syncs every minute while any part of
-  the window shows. Other projects show their last synced board until you open them.
+- The open project, every project with a live session, and every Autopilot project syncs every
+  minute while any part of the window shows. Other projects show their last synced board until you open them.
 - For a GitHub project, that minute's sync first sends a 1-point check and skips the rest when
   neither the board nor any issue or pull request in its repos was updated since the last sync.
   It runs in full at least every 30 minutes, so a change that updates none of them can show up to
@@ -486,6 +488,19 @@ refusal, a notification title, or a format example.
   when the card that clicked **Start** is gone by then.
 - If `claude` exits within 10 seconds of starting or resuming, the card, the ticket view, and the
   session view say so next to **Finished** and suggest running `claude` in the session's folder.
+
+### Autopilot starts
+
+- After each sync, and each minute's check while the window shows, an Autopilot project starts its
+  **To do** tickets that have its label, case ignored, in board order, while it has fewer live
+  ticket sessions than its limit. A session at **Needs you** or a start in setup counts; one whose
+  ticket is done doesn't. A ticket with any session is skipped.
+- Each start runs the **Start** checks. A missing area label ("needs an area label first"), an
+  open blocker, a readiness gap, an overlap, or a repo it can't pick is a refusal, never a
+  question, and goes in the "couldn't start" list. A ticket with no repo uses the project's only
+  repo.
+- A refused ticket is tried again only after it, its blockers, or the work it could overlap
+  change. The session panel shows "Started by Autopilot" until you resume the session.
 
 ## Sessions driving sessions
 
@@ -1319,7 +1334,7 @@ refusal, a notification title, or a format example.
   Runs started by a label or failing checks don't.
 - A project's **Allowed without asking** field, on the **Review** step, takes the same rules for
   its ticket sessions, at start and at **Resume**. Its sessions without a ticket and its routines
-  don't use them.
+  don't use them, and a session Autopilot started uses them only while **Sandbox commands** is on.
 - Sandtable passes the rules in the session's own `--settings` file and never changes the repo's
   `.claude/settings.json`.
 - Saving a routine or a project refuses a rule that isn't permission syntax, or one that lets a

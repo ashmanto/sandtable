@@ -11,6 +11,7 @@ import type {
 import { withGroup } from '../shared/types'
 import { isApp } from '../shared/editors'
 import { rulesProblem } from '../shared/routines'
+import { MAX_WIP } from '../shared/sessions'
 import { isSandboxDomain } from '../shared/sandbox'
 import { findRepo } from '../shared/repo'
 import { instructionsBytes, keptInstructions, MAX_INSTRUCTIONS_BYTES } from '../shared/instructions'
@@ -142,6 +143,19 @@ export function createProjects(ctx: ProjectsContext): ProjectsApi {
         if (rules.length > 0) project.allow = rules
         else delete project.allow
       }
+      if (project.autopilot !== undefined && project.autopilot !== true)
+        throw new Error('Not an Autopilot choice')
+      if (project.autopilotLabel !== undefined) {
+        if (typeof project.autopilotLabel !== 'string') throw new Error('Not a label')
+        project.autopilotLabel = project.autopilotLabel.trim()
+        if (!project.autopilotLabel) delete project.autopilotLabel
+      }
+      const { wipLimit } = project
+      if (
+        wipLimit !== undefined &&
+        !(Number.isInteger(wipLimit) && wipLimit >= 1 && wipLimit <= MAX_WIP)
+      )
+        throw new Error('Not a work in progress limit')
       if (project.sandbox !== undefined && project.sandbox !== true)
         throw new Error('Not a sandbox choice')
       if (project.sandboxDomains !== undefined && !Array.isArray(project.sandboxDomains))

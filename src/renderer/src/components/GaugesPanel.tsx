@@ -25,7 +25,7 @@ import {
 } from '@/lib/usage'
 import { cn, plural, textLink, visible } from '@/lib/utils'
 import { isPrepared } from '../../../shared/compact'
-import { folderRepo, isLive, tokenCapOf } from '../../../shared/sessions'
+import { AUTOPILOT, folderRepo, isLive, tokenCapOf } from '../../../shared/sessions'
 import { appName, isApp } from '../../../shared/editors'
 import {
   CONTEXT_WARN,
@@ -464,6 +464,7 @@ function Panel({
             <CardUsage usage={usage} cap={tokenCapOf(project, session)} capped={session.capped} />
           )}
           {fallback && <Kv k="Price">{fallback} API estimate</Kv>}
+          {session.startedBy === AUTOPILOT && <Kv k="Started by">Autopilot</Kv>}
           {elapsed !== null && <Kv k="Elapsed">{duration(elapsed)}</Kv>}
           {status?.apiDurationMs != null && <Kv k="API time">{duration(status.apiDurationMs)}</Kv>}
           <Kv k="Compactions">

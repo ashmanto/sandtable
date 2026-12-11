@@ -58,7 +58,7 @@ import { parseBoardUrl } from '../shared/boardUrl'
 import { same } from '../shared/same'
 import { APPLIED_BUT, AREA_PREFIX, areaOf, overlapCandidates, startProblems } from '../shared/areas'
 import { sections } from '../shared/projectGroups'
-import { isDoneOpen, isLive, listedSessions, sessionDir } from '../shared/sessions'
+import { AUTOPILOT, isDoneOpen, isLive, listedSessions, sessionDir } from '../shared/sessions'
 import { compactText, prepareText } from '../shared/compact'
 import { sessionDraft } from '../shared/drafts'
 import { IMAGE_TYPES, imageProblem, withImages } from '../shared/images'
@@ -102,6 +102,7 @@ import { createLiveView } from './sessions/liveView'
 import { createReviewLoop } from './sessions/reviewLoop'
 import { createSetupRuns } from './sessions/setupRuns'
 import { couldntStartByProject } from './couldntStart'
+import { createAutopilot } from './autopilot'
 import { createRoutines } from './sessions/routines'
 import { createUsageTracking } from './sessions/usageTracking'
 import { createJiraSignIn } from './sessions/jiraSignIn'
@@ -420,6 +421,8 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
   const ticketId = (projectId: string, ticketKey: string): string => `${projectId} ${ticketKey}`
   const startingSetups = new Set<string>()
   const checking = new Map<string, [ticketKey: string, projectId: string]>()
+  const keysIn = (m: typeof starting, projectId: string): string[] =>
+    [...m.values()].flatMap(([key, p]) => (p === projectId ? [key] : []))
   const whileChecking = async <T>(
     projectId: string,
     ticketKey: string,
@@ -915,6 +918,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     ticketId,
     syncedTicket,
     onSync: (...a) => onSync(...a),
+    autopilot: (projectId) => void autopilot.run(projectId).catch(() => undefined),
     autoOn: (s) => reviewLoop.autoOn(s),
     autoPrFindings: (s) => reviewLoop.autoPrFindings(s)
   })
@@ -922,9 +926,8 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     const tickets = synced.get(projectId)?.tickets ?? []
     const map = statusMapOf(projectById(projectId))
     const busy = overlapCandidates(ticket, tickets, [
-      ...[...starting.values(), ...checking.values()].flatMap(([key, p]) =>
-        p === projectId ? [key] : []
-      ),
+      ...keysIn(starting, projectId),
+      ...keysIn(checking, projectId),
       ...sessions.flatMap((s) =>
         s.projectId === projectId && s.ticketKey && isLive(s) && !doneOpen(s) ? [s.ticketKey] : []
       ),
@@ -995,9 +998,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     chat: ticketChat.chat,
     pending: (id) => reviewLoop.pending(id),
     busy: (projectId, ticketKey) =>
-      [...starting.values(), ...checking.values()].some(
-        ([key, p]) => key === ticketKey && p === projectId
-      ),
+      [...keysIn(starting, projectId), ...keysIn(checking, projectId)].includes(ticketKey),
     onChange: (cb) => subscribe(changeListeners, cb),
     checkStart: (projectId, ticketKey) => api.checkStart(projectId, ticketKey),
     checkReady: (projectId, ticketKey) => api.checkReady(projectId, ticketKey),
@@ -1216,6 +1217,29 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     transcriptOf,
     transcriptFiles,
     createSession
+  })
+  const autopilot = createAutopilot({
+    now,
+    stopped: () => stopped,
+    projects: () => projects,
+    sessions: () => sessions,
+    synced,
+    statusMapOf,
+    busyKeys: (projectId) => ({
+      starting: keysIn(starting, projectId),
+      checking: keysIn(checking, projectId)
+    }),
+    startFailures: () => startFailures,
+    setStartFailures: (failures) => {
+      startFailures = failures
+    },
+    persist,
+    changed,
+    checkStart: (projectId, ticketKey) => api.checkStart(projectId, ticketKey),
+    checkReady: (projectId, ticketKey) => api.checkReady(projectId, ticketKey),
+    overlap: (projectId, ticketKey, exclude) => api.overlapFor(projectId, ticketKey, exclude),
+    start: (projectId, ticketKey, mainRepo) =>
+      api.startFor(AUTOPILOT, projectId, ticketKey, [], mainRepo)
   })
 
   const { readLiveUsage, ...usageApi } = createUsageTracking({
@@ -1720,11 +1744,17 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       if (s.ticketKey) assertNoLiveSession(s.projectId, s.ticketKey)
       else if (isLive(s)) throw new Error('Session is already running')
       resuming.add(s.id)
-      await relaunch(s, dir)
-      if (s.startedBy === startedBy) return
-      if (startedBy) s.startedBy = startedBy
-      else delete s.startedBy
-      await persist()
+      const was = s.startedBy
+      const by = (who: string | undefined): void => {
+        if (who) s.startedBy = who
+        else delete s.startedBy
+      }
+      by(startedBy)
+      await relaunch(s, dir).catch((err) => {
+        by(was)
+        throw err
+      })
+      if (was !== startedBy) await persist()
     },
 
     async setRemoteControl(sessionId: string, on: boolean): Promise<void> {

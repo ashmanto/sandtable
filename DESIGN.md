@@ -1650,7 +1650,8 @@ them through Tailwind classes and never name a raw color.
   **Where**, whose values wrap anywhere so a long branch reads in full.
   - **This session**: the tokens, price, and elapsed time, such as "8.4M · $12.30 · 42m". It
     opens to the card's usage row with the token cap, then "Price" with Claude Code's own estimate
-    when no model in the transcript has a price, **Elapsed**, **API time** (the time Claude
+    when no model in the transcript has a price, **Started by** "Autopilot" on a session
+    Autopilot started, **Elapsed**, **API time** (the time Claude
     spent on API calls), and **Compactions**, "1 · last at 14:05" or "None yet".
   - **Model**: the model, then the permission mode on a live session. The model is the one Claude
     Code reports, or the session's picked **Fable**, **Opus**, **Sonnet**, or **Haiku** until it
@@ -2282,11 +2283,15 @@ them through Tailwind classes and never name a raw color.
   High proposals to the session, and the rest wait for you. Up to 3 rounds. You can turn it on or
   off for each session in its side panel." in 11 px `fg-2`, its description. An **Autopilot** row
   follows, also with no **Edit**: a switch named "Autopilot", off unless the project saved it on,
-  beside "Marks this project for Autopilot. Turn on Automatic review and Sandbox commands with it."
-  in 11 px `fg-2`, its description. An **Allowed without asking** row follows, also with no
+  beside "Starts To do tickets that have its label, after the Start checks pass. Turn on Automatic
+  review and Sandbox commands with it." in 11 px `fg-2`, its description. While the switch is on,
+  two rows with no **Edit** follow: **Autopilot label**, a 160 px input with the placeholder
+  "autopilot", and **Work in progress**, a 128 px select of 1 to 10 sessions, 2 by default, beside
+  "The most live ticket sessions Autopilot keeps. A session at Needs you counts." in 11 px `fg-2`,
+  its description. An **Allowed without asking** row follows, also with no
   **Edit**: the routine editor's monospace textarea, named "Allowed without asking", with "One
   permission rule per line, such as Bash(npm test). This project's ticket sessions use them
-  without asking." in 11 px `fg-2` under it, which a refusal replaces in `danger`. A **Sandbox
+  without asking, and Autopilot's only with Sandbox commands on." in 11 px `fg-2` under it, which a refusal replaces in `danger`. A **Sandbox
   commands** row follows, also with no
   **Edit**: a switch named "Sandbox commands", off unless the project saved it on, beside a
   description in 11 px `fg-2` that says what a sandboxed command can't do, that SSH remotes, Docker,

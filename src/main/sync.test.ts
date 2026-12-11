@@ -46,7 +46,8 @@ const build = (over: { clock?: () => Date; startFailures?: StartFailure[] } = {}
       synced.get(projectId)!.tickets.find((t) => t.key === ticketKey)!,
     onSync: () => undefined,
     autoOn: () => false,
-    autoPrFindings: async () => undefined
+    autoPrFindings: async () => undefined,
+    autopilot: () => undefined
   })
   return { sync, tracker, synced, setStartFailures }
 }

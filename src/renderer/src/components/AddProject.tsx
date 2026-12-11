@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { AUTOPILOT_LABEL, AUTOPILOT_WIP, MAX_WIP } from '../../../shared/sessions'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
@@ -179,6 +180,8 @@ export function AddProject({
   const [readyCheck, setReadyCheck] = useState(project?.readyCheck !== false)
   const [autoReview, setAutoReview] = useState(!!project?.autoReview)
   const [autopilot, setAutopilot] = useState(!!project?.autopilot)
+  const [autopilotLabel, setAutopilotLabel] = useState(project?.autopilotLabel ?? '')
+  const [wipLimit, setWipLimit] = useState(project?.wipLimit ?? AUTOPILOT_WIP)
   const [allow, setAllow] = useState(project?.allow?.join('\n') ?? '')
   const [sandbox, setSandbox] = useState(!!project?.sandbox)
   const [domains, setDomains] = useState(project?.sandboxDomains?.join(', ') ?? '')
@@ -399,7 +402,11 @@ export function AddProject({
       ...(tokenCap > 0 && { tokenCap }),
       ...(!readyCheck && { readyCheck: false as const }),
       ...(autoReview && { autoReview: true as const }),
-      ...(autopilot && { autopilot: true as const }),
+      ...(autopilot && {
+        autopilot: true as const,
+        ...(autopilotLabel.trim() && { autopilotLabel: autopilotLabel.trim() }),
+        ...(wipLimit !== AUTOPILOT_WIP && { wipLimit })
+      }),
       ...(rules.length > 0 && { allow: rules }),
       ...(sandbox && { sandbox: true as const }),
       ...(sandboxDomains.length > 0 && { sandboxDomains: [...new Set(sandboxDomains)] }),
@@ -1072,11 +1079,49 @@ export function AddProject({
               onCheckedChange={setAutopilot}
             />
             <span id="autopilot-help" className="text-xs text-fg-2">
-              Marks this project for Autopilot. Turn on Automatic review and Sandbox commands with
-              it.
+              Starts To do tickets that have its label, after the Start checks pass. Turn on
+              Automatic review and Sandbox commands with it.
             </span>
           </div>
         )}
+        {autopilot &&
+          row(
+            'Autopilot label',
+            null,
+            <Input
+              aria-label="Autopilot label"
+              className="w-40"
+              placeholder={AUTOPILOT_LABEL}
+              value={autopilotLabel}
+              onChange={(e) => setAutopilotLabel(e.target.value)}
+            />
+          )}
+        {autopilot &&
+          row(
+            'Work in progress',
+            null,
+            <div className="flex items-start gap-3">
+              <Select value={String(wipLimit)} onValueChange={(v) => setWipLimit(Number(v))}>
+                <SelectTrigger
+                  aria-label="Work in progress"
+                  aria-describedby="wip-help"
+                  className="w-32"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Array.from({ length: MAX_WIP }, (_, i) => i + 1).map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {plural(n, 'session')}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span id="wip-help" className="text-xs text-fg-2">
+                The most live ticket sessions Autopilot keeps. A session at Needs you counts.
+              </span>
+            </div>
+          )}
         {row(
           'Allowed without asking',
           null,
@@ -1085,7 +1130,7 @@ export function AddProject({
             label="Allowed without asking"
             value={allow}
             onChange={setAllow}
-            help="One permission rule per line, such as Bash(npm test). This project's ticket sessions use them without asking."
+            help="One permission rule per line, such as Bash(npm test). This project's ticket sessions use them without asking, and Autopilot's only with Sandbox commands on."
           />
         )}
         {row(

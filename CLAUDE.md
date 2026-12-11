@@ -47,9 +47,9 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
 
 ### Invariants worth protecting
 
-- The only status Sandtable sets on its own is **In Progress**, when a session starts and the
-  ticket isn't already in progress, and it never sets done; the agent does that when work merges.
-  Any other status change happens only when you drag a card to another column, apart from the
+- The only status Sandtable sets on its own is **In Progress**, when a session starts, by a click,
+  the `sandtable` CLI, or Autopilot, and the ticket isn't already in progress, and it never sets
+  done; the agent does that when work merges. Any other status change happens only when you drag a card to another column, apart from the
   to-do Status on an issue you create with **New ticket** or **Add sub-issue**.
 - Sandtable changes an assignee only when you drag a card to another assignee lane. On GitHub the
   person whose lane it left is replaced by the person whose lane it lands in, and other assignees
@@ -81,6 +81,9 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
 - External programs run with `execFile` or `spawn` and an argument array, never a shell string.
   The exceptions are the hook and status-line commands Claude Code runs, the `command -v` tool
   probe, the login-shell `PATH` read, and the worktree setup command.
+- Sandtable starts a ticket session on its own only in an Autopilot project, for a **To do**
+  ticket with the project's Autopilot label, below its work in progress limit, and only when every
+  **Start** check passes; a check that would ask you is a refusal, and it never applies triage.
 - A session's `sandtable` CLI reaches only tickets in its own project, starts a new session only
   through the **Start** checks, resumes a finished one as **Resume** does, never applies triage,
   and never types into a session.

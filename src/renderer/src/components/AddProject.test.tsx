@@ -1548,6 +1548,40 @@ describe('AddProject', () => {
     expect(api.projects.save).toHaveBeenLastCalledWith(project)
   })
 
+  it('shows the Autopilot label and limit only while Autopilot is on, and saves them', async () => {
+    const { rerender } = render(<AddProject {...props} project={project} />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    expect(screen.queryByRole('textbox', { name: 'Autopilot label' })).toBeNull()
+    await userEvent.click(screen.getByRole('switch', { name: 'Autopilot' }))
+    const label = screen.getByRole('textbox', { name: 'Autopilot label' })
+    expect(label).toHaveAttribute('placeholder', 'autopilot')
+    await userEvent.type(label, ' ship-it ')
+    const limit = screen.getByRole('combobox', { name: 'Work in progress' })
+    expect(limit).toHaveTextContent('2 sessions')
+    expect(limit).toHaveAccessibleDescription(/Needs you/)
+    await userEvent.click(limit)
+    await userEvent.click(screen.getByRole('option', { name: '1 session' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).toHaveBeenCalledWith({
+      ...project,
+      autopilot: true,
+      autopilotLabel: 'ship-it',
+      wipLimit: 1
+    })
+    rerender(
+      <AddProject
+        {...props}
+        project={{ ...project, autopilot: true, autopilotLabel: 'ship-it', wipLimit: 1 }}
+        key="again"
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    expect(screen.getByRole('textbox', { name: 'Autopilot label' })).toHaveValue('ship-it')
+    await userEvent.click(screen.getByRole('switch', { name: 'Autopilot' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).toHaveBeenLastCalledWith(project)
+  })
+
   it('saves the rules ticket sessions may use without asking, and refuses one that runs any command', async () => {
     const { rerender } = render(<AddProject {...props} project={project} />)
     await userEvent.click(screen.getByRole('button', { name: /Review/ }))

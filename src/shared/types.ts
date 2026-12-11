@@ -81,6 +81,8 @@ export type Project = {
   autoReview?: true
   autopilot?: true
   allow?: string[]
+  autopilotLabel?: string
+  wipLimit?: number
   sandbox?: true
   sandboxDomains?: string[]
   instructions?: { all?: string; labels?: { label: string; text: string }[] }
@@ -363,7 +365,7 @@ export type SkippedRun = {
   trigger?: RunTrigger
 }
 
-/** A ticket's last failed Start, kept until it starts, leaves the board, or its folder passes the check; `repo` is the repo whose folder failed it, `lines` a failed setup's last lines. */
+/** A ticket's last failed Start, kept until it starts, leaves the board, or its folder passes the check; `repo` is the repo whose folder failed it, `lines` a failed setup's last lines, and `seen` the ticket's state when Autopilot recorded it. */
 export type StartFailure = {
   projectId: string
   ticketKey: string
@@ -371,6 +373,7 @@ export type StartFailure = {
   reason: string
   repo: string | null
   lines?: string[]
+  seen?: string
 }
 
 /** One run in a routine's history: a skipped time or a session, where `place` is its branch or "main checkout", `waitingFor` the tool it stopped to ask permission for, and `warning` its start warning. */

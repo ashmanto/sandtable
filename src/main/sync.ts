@@ -82,6 +82,7 @@ export type SyncContext = {
     before: { tickets: Ticket[]; syncedAt: string } | null,
     after: Ticket[]
   ) => void
+  autopilot: (projectId: string) => void
   autoOn: (s: SessionRecord) => boolean
   autoPrFindings: (s: SessionRecord) => Promise<void>
 }
@@ -193,6 +194,7 @@ export function createSync(ctx: SyncContext): SyncApi {
         tickets
       )
       autoFindings(projectId)
+      ctx.autopilot(projectId)
       if (stamp !== null) stamps.set(projectId, { stamp, at: startedAt })
     } catch (err) {
       failed = (err as Error).message
@@ -416,6 +418,7 @@ export function createSync(ctx: SyncContext): SyncApi {
     const last = stamps.get(project.id)
     if (stamp !== null && last?.stamp === stamp && now().getTime() - last.at < STALE_MS) {
       autoFindings(project.id)
+      ctx.autopilot(project.id)
       return null
     }
     return joinSync(project.id)
@@ -428,7 +431,8 @@ export function createSync(ctx: SyncContext): SyncApi {
           (p) =>
             p.id === openId ||
             ctx.sessions().some((s) => s.projectId === p.id && isLive(s)) ||
-            ctx.routines().some((r) => r.projectId === p.id && r.on)
+            ctx.routines().some((r) => r.projectId === p.id && r.on) ||
+            p.autopilot
         )
         .map((p) => (timed ? timedSync(p) : joinSync(p.id)))
     )

@@ -21,7 +21,14 @@ import { sandboxDomains } from '../shared/sandbox'
 import { branchName } from './git/branchName'
 import { ownGitDir, worktreePath } from './git/worktree'
 import { linearProjectIn, repoOf } from './tracker'
-import { currentSession, isLive, sessionDir, sessionRepos, tooLong } from '../shared/sessions'
+import {
+  AUTOPILOT,
+  currentSession,
+  isLive,
+  sessionDir,
+  sessionRepos,
+  tooLong
+} from '../shared/sessions'
 import { columnFor, statusMapOf } from '../shared/columns'
 import {
   folderErrorRepo,
@@ -52,6 +59,9 @@ import { SETUP_CANCELLED, SETUP_FAILED } from '../shared/worktreeSetup'
 import { messageOf } from '../shared/errors'
 import type { Orchestrator, OrchestratorDeps } from './orchestrator'
 import type { SyncApi } from './sync'
+
+const ticketAllow = (project: Project, startedBy: string | undefined): string[] | undefined =>
+  startedBy === AUTOPILOT && !project.sandbox ? undefined : project.allow
 
 const POLL_MS = 3_000
 const SCHEDULE_MS = 30_000
@@ -498,7 +508,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
           model: s.model,
           effort: s.effort,
           allow: s.ticketKey
-            ? project.allow
+            ? ticketAllow(project, s.startedBy)
             : s.trigger
               ? undefined
               : ctx.routines().find((r) => r.id === s.routineId)?.allow,
@@ -803,7 +813,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
               sessionId: id,
               name: shortName(ticketKey),
               addDirs: worktrees.slice(1),
-              allow: project.allow,
+              allow: ticketAllow(project, startedBy),
               prompt: openingPrompt(ticket, serviceOf(project), note),
               ...(plan && { permissionMode: 'plan' as const })
             },
