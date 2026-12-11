@@ -45,7 +45,8 @@ describe('autoMerge', () => {
     ['a ruleset', classic([]), [checksRule]]
   ])('takes required checks from %s', async (_, branch, rules) => {
     expect(await autoMerge(answers(repo, branch, rules), 'gh', 'o/r')).toEqual({
-      method: 'squash'
+      method: 'squash',
+      base: 'main'
     })
   })
 
@@ -59,7 +60,7 @@ describe('autoMerge', () => {
     'picks squash, then merge, then rebase, as the repo %j and rules allow',
     async (over, rules, method) => {
       const run = answers({ ...repo, ...over }, classic(['test']), rules)
-      expect(await autoMerge(run, 'gh', 'o/r')).toEqual({ method })
+      expect(await autoMerge(run, 'gh', 'o/r')).toEqual({ method, base: 'main' })
     }
   )
 

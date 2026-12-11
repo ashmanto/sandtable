@@ -54,7 +54,7 @@ import type { LinearClient } from './linear/client'
 import type { JiraClient } from './jira/client'
 import type { JiraCredentials } from './jira/credentials'
 import type { MergedPr } from './github/merged'
-import type { MergeMethod } from './github/autoMerge'
+import type { AutoMerge } from './github/autoMerge'
 import { repoOf, trackerOf, type Tracker } from './tracker'
 import { parseBoardUrl } from '../shared/boardUrl'
 import { same } from '../shared/same'
@@ -195,7 +195,7 @@ export type OrchestratorDeps = {
   fingerprint(script: string, trees: [string, string][]): Promise<string>
   failedLog(repo: string, jobId: number): Promise<string>
   /** The merge method an Autopilot ticket session's auto-merge uses in repo, or why it gets none. */
-  autoMerge(repo: string): Promise<{ method: MergeMethod } | { problem: string }>
+  autoMerge(repo: string): Promise<AutoMerge | { problem: string }>
   /** Opens a folder in Finder, or in the app; resolves to an error message, or '' when it opened. */
   openFolder(folder: string, app?: string): Promise<string>
   git: {

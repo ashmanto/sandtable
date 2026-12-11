@@ -447,11 +447,16 @@ describe('gate hook', () => {
       }
     ])
     expect(plain.hooks.PreToolUse).toHaveLength(1)
+    const push = hookSettings('/e.jsonl', '/c', '/s', '/sh', [], undefined, {
+      ...gate,
+      push: true
+    }) as { hooks: { PreToolUse: { hooks: { command: string }[] }[] } }
+    expect(push.hooks.PreToolUse[1].hooks[0].command).toMatch(/^sh '\/d\/gate'\\''s.sh' push '/)
   })
 
   it('adds the gate rule only with a ticket, on every tracker', () => {
     const rule =
-      "- When Sandtable denies a pull request command because it's reviewing first, end your turn and wait. Don't open the pull request another way."
+      "- When Sandtable denies a pull request or push command because it's reviewing first, end your turn and wait. Don't open the pull request or push another way."
     for (const tracker of [
       {},
       { linear: { team: 'APP', projects: [] } },
@@ -1159,10 +1164,10 @@ describe('gate script', () => {
   }
   const fingerprint = (script: string, ...trees: string[]): string =>
     execFileSync('sh', [script, 'fingerprint', ...trees], { encoding: 'utf8' })
-  const hook = (f: Fixture, command: string): string =>
+  const hook = (f: Fixture, command: string, mode = 'hook'): string =>
     execFileSync(
       'sh',
-      [f.script, 'hook', join(f.dir, 's1.gate'), join(f.dir, 'e.jsonl'), f.gd, f.wt],
+      [f.script, mode, join(f.dir, 's1.gate'), join(f.dir, 'e.jsonl'), f.gd, f.wt],
       { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }), encoding: 'utf8' }
     )
   const events = (dir: string): string =>
@@ -1217,6 +1222,41 @@ describe('gate script', () => {
     const f = fixture()
     expect(hook(f, command)).toBe('')
     expect(events(f.dir)).toBe('')
+  })
+
+  const pushes = [
+    'git push',
+    'git push origin HEAD',
+    'git -C x push',
+    'git -c a.b=c push -u origin b',
+    'git --git-dir x push',
+    '/usr/bin/git push --force-with-lease',
+    'npm test && git push',
+    '"git" push',
+    "bash -c 'git push'",
+    'git \\\n  push'
+  ]
+
+  it.each(pushes)('denies %j while the gate is closed only in push mode', (command) => {
+    const f = fixture()
+    expect(hook(f, command)).toBe('')
+    expect(JSON.parse(hook(f, command, 'push')).hookSpecificOutput.permissionDecision).toBe('deny')
+    expect(events(f.dir)).toBe(GATE_EVENT + '\n')
+    writeFileSync(join(f.dir, 's1.gate'), fingerprint(f.script, f.gd, f.wt))
+    expect(hook(f, command, 'push')).toBe('')
+  })
+
+  it.each(['git log', 'git commit -m push', 'git stash push', 'git log --grep push', 'gh pr view'])(
+    'allows %j in push mode',
+    (command) => {
+      const f = fixture()
+      expect(hook(f, command, 'push')).toBe('')
+    }
+  )
+
+  it('still denies a pull request command in push mode', () => {
+    const f = fixture()
+    expect(hook(f, 'gh pr create', 'push')).not.toBe('')
   })
 
   it("denies a pull request command it can't parse", () => {
@@ -1354,16 +1394,17 @@ describe('sessionRules auto-merge', () => {
       repo: 'octo/shop',
       ticket: '#46',
       worktree: true,
-      merge: 'rebase',
+      merge: { method: 'rebase', base: 'main' },
       ...t
     })
-    expect(r).toContain(mergeRule('rebase', 'octo/shop'))
-    expect(r.indexOf(mergeRule('rebase', 'octo/shop'))).toBeGreaterThan(r.indexOf(CHECKS_RULE))
+    const rule = mergeRule({ method: 'rebase', base: 'main' }, 'octo/shop')
+    expect(r).toContain(rule)
+    expect(r.indexOf(rule)).toBeGreaterThan(r.indexOf(CHECKS_RULE))
   })
 
-  it('names the method and keeps the session from merging another way', () => {
-    expect(mergeRule('squash', 'octo/shop')).toBe(
-      '- After you open the pull request in octo/shop, turn on auto-merge for it with `gh pr merge --auto --squash`, and never merge it another way. Leave pull requests in other repos for the user to merge. GitHub merges it after its required checks pass. When its checks pass, run `gh pr view --json state --jq .state` each minute, for up to 10 minutes, until it prints MERGED, then finish the issue as these rules say.'
+  it('names the base and the method and keeps the session from merging another way', () => {
+    expect(mergeRule({ method: 'squash', base: 'trunk' }, 'octo/shop')).toBe(
+      "- Open the pull request in octo/shop against trunk with `gh pr create --base 'trunk'`. Then turn on auto-merge for that pull request, and no other, with `gh pr merge --auto --squash`, and never merge it another way. Leave pull requests in other repos for the user to merge. GitHub merges it after its required checks pass. When its checks pass, run `gh pr view --json state --jq .state` each minute, for up to 10 minutes, until it prints MERGED, then finish the issue as these rules say."
     )
   })
 
@@ -1371,9 +1412,9 @@ describe('sessionRules auto-merge', () => {
     expect(sessionRules({ repo: 'octo/shop', ticket: '#46', worktree: true })).not.toContain(
       'gh pr merge'
     )
-    expect(sessionRules({ repo: 'octo/shop', worktree: true, merge: 'squash' })).not.toContain(
-      'gh pr merge'
-    )
+    expect(
+      sessionRules({ repo: 'octo/shop', worktree: true, merge: { method: 'squash', base: 'main' } })
+    ).not.toContain('gh pr merge')
   })
 })
 

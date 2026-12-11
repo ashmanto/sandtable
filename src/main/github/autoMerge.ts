@@ -11,12 +11,15 @@ const METHODS: [MergeMethod, string][] = [
   ['rebase', 'allow_rebase_merge']
 ]
 
-/** The merge method a session's auto-merge uses in repo, or why the repo can't auto-merge after its required checks. */
+/** The merge method and the default branch a session's auto-merge uses. */
+export type AutoMerge = { method: MergeMethod; base: string }
+
+/** The merge method and base a session's auto-merge uses in repo, or why the repo can't auto-merge after its required checks. */
 export async function autoMerge(
   run: RunFn,
   gh: string,
   repo: string
-): Promise<{ method: MergeMethod } | { problem: string }> {
+): Promise<AutoMerge | { problem: string }> {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || repo.split('/').some((p) => /^\.+$/.test(p)))
     return { problem: `${repo} isn't a repo name` }
   const api = async (path: string): Promise<any> => {
@@ -54,7 +57,7 @@ export async function autoMerge(
         r[flag] === true && allowed.every((a) => a.includes(m)) && !(linear && m === 'merge')
     )
     return found
-      ? { method: found[0] }
+      ? { method: found[0], base: r.default_branch }
       : { problem: `${repo}'s settings and rulesets allow no merge method in common` }
   } catch (err) {
     return { problem: `Couldn't read ${repo}'s merge settings: ${(err as Error).message}` }

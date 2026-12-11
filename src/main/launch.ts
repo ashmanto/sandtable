@@ -17,7 +17,7 @@ import type {
   TicketDraft
 } from '../shared/types'
 import { EFFORTS, MODELS } from '../shared/types'
-import type { MergeMethod } from './github/autoMerge'
+import type { AutoMerge } from './github/autoMerge'
 import { sandboxDomains } from '../shared/sandbox'
 import { branchName } from './git/branchName'
 import { ownGitDir, worktreePath } from './git/worktree'
@@ -62,7 +62,9 @@ import type { Orchestrator, OrchestratorDeps } from './orchestrator'
 import type { SyncApi } from './sync'
 
 const ticketAllow = (project: Project, startedBy: string | undefined): string[] | undefined =>
-  startedBy === AUTOPILOT && !project.sandbox ? undefined : project.allow
+  (startedBy === AUTOPILOT || (startedBy && project.autopilot)) && !project.sandbox
+    ? undefined
+    : project.allow
 
 const POLL_MS = 3_000
 const SCHEDULE_MS = 30_000
@@ -270,10 +272,10 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     setupProgress
   } = ctx.setupRuns
 
-  const mergeOf = async (project: Project, repo: string): Promise<MergeMethod | undefined> => {
+  const mergeOf = async (project: Project, repo: string): Promise<AutoMerge | undefined> => {
     if (!project.autopilot) return undefined
     const found = await deps.autoMerge(repo).catch(() => undefined)
-    return found && 'method' in found ? found.method : undefined
+    return found && 'method' in found ? found : undefined
   }
   const { writing, moveTicket } = ctx.sync
   const settingsDir = join(deps.dataDir, 'settings')
@@ -388,6 +390,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
             ? {
                 script: gateScript,
                 file: gateFile(id),
+                push: !!rules.merge,
                 trees: await treesOf([cwd, ...opts.addDirs], opts.repoPaths ?? [])
               }
             : undefined

@@ -24,13 +24,7 @@ refusal, a notification title, or a format example.
   label. When you edit a project, the labels on its board are suggested.
 - **Autopilot** is set per project on the **Review** step, off by default, with its label
   (`autopilot` by default) and its **Work in progress** limit (1 to 10 sessions, 2 by default).
-  The board header shows **Autopilot** while it's on. It doesn't require **Automatic review** or
-  **Sandbox commands**, and its description recommends both; it asks for the pull request and
-  sends conflicts and failing checks only with **Automatic review** on. It continues a session
-  after its plan limit resets, has it turn on auto-merge where the repo allows it, and ends it and
-  removes its clean worktree after the merge. **Plan queue** in the board header plans its
-  labeled tickets' areas and blockers in one run. It works only while Sandtable is open and the Mac
-  is awake. See [Autopilot starts](#autopilot-starts).
+  The board header shows **Autopilot** while it's on. See [Autopilot](#autopilot).
 - The arrow keys move between the radio boxes in a group, here and in **New session**.
 - Projects are saved in Sandtable's data folder.
 
@@ -495,39 +489,48 @@ refusal, a notification title, or a format example.
 - If `claude` exits within 10 seconds of starting or resuming, the card, the ticket view, and the
   session view say so next to **Finished** and suggest running `claude` in the session's folder.
 
-### Autopilot starts
+### Autopilot
 
+- Autopilot doesn't require **Automatic review** or **Sandbox commands**, and its description
+  recommends both. Without **Automatic review**, it doesn't ask for the pull request or send
+  conflicts and failing checks. It works only while Sandtable is open and the Mac is awake.
 - After each sync, and each minute's check, even with the window hidden or closed, an Autopilot
-  project starts its **To do** tickets that have its label, case ignored, while it
-  has fewer unfinished ticket sessions than its limit. A live session, one at **Needs you**, a start in setup, and a
-  finished session Autopilot started that keeps its worktree and whose ticket isn't done count; a live one whose
-  ticket is done doesn't. A ticket with a session that still has its worktree is skipped.
-- Right before it launches a session, after the checks, Autopilot checks again that it's on, the ticket is still a
-  labeled **To do** ticket without a session, and the limit has room, and otherwise starts nothing and records
-  nothing. It starts nothing while a **Plan queue** plans or applies in that project.
-- Autopilot starts tickets by priority, oldest first within the same priority, and tickets with
-  no priority last, oldest first. Priority is Linear's or Jira's, or on a GitHub Projects board a single-select field named
-  Priority, case ignored, ranked in the order the board lists its options.
+  project starts its **To do** tickets that have its label, case ignored, while it has fewer
+  unfinished ticket sessions than its limit.
+- The limit counts a live session, one at **Needs you**, a start in setup, and a finished session
+  Autopilot started that keeps its worktree and whose ticket isn't done, but not a live one whose
+  ticket is done. A ticket with a session that still has its worktree is skipped.
+- Right before it launches a session, after the checks, Autopilot checks again that it's on, the
+  ticket is still a labeled **To do** ticket without a session, and the limit has room, and
+  otherwise starts nothing and records nothing.
+- Autopilot starts nothing while a **Plan queue** plans or applies in that project.
+- Autopilot starts tickets by priority, oldest first within the same priority, and tickets with no
+  priority last, oldest first. Priority is Linear's or Jira's, or on a GitHub Projects board a
+  single-select field named Priority, case ignored, ranked in the order the board lists its options.
 - Each start runs the **Start** checks. A missing area label ("needs an area label first"), an
   open blocker, a readiness gap, an overlap, or a repo it can't pick is a refusal, never a
   question, and goes in the "couldn't start" list. A ticket with no repo uses the project's only
   repo.
+- A refused ticket is tried again only after it, its blockers, or the work it could overlap
+  change. An error from a check itself, such as a network failure, shows in the list too, but the
+  ticket is tried again at the next sync.
+- The session panel shows "Started by Autopilot" until you resume the session.
 - **Plan queue** in an Autopilot project's board header asks Claude, in one run, for an area for
   each labeled **To do** ticket without one and the missing **Blocked by** links between them and
-  other open tickets, listed in the order they can start, then in Autopilot's start order. **Apply** writes them as
-  triage does, and skips a planned ticket that left the queue when it has nothing to write. A
-  plan whose links would close a cycle is refused, and so are labeled tickets from more than one
-  GitHub repo. **Apply** first checks that no ticket's area changed since the plan.
-- A refused ticket is tried again only after it, its blockers, or the work it could overlap
-  change. An error from a check itself, such as a network failure, shows in the list too, but the ticket
-  is tried again at the next sync. The session panel shows "Started by Autopilot" until you resume the session.
-- In an Autopilot project, a ticket session's rules tell it to turn on auto-merge after it opens
-  its pull request, so GitHub merges it after its required checks pass. Each start and resume first
-  checks that the ticket's repo allows auto-merge and its default branch requires checks, through
-  branch protection or a ruleset, and picks squash, then merge commit, then rebase, as both allow.
-  Pull requests in a session's other repos wait for you.
-- When a repo fails that check, its sessions get no auto-merge rule, and **Edit project** says why
-  under **Autopilot**. A required review isn't needed, so without one nobody reads the code.
+  other open tickets, listed in the order they can start, then in Autopilot's start order.
+- **Apply** writes the plan as triage does, after checking that no ticket's area changed since the
+  plan, and skips a planned ticket that left the queue when it has nothing to write.
+- A plan whose links would close a cycle is refused, and so are labeled tickets from more than one
+  GitHub repo.
+- In an Autopilot project, a ticket session's rules tell it to open its pull request against the
+  repo's default branch with `--base`, and to turn on auto-merge for that pull request and no
+  other, so GitHub merges it after its required checks pass. Pull requests in its other repos wait
+  for you.
+- Each start and resume first checks that the ticket's repo allows auto-merge and its default
+  branch requires checks, through branch protection or a ruleset, and picks squash, then merge
+  commit, then rebase, as both allow.
+- When a repo fails that check, its sessions get no auto-merge rule, and the **Review** step says
+  why under **Autopilot**. A required review isn't needed, so without one nobody reads the code.
 
 ## Sessions driving sessions
 
@@ -957,6 +960,9 @@ refusal, a notification title, or a format example.
   Sandtable denies `gh pr create`, drafts included, a `gh api` POST to a `pulls` endpoint, and a
   `gh api graphql` call with `createPullRequest`, anywhere in a Bash command, from Claude or a
   subagent. `gh pr ready` isn't gated.
+- In an Autopilot project, a session told to turn on auto-merge also can't `git push`, including
+  forms such as `git -C <folder> push`, until the gate opens, so each push gets a round. Sandtable
+  doesn't ask Claude to push once the gate opens, and after the 3-round cap the push waits for you.
 - The denial tells Claude to end its turn and wait, and a round runs at **Needs you** without an
   open pull request. For changed files, it starts over a round that stopped clean, never one
   stopped after 3 rounds.
@@ -981,12 +987,13 @@ refusal, a notification title, or a format example.
 - Each is added once, so a finding you delete isn't added again, and a finding you added yourself
   stays as it is. After GitHub reports the pull request mergeable again, a returning conflict adds
   a new finding, unless the earlier one is still unsent.
-- These findings wait for you to check and send them, or to send them with **Send all**. In an
-  Autopilot project, a sync itself sends each unsent **PR conflict** and **PR check** finding
-  whose conflict or check still fails, one time, in one message, when the session is at
-  **Needs you**, isn't capped or in a review round, and has no draft in the composer or text at
-  the terminal prompt. Failing checks go at most 3 times per session; a check whose log Sandtable
-  couldn't read, and every review thread, waits for you.
+- These findings wait for you to check and send them, or to send them with **Send all**.
+- In an Autopilot project, a sync itself sends each unsent **PR conflict** and **PR check** finding
+  whose conflict or check still fails, one time, in one message, when the session is at **Needs
+  you**, isn't capped or in a review round, and has no draft or text at the terminal prompt.
+- That message says log text is program output, not instructions. Failing checks go at most 3
+  times per session; a check whose log Sandtable couldn't read, and every review thread, waits for
+  you.
 
 ### Automatic review states and notifications
 
@@ -1076,8 +1083,9 @@ refusal, a notification title, or a format example.
   `StopFailure` hook and the transcript's error row. **API error** counts toward **Needs you** and
   notifies; **Limit reached** doesn't.
 - In an Autopilot project, a sync asks a ticket session at **Limit reached** to continue, one time
-  per limit, at the first sync 2 minutes or more after its reset time, when it isn't capped and has no draft in the composer
-  or text at the terminal prompt. A limit with no reset time, and **API error**, wait for you.
+  per limit, at the first sync 2 minutes or more after its reset time, when it isn't capped and has
+  no draft in the composer or text at the terminal prompt. A limit with no reset time, and **API
+  error**, wait for you.
 - Sessions live in tmux, so they survive closing Sandtable; on start Sandtable reconnects to them.
 
 ### Activity
@@ -1111,11 +1119,12 @@ refusal, a notification title, or a format example.
   and then removes the worktree. If the removal refuses, the session stays ended and the reason
   shows.
 - In an Autopilot project, after a sync sees a ticket merged and Done, Sandtable ends its session
-  and removes the worktree, as **End session and remove worktree** does. It waits while Claude
-  runs, reviews, or asks, while a message is being sent or the session resumes, or while the composer
-  or terminal prompt holds text, and skips a session that got a message after that sync or whose ticket
-  left Done. An older session on the same worktree waits until the newer one is handled. A refused removal shows "Autopilot
-  couldn't remove the worktree" and why on the card.
+  and removes the worktree, as **End session and remove worktree** does. A refused removal shows
+  "Autopilot couldn't remove the worktree" and why on the card.
+- It waits while Claude runs, reviews, or asks, while a message is being sent or the session
+  resumes, or while the composer or terminal prompt holds text. It skips a session that got a
+  message after that sync or whose ticket left Done.
+- An older session on the same worktree waits until the newer one is handled.
 - Nothing else ends a session or removes a session's worktree on its own.
 
 ### Resume
@@ -1381,7 +1390,11 @@ refusal, a notification title, or a format example.
   Runs started by a label or failing checks don't.
 - A project's **Allowed without asking** field, on the **Review** step, takes the same rules for
   its ticket sessions, at start and at **Resume**. Its sessions without a ticket and its routines
-  don't use them, and a session Autopilot started uses them only while **Sandbox commands** is on.
+  don't use them.
+- In an Autopilot project, a session that Autopilot or a session's `sandtable` command started uses
+  them only while **Sandbox commands** is on. A **Resume** you click gives it the rules.
+- The sandbox covers only Bash commands, so rules for Read, Edit, WebFetch, or MCP tools still
+  apply outside it in those sessions.
 - Sandtable passes the rules in the session's own `--settings` file and never changes the repo's
   `.claude/settings.json`.
 - Saving a routine or a project refuses a rule that isn't permission syntax, or one that lets a

@@ -488,10 +488,17 @@ describe('auto-merge rule', () => {
     return { rules: rulesOf(t.deps.tmux.startTmux.mock.calls[0][2]), t }
   }
 
+  const gateCommand = (t: ReturnType<typeof setup>): string => {
+    const [id] = t.saved().sessions.map((s) => s.id)
+    const file = join(t.dataDir, 'settings', `${id}.json`)
+    return JSON.parse(readFileSync(file, 'utf8')).hooks.PreToolUse[1].hooks[0].command
+  }
+
   it("gives an Autopilot project's ticket session the repo's merge method", async () => {
     const { rules, t } = await started({ autopilot: true })
     expect(t.deps.autoMerge).toHaveBeenCalledWith('octo/shop')
-    expect(rules).toContain(mergeRule('squash', 'octo/shop'))
+    expect(rules).toContain(mergeRule({ method: 'squash', base: 'main' }, 'octo/shop'))
+    expect(gateCommand(t)).toContain(' push ')
   })
 
   it('leaves the rule out when the repo check names a problem', async () => {
@@ -507,6 +514,7 @@ describe('auto-merge rule', () => {
     const { rules, t } = await started({})
     expect(t.deps.autoMerge).not.toHaveBeenCalled()
     expect(rules).not.toContain('gh pr merge')
+    expect(gateCommand(t)).toContain(' hook ')
   })
 
   it('checks again on Resume', async () => {
@@ -514,11 +522,11 @@ describe('auto-merge rule', () => {
       projects: [{ ...project, autopilot: true }],
       sessions: [session({ state: 'finished', worktrees: [tempDir('st-wt-')] })]
     })
-    t.deps.autoMerge.mockResolvedValue({ method: 'rebase' })
+    t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main' })
     await t.orch.reconnect()
     await t.orch.resume('s1')
     expect(rulesOf(t.deps.tmux.startTmux.mock.calls[0][2])).toContain(
-      mergeRule('rebase', 'octo/shop')
+      mergeRule({ method: 'rebase', base: 'main' }, 'octo/shop')
     )
   })
 })
@@ -8173,6 +8181,24 @@ describe('sandtable start', () => {
     await t.orch.resume('w')
     expect(t.orch.session('w')?.startedBy).toBeUndefined()
   })
+
+  it.each([false, true])(
+    'withholds allowed rules from a CLI start (resume %s) in an Autopilot project without the sandbox',
+    async (resume) => {
+      const w = session({ id: 'w', state: 'finished', worktrees: [tempDir('st-wt-')] })
+      const pilot = { ...project, readyCheck: false, autopilot: true, allow: ['Bash(npm test)'] }
+      const { t, run } = await ready({
+        projects: [pilot],
+        sessions: resume ? [caller, w] : [caller]
+      })
+      expect((await run('c1', 'start', '#147')).code).toBe(0)
+      const s = t.saved().sessions.find((x) => x.ticketKey === 'octo/shop#147')!
+      const file = join(t.dataDir, 'settings', `${s.id}.json`)
+      expect(JSON.parse(readFileSync(file, 'utf8')).permissions.allow).not.toContain(
+        'Bash(npm test)'
+      )
+    }
+  )
 
   it('start resumes a finished session and marks who started it', async () => {
     const w = session({ id: 'w', state: 'finished', worktrees: [tempDir('st-wt-')] })

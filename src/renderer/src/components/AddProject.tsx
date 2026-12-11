@@ -1151,7 +1151,7 @@ export function AddProject({
             label="Allowed without asking"
             value={allow}
             onChange={setAllow}
-            help="One permission rule per line, such as Bash(npm test). This project's ticket sessions use them without asking, and Autopilot's only with Sandbox commands on."
+            help="One permission rule per line, such as Bash(npm test). This project's ticket sessions use them without asking. Sessions that Autopilot or its sessions start use them only with Sandbox commands on, which covers only Bash: rules for Read, Edit, WebFetch, or MCP tools still apply outside it. Resume gives such a session the rules."
           />
         )}
         {row(

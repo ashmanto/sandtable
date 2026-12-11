@@ -53,7 +53,15 @@ const anyCommand = (rule: string): boolean => {
     .replace(/:\s*$/, '')
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => w.toLowerCase().split('/').pop() ?? '')
+    .map(
+      (w) =>
+        w
+          .toLowerCase()
+          .replace(/['"\\]/g, '')
+          .split('/')
+          .pop() ?? ''
+    )
+    .map((w) => w.replace(/^python[\d.]*$/, 'python'))
   // Bash(x*) has no word boundary, so a partial last word also matches any runner it starts.
   const partial = /[\s:]$/.test(prefix) ? undefined : words.pop()
   const runsAny = (): boolean =>

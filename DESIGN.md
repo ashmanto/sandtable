@@ -86,7 +86,7 @@ them through Tailwind classes and never name a raw color.
   heading and follows the chevron in its list group header, always beside the status's name. `yellow` is only for **In
   progress** and a pending check's dot in the Findings rail; `amber` is **Needs you**'s, and otherwise only marks a warning: the readiness check's
   **Not ready** chip, the overlap check's **Overlaps** chip, the setup guide's warning rows, the **Changes requested** chip, a
-  **Medium** finding's severity, and a Run history run's **Waiting on** line, the routine editor's **Written for** note, and the **Autopilot** switch's auto-merge lines in **Edit project**.
+  **Medium** finding's severity, and a Run history run's **Waiting on** line, the routine editor's **Written for** note, and the **Autopilot** switch's auto-merge lines on the **Review** step.
 - No gradients anywhere; tints are flat.
 - Errors use `danger` (Linear's red) text on `danger-soft`.
 - Label colors come from the ticket source's data, GitHub's or Linear's, and only fill a label's dot, on cards, list rows, in
@@ -629,7 +629,9 @@ them through Tailwind classes and never name a raw color.
 - Results show as an 11 px line above the action row. "Session ended and worktree removed" and
   "Worktree removed" are `fg-2` and clear after 3.5 s. "Session ended. Kept the worktree:
   <reason>" and "Couldn't remove the worktree: <reason>" are `danger` and stay; after the first,
-  the card loses its chip and shows **Remove worktree**.
+  the card loses its chip and shows **Remove worktree**. When Autopilot's post-merge cleanup can't
+  remove the worktree, "Autopilot couldn't remove the worktree: <reason>" shows in `danger` in the
+  same line on the card, the ticket view, and the session view of the finished session.
 - While a session is live, a fetch that failed at **Start** shows as "Couldn't update <repo> from
   GitHub, so this branch starts from your local copy: <reason>" in `danger` in the same line. A
   session whose `claude` exited within 10 s of its launch shows "Claude exited right after it
@@ -2320,7 +2322,9 @@ them through Tailwind classes and never name a raw color.
   its description. An **Allowed without asking** row follows, also with no
   **Edit**: the routine editor's monospace textarea, named "Allowed without asking", with "One
   permission rule per line, such as Bash(npm test). This project's ticket sessions use them
-  without asking, and Autopilot's only with Sandbox commands on." in 11 px `fg-2` under it, which a refusal replaces in `danger`. A **Sandbox
+  without asking. Sessions that Autopilot or its sessions start use them only with Sandbox
+  commands on, which covers only Bash: rules for Read, Edit, WebFetch, or MCP tools still apply
+  outside it. Resume gives such a session the rules." in 11 px `fg-2` under it, which a refusal replaces in `danger`. A **Sandbox
   commands** row follows, also with no
   **Edit**: a switch named "Sandbox commands", off unless the project saved it on, beside a
   description in 11 px `fg-2` that says what a sandboxed command can't do, that SSH remotes, Docker,

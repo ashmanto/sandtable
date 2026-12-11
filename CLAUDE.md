@@ -36,8 +36,9 @@ make install                     # on master: pull, build the app, run the pre-p
   (`tracker.ts`), git worktrees (`git/`), tmux and Claude Code sessions (`sessions/`), program
   runs and the tool probe (`env/`), the live terminals (`terminal.ts`), the JSON store, and the
   orchestrator that ties them together. The orchestrator builds board sync and moves
-  (`sync.ts`), session launch and the start flow (`launch.ts`), and project and account saving
-  (`projects.ts`) as modules, and `channels.ts` maps each IPC channel to its method.
+  (`sync.ts`), session launch and the start flow (`launch.ts`), project and account saving
+  (`projects.ts`), and Autopilot's starts and post-merge cleanup (`autopilot.ts`) as modules, and
+  `channels.ts` maps each IPC channel to its method.
 - `src/preload/`: exposes `src/shared/api.ts` to the renderer as `window.sandtable`.
 - `src/renderer/`: the React UI. It talks to the main process only through `window.sandtable`.
 - `src/shared/`: types and pure helpers used by both sides.
@@ -75,10 +76,11 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
   a project's allowed rules, the Read rule for a session's sent images, the Read and Edit rules
   for its compact notes, the `sandtable` allow rule, the sandbox when a project turns it on, and
   the read-only runs' deny rules go in through `claude --settings`, and its session, chat,
-  routine chat, summary, triage, review, readiness, and overlap rules through
+  routine chat, summary, triage, queue plan, review, readiness, and overlap rules through
   `--append-system-prompt`.
 - A live session's hooks deny a tool call only when the session reached its token cap, or when a
-  ticket session with **Automatic review** on tries to open a pull request before the gate opens.
+  ticket session with **Automatic review** on tries to open a pull request before the gate opens,
+  or, in an Autopilot session told to turn on auto-merge, tries to push before the gate opens.
 - A worktree with uncommitted or unpushed changes is never removed, and `git worktree remove`
   never gets `--force`. Sandtable ends a session or removes a session's worktree on its own only
   in an Autopilot project, after a sync sees the session's ticket merged and Done, while the ticket

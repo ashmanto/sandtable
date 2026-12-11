@@ -101,7 +101,13 @@ describe('routines', () => {
       'Bash(/bin/s*)',
       'Bash(npm e*)',
       'Bash(nice -*)',
-      'Bash(sudo s*)'
+      'Bash(sudo s*)',
+      "Bash('sh':*)",
+      'Bash(\\sh:*)',
+      'Bash("bash" -c:*)',
+      'Bash(python3.12:*)',
+      'Bash(/usr/bin/python3.12 -c:*)',
+      'Bash(python3.1*)'
     ])
       expect(allow(runner)).toBe(
         `${runner} lets the session run any command. Name the commands, such as Bash(npm outdated)`
