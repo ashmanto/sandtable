@@ -1802,6 +1802,7 @@ describe('automatic review', () => {
     await syncOnce(t)
     expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(1)
     expect(t.deps.tmux.pasteTmux.mock.calls[0][1]).toContain('Error: expected 1')
+    expect(t.deps.tmux.pasteTmux.mock.calls[0][1]).not.toContain('automated reviewer')
     const found = await conflictsOf(t)
     expect(found.find((f) => f.source === 'check')?.sentAt).toBeDefined()
     expect(found.find((f) => f.source === 'thread')?.sentAt).toBeUndefined()
