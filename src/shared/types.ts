@@ -285,6 +285,7 @@ export type AutoReview = {
   gateFrom?: number
   held?: true
   checkSends?: number
+  prAsked?: true
 }
 
 /** When a routine runs: days as `Date.getDay()` and a 24-hour "HH:MM" local time. */

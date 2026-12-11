@@ -31,6 +31,10 @@ const MAX_ANCHOR_FILE_BYTES = 5_000_000
 export const GATE_UNCHECKED =
   "Sandtable couldn't check the worktree's files, so it can't open the pull request gate. Turn off Automatic review for this session to let Claude open it."
 
+/** What an Autopilot project's sync types to ask Claude to open the pull request after the gate opens. */
+export const PR_ASK =
+  'The automatic review passed, so the pull request gate is open. Open the pull request.'
+
 const sameLines = (a: Finding, b: Finding): boolean =>
   a.worktree === b.worktree &&
   a.path === b.path &&
@@ -371,6 +375,22 @@ export function createReviewLoop(ctx: {
       }
     })
 
+  const askForPr = async (s: SessionRecord): Promise<void> => {
+    if (s.autoReview?.prAsked || s.autoReview?.stopped === 'rounds' || s.mergedAt) return
+    const gate = await gateText(s)
+    if (gate === null || gate === 'open') return
+    await assertSendable(s)
+    if (s.autoReview?.prAsked || sending.has(s.id) || autoRunning.has(s.id)) return
+    sending.add(s.id)
+    try {
+      if (!(await quiet(s))) return
+      await typeIntoTmux(deps.tmux, s.tmuxName, PR_ASK, () => (autoOf(s).prAsked = true))
+    } finally {
+      sending.delete(s.id)
+      if (s.autoReview?.prAsked) await persist()
+    }
+  }
+
   const addingPr = new Set<string>()
   const addPrFindings = async (s: SessionRecord): Promise<void> => {
     const read = await pullRequestsOf(s)
@@ -429,6 +449,8 @@ export function createReviewLoop(ctx: {
         )
     }
     if (!projectById(s.projectId).autopilot || autoRunning.has(s.id)) return
+    if (!prs.length) return askForPr(s)
+    autoOf(s).prAsked = true
     const capped = (s.autoReview?.checkSends ?? 0) >= AUTO_CHECK_SENDS
     const ids = [...conflicts, ...(capped ? [] : checks)]
     if (!ids.length) return
@@ -526,6 +548,27 @@ export function createReviewLoop(ctx: {
         if (fingerprint) auto.fingerprint = fingerprint
         const high = proposals.filter((f) => f.severity === 'high' && f.path)
         for (const f of high) delete f.proposed
+        if (projectById(s.projectId).autopilot) {
+          const kept = proposals.filter((f) => f.severity !== 'high')
+          for (const f of kept) {
+            delete f.proposed
+            f.checked = false
+          }
+          ctx.setFindings(
+            ctx
+              .findings()
+              .filter(
+                (f) =>
+                  f.sessionId !== s.id ||
+                  f.source !== 'review' ||
+                  f.proposed ||
+                  f.checked ||
+                  f.sentAt ||
+                  kept.includes(f) ||
+                  !kept.some((k) => sameLines(k, f))
+              )
+          )
+        }
         if (!high.length) auto.stopped = 'clean'
         else if (auto.rounds >= AUTO_REVIEW_ROUNDS) auto.stopped = 'rounds'
         await persist()
@@ -573,9 +616,15 @@ export function createReviewLoop(ctx: {
       if (!s.ticketKey) throw new Error('Only a ticket session has a review')
       if (s.removedAt) throw new Error('The worktree was removed')
       const added = s.autoReview?.added
-      const checkSends = s.autoReview?.checkSends
+      const { checkSends, prAsked } = s.autoReview ?? {}
       s.autoReview = on
-        ? { on, rounds: 0, ...(added && { added }), ...(checkSends && { checkSends }) }
+        ? {
+            on,
+            rounds: 0,
+            ...(added && { added }),
+            ...(checkSends && { checkSends }),
+            ...(prAsked && { prAsked })
+          }
         : { ...autoOf(s), on }
       await persist()
       changed(s.projectId)

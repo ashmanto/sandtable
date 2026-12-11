@@ -1079,9 +1079,9 @@ export function AddProject({
               onCheckedChange={setAutopilot}
             />
             <span id="autopilot-help" className="text-xs text-fg-2">
-              Starts To do tickets that have its label, after the Start checks pass, and sends pull
-              request conflicts and failing checks to their sessions. Turn on Automatic review and
-              Sandbox commands with it.
+              Starts To do tickets that have its label, after the Start checks pass, asks their
+              sessions to open the pull request after review, and sends them pull request conflicts
+              and failing checks. Turn on Automatic review and Sandbox commands with it.
             </span>
           </div>
         )}

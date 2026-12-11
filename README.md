@@ -51,7 +51,8 @@ The following list is an overview. For the full list, see [What works today](doc
 - A ticket chat that drafts comments, triage that suggests areas and blockers, and a summary draft
   when a session finishes. Sandtable posts or applies nothing until you click.
 - Autopilot: a project can start its labeled **To do** tickets on its own, through the **Start**
-  checks, up to a work in progress limit, and send its pull request conflicts and failing checks to the session.
+  checks, up to a work in progress limit, ask the session to open its pull request after review,
+  and send it the pull request's conflicts and failing checks.
 - Sessions without a ticket, and routines: saved session starts you can run by hand, on a
   schedule, or when a ticket gets a label or its pull request checks fail.
 - Per-project settings for the Claude Code account, model, effort, token cap, automatic review,
@@ -173,8 +174,9 @@ Click **Add project**, the plus beside the sidebar's **Projects** heading, then 
    Sandtable stops its tool calls (**Token cap**: 10M, 25M, 50M, 100M, or 250M, off by default), whether **Start** first checks that a
    ticket is ready (**Readiness check**, on by default), whether Claude reviews a ticket
    session's changes when it ends its turn with an open pull request (**Automatic review**, off by
-   default), whether Sandtable starts its **To do** tickets that have a label on its own and sends
-   pull request conflicts and failing checks to their sessions (**Autopilot**, off by default, with **Autopilot label** and **Work in progress**), which permission
+   default), whether Sandtable starts its **To do** tickets that have a label on its own, asks
+   their sessions to open the pull request after review, and sends them pull request conflicts and
+   failing checks (**Autopilot**, off by default, with **Autopilot label** and **Work in progress**), which permission
    rules its ticket sessions use without asking (**Allowed without asking**; Autopilot's only with
    the sandbox on), whether its sessions run Bash in Claude
    Code's sandbox (**Sandbox commands**, off by default, with optional **Allowed domains**), optionally write **Instructions** that
