@@ -14,10 +14,11 @@ import type {
 } from '../../shared/types'
 import { AUTO_CHECK_SENDS, AUTO_REVIEW_ROUNDS } from '../../shared/types'
 import { anchorLine, findingsMessage } from '../../shared/findings'
-import { sessionRepo, sessionRepos } from '../../shared/sessions'
+import { autoReviewOn, sessionRepo, sessionRepos } from '../../shared/sessions'
 import { sameRepo, type Service } from '../../shared/repo'
 import { sessionDraft } from '../../shared/drafts'
 import type { Orchestrator, OrchestratorDeps } from '../orchestrator'
+import type { MergeMethod } from '../github/autoMerge'
 import type { PrintRun } from './chat'
 import { oneLine, openingPrompt, redact, withoutUnsafe } from './claudeLaunch'
 import { diffText, MAX_ISSUE_BYTES, parseReview, reviewArgs, reviewPrompt } from './review'
@@ -36,6 +37,7 @@ export const GATE_UNCHECKED =
 export const LIMIT_CONTINUE = 'Your plan limit has reset. Continue where you stopped.'
 
 const LIMIT_WAIT_MS = 120_000
+const MERGE_WAIT_MS = 120_000
 
 /** What an Autopilot project's sync types to ask Claude to open the pull request after the gate opens. */
 export const PR_ASK =
@@ -114,7 +116,7 @@ export function createReviewLoop(ctx: {
   const inRound = new Set<string>()
   const autoOn = (s: SessionRecord): boolean => {
     try {
-      return s.autoReview?.on ?? !!projectById(s.projectId).autoReview
+      return autoReviewOn(projectById(s.projectId), s)
     } catch {
       return false
     }
@@ -438,8 +440,11 @@ export function createReviewLoop(ctx: {
     }
   }
 
-  const mergeWhenReady = async (s: SessionRecord, read: PrsOf): Promise<void> => {
-    if (!s.ticketKey) return
+  const mergeable = async (
+    s: SessionRecord,
+    read: PrsOf
+  ): Promise<{ repo: string; pr: PullRequestState; method: MergeMethod } | undefined> => {
+    if (!s.ticketKey || s.autoReview?.stopped !== 'clean') return
     const repo = sessionRepo(projectById(s.projectId).repos, s)
     const ready = read.flatMap(({ worktree, prs }) =>
       prs
@@ -460,12 +465,36 @@ export function createReviewLoop(ctx: {
     const pr = ready.find(({ pr, line }) => gate.split('\n')[line] === pr.tree)?.pr
     if (!pr) return
     const found = await deps.autoMerge(repo)
-    if (!('method' in found) || found.auto) return
-    autoOf(s).mergeTried = pr.head
+    if ('method' in found && !found.auto && pr.base === found.base)
+      return { repo, pr, method: found.method }
+    return undefined
+  }
+  const mergeWhenReady = async (s: SessionRecord, read: PrsOf): Promise<void> => {
+    const next = await mergeable(s, read)
+    if (!next) {
+      if (!s.autoReview?.mergeSeen) return
+      delete s.autoReview.mergeSeen
+      return persist()
+    }
+    const { repo, pr, method } = next
+    const auto = autoOf(s)
+    const at = now().getTime()
+    if (auto.mergeSeen?.head !== pr.head) {
+      auto.mergeSeen = { head: pr.head, at }
+      return persist()
+    }
+    if (at - auto.mergeSeen.at < MERGE_WAIT_MS) return
+    delete auto.mergeSeen
+    auto.mergeTried = pr.head
     await persist()
-    await deps
-      .mergePullRequest(repo, pr.number, found.method, pr.head)
-      .catch((err) => console.error(`Sandtable could not merge ${repo}#${pr.number}`, err))
+    await deps.mergePullRequest(repo, pr.number, method, pr.head).catch((err) => {
+      console.error(`Sandtable could not merge ${repo}#${pr.number}`, err)
+      ctx.notifyWaiting(
+        s,
+        s.ticketKey!,
+        `Couldn't merge ${repo}#${pr.number}: ${redact(oneLine(messageOf(err)))}`
+      )
+    })
   }
 
   const addingPr = new Set<string>()

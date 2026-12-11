@@ -677,6 +677,7 @@ describe('automatic review', () => {
     reviewDecision: null,
     stage: 'checksFailing',
     mergeable: 'MERGEABLE',
+    base: 'main',
     head: 'c0ffee',
     tree: 'tree',
     checks: [
@@ -2530,44 +2531,149 @@ describe('automatic review', () => {
       }
       const reviewed = async (
         over: Partial<Project> = autopilot,
-        prs: PullRequestState[] = [ready]
+        prs: PullRequestState[] = [ready],
+        own: Partial<SessionRecord> = {},
+        tree = 'tree\n'
       ): Promise<ReturnType<typeof setup>> => {
-        const { t } = await gated({}, over)
+        const { t } = await gated(own, over)
+        t.deps.fingerprint.mockResolvedValue(tree)
         t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: false })
         t.deps.pullRequests.mockResolvedValue(prs)
         await endTurn(t, 1)
-        await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+        await vi.waitFor(() => expect(gateOf(t)).toBe(tree))
         return t
       }
       const merges = (t: ReturnType<typeof setup>): unknown[][] =>
         t.deps.mergePullRequest.mock.calls
+      const at = (t: ReturnType<typeof setup>, ms: number): void =>
+        void t.deps.now.mockReturnValue(new Date(Date.parse('2026-10-24T12:00:00.000Z') + ms))
+      const settled = async (t: ReturnType<typeof setup>, sync = syncOnce): Promise<void> => {
+        await sync(t)
+        at(t, 120_000)
+        await sync(t)
+      }
 
-      it("merges a ready pull request once per head after a clean review of its commit's files", async () => {
+      it('merges a ready pull request once per head, at a sync 2 minutes after it first looked ready', async () => {
         const t = await reviewed()
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(0)
+        at(t, 119_000)
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(0)
+        at(t, 120_000)
         await syncOnce(t)
         expect(t.deps.autoMerge).toHaveBeenLastCalledWith('octo/shop')
         expect(merges(t)).toEqual([['octo/shop', 12, 'rebase', 'c0ffee']])
         await t.orch.flush()
         expect(t.saved().sessions[0].autoReview?.mergeTried).toBe('c0ffee')
+        at(t, 600_000)
+        await syncOnce(t)
+        at(t, 720_000)
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(1)
+      })
+
+      it('waits again from the start when the head commit changes', async () => {
+        const t = await reviewed()
+        await syncOnce(t)
+        at(t, 120_000)
+        t.deps.pullRequests.mockResolvedValue([{ ...ready, head: 'f00d' }])
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(0)
+        at(t, 240_000)
+        await syncOnce(t)
+        expect(merges(t)).toEqual([['octo/shop', 12, 'rebase', 'f00d']])
+      })
+
+      it('waits again from the start after the pull request stops looking ready', async () => {
+        const t = await reviewed()
+        await syncOnce(t)
+        at(t, 60_000)
+        t.deps.pullRequests.mockResolvedValue([
+          { ...ready, checks: [{ name: 'test', state: 'pending' }] }
+        ])
+        await syncOnce(t)
+        at(t, 120_000)
+        t.deps.pullRequests.mockResolvedValue([ready])
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(0)
+        at(t, 240_000)
         await syncOnce(t)
         expect(merges(t)).toHaveLength(1)
       })
 
       it('merges a pull request with no checks', async () => {
         const t = await reviewed(autopilot, [{ ...ready, checks: [] }])
-        await syncOnce(t)
+        await settled(t)
         expect(merges(t)).toHaveLength(1)
       })
 
-      it("logs a failed merge and doesn't retry it at the same head", async () => {
+      it("matches the tree of the pull request's own worktree when it isn't the first", async () => {
+        const base = tempDir('st-two-')
+        const repos = [
+          { github: 'octo/api', path: join(base, 'api') },
+          { github: 'octo/shop', path: join(base, 'shop') }
+        ]
+        const worktrees = repos.map((r) => join(`${r.path}-wt.noindex`, '147-dark-mode-toggle'))
+        for (const w of worktrees) mkdirSync(w, { recursive: true })
+        const t = await reviewed({ ...autopilot, repos }, [ready], { worktrees }, 'other\ntree\n')
+        t.deps.pullRequests.mockImplementation(async (repo) =>
+          repo === 'octo/shop' ? [ready] : []
+        )
+        await settled(t, async () => {
+          await settle()
+          const reads = t.deps.pullRequests.mock.calls.length
+          await t.orch.sync('p1')
+          await vi.waitFor(() =>
+            expect(t.deps.pullRequests.mock.calls.length).toBeGreaterThanOrEqual(reads + 2)
+          )
+          await settle()
+        })
+        expect(merges(t)).toHaveLength(1)
+      })
+
+      it("logs a failed merge, tells you, and doesn't retry it at the same head", async () => {
         const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
         const t = await reviewed()
         t.deps.mergePullRequest.mockRejectedValue(new Error('head moved'))
-        await syncOnce(t)
+        await settled(t)
+        at(t, 600_000)
         await syncOnce(t)
         expect(merges(t)).toHaveLength(1)
         expect(String(error.mock.calls.flat())).toContain('head moved')
+        expect(t.deps.notify).toHaveBeenCalledWith(
+          'Review: shop#147',
+          "Couldn't merge octo/shop#12: head moved",
+          expect.anything()
+        )
         error.mockRestore()
+      })
+
+      it("doesn't merge after a round whose High finding was sent", async () => {
+        const { t } = await gated({}, autopilot)
+        t.deps.claude.print.mockResolvedValue(reply('high'))
+        t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: false })
+        t.deps.pullRequests.mockResolvedValue([ready])
+        await endTurn(t, 1)
+        await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+        await settled(t)
+        expect(merges(t)).toHaveLength(0)
+      })
+
+      it("doesn't merge when the rounds stopped at the cap", async () => {
+        const { t, deny } = await gated({}, autopilot)
+        t.deps.claude.print.mockResolvedValue(reply('high'))
+        t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: false })
+        t.deps.pullRequests.mockResolvedValue([ready])
+        for (const [round, tree] of ['a\n', 'b\n', 'tree\n'].entries()) {
+          t.deps.fingerprint.mockResolvedValue(tree)
+          deny()
+          await endTurn(t, round + 1)
+        }
+        await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+        expect((await auto(t))?.stopped).toBe('rounds')
+        await settled(t)
+        expect(merges(t)).toHaveLength(0)
       })
 
       it.each<[string, Partial<Project>, PullRequestState, (t: ReturnType<typeof setup>) => void]>([
@@ -2600,6 +2706,12 @@ describe('automatic review', () => {
         ],
         ["in another repo than the ticket's", autopilot, { ...ready, repo: 'octo/api' }, () => {}],
         [
+          "against another branch than the repo's default",
+          autopilot,
+          { ...ready, base: 'dev' },
+          () => {}
+        ],
+        [
           'when the files changed after the review',
           autopilot,
           ready,
@@ -2608,7 +2720,7 @@ describe('automatic review', () => {
       ])("doesn't merge %s", async (_, over, state, arrange) => {
         const t = await reviewed(over, [state])
         arrange(t)
-        await syncOnce(t)
+        await settled(t)
         expect(merges(t)).toHaveLength(0)
       })
     })
@@ -2650,6 +2762,7 @@ describe('pull requests', () => {
     reviewDecision: null,
     stage: 'checksFailing',
     mergeable: 'MERGEABLE',
+    base: 'main',
     head: 'c0ffee',
     tree: 'tree',
     checks: [

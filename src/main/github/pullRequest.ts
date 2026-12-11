@@ -13,7 +13,7 @@ const QUERY = `query($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {
     pullRequests(headRefName: $branch, states: OPEN, first: 10) {
       nodes {
-        number title url reviewDecision mergeable isDraft headRepository { nameWithOwner }
+        number title url reviewDecision mergeable isDraft baseRefName headRepository { nameWithOwner }
         commits(last: 1) { nodes { commit { oid tree { oid } statusCheckRollup { state contexts(first: 100) { nodes {
           __typename
           ... on CheckRun { databaseId name status conclusion detailsUrl checkSuite { app { slug } } }
@@ -92,6 +92,7 @@ export async function fetchPullRequests(
           isDraft: p.isDraft
         }),
         mergeable,
+        base: p.baseRefName,
         head: p.commits.nodes[0]?.commit.oid ?? '',
         tree: p.commits.nodes[0]?.commit.tree?.oid ?? '',
         checks: (p.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf),

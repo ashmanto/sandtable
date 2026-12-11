@@ -2310,8 +2310,8 @@ them through Tailwind classes and never name a raw color.
   sessions to open the pull request or push after review, sends them pull request conflicts and failing
   checks, continues them after a plan limit resets, and ends them and removes their clean
   worktrees after the merge. It merges their pull requests through GitHub's auto-merge when the
-  repo allows it and requires checks, or otherwise merges them itself after the checks pass and
-  the automatic review ends clean. Without a required review, nobody reads the
+  repo allows it and requires checks, or otherwise, with Automatic review on, merges them itself
+  after the checks pass and its last round ends clean. Without a required review, nobody reads the
   code before it merges. Turn on Automatic review and Sandbox commands with it. Works only while
   Sandtable is open and the Mac is awake. Keep your Mac awake while sessions run, in Settings,
   holds it awake only while a session runs." in 11 px `fg-2`,

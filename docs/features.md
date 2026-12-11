@@ -525,12 +525,16 @@ refusal, a notification title, or a format example.
 - In an Autopilot project, a ticket session's rules tell it to open its pull request against the
   repo's default branch with `--base`. Pull requests in its other repos wait for you.
 - Each start and resume reads the ticket's repo settings and picks squash, then merge commit,
-  then rebase, as the settings and rulesets allow. Rulesets it can't read count as none.
+  then rebase, as the settings and rulesets allow. Rulesets GitHub won't show, with HTTP 403 or
+  404, count as none.
 - When the repo allows auto-merge and its default branch requires checks, through branch
   protection or a ruleset, the session turns on auto-merge, so GitHub merges after the checks pass.
-- Otherwise Sandtable merges the pull request itself, pinned to its head commit, once every check
-  on that commit passes, no thread is open, GitHub reports it ready to merge, and the automatic
-  review ended clean on exactly that commit's files. It tries once per head commit.
+- Otherwise, with **Automatic review** on, Sandtable itself merges the pull request in the
+  session's repo against the default branch, pinned with `--match-head-commit`, once per head
+  commit. Without it, the session gets no merge rule.
+- It merges when every check on the head commit passes, no thread is unresolved, GitHub reports it
+  ready to merge, and the last review round ended clean on exactly that commit's files, at two
+  syncs at least 2 minutes apart. A failed merge notifies you with the reason.
 - When a repo fails that check, its sessions get no merge rule, and the **Review** step says
   why under **Autopilot**. A required review isn't needed, so without one nobody reads the code.
 

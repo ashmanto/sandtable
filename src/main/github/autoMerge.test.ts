@@ -83,10 +83,10 @@ describe('autoMerge', () => {
     })
   })
 
-  it('reads failed rulesets as none, as on a private repo without GitHub Pro', async () => {
-    const run: RunFn = vi.fn(async (_gh: string, args: string[]) =>
+  const rulesFail = (stderr: string): RunFn =>
+    vi.fn(async (_gh: string, args: string[]) =>
       args[1].includes('/rules/')
-        ? { stdout: '', stderr: 'HTTP 403: Upgrade to GitHub Pro\n', code: 1 }
+        ? { stdout: '', stderr, code: 1 }
         : {
             stdout: JSON.stringify(
               args[1].includes('/branches/')
@@ -97,10 +97,21 @@ describe('autoMerge', () => {
             code: 0
           }
     )
-    expect(await autoMerge(run, 'gh', 'o/r')).toEqual({
+
+  it.each([
+    'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)\n',
+    'gh: Not Found (HTTP 404)\n'
+  ])('reads rulesets GitHub refuses as none: %s', async (stderr) => {
+    expect(await autoMerge(rulesFail(stderr), 'gh', 'o/r')).toEqual({
       method: 'squash',
       base: 'main',
       auto: false
+    })
+  })
+
+  it('names the problem when reading rulesets fails another way', async () => {
+    expect(await autoMerge(rulesFail('gh: Server Error (HTTP 502)\n'), 'gh', 'o/r')).toEqual({
+      problem: "Couldn't read o/r's merge settings: gh: Server Error (HTTP 502)"
     })
   })
 

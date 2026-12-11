@@ -27,6 +27,7 @@ import {
   currentSession,
   isLive,
   sessionDir,
+  autoReviewOn,
   sessionRepo,
   tooLong
 } from '../shared/sessions'
@@ -269,10 +270,15 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     setupProgress
   } = ctx.setupRuns
 
-  const mergeOf = async (project: Project, repo: string): Promise<AutoMerge | undefined> => {
+  const mergeOf = async (
+    project: Project,
+    repo: string,
+    s?: SessionRecord
+  ): Promise<AutoMerge | undefined> => {
     if (!project.autopilot) return undefined
     const found = await deps.autoMerge(repo).catch(() => undefined)
-    return found && 'method' in found ? found : undefined
+    if (!found || !('method' in found)) return undefined
+    return found.auto || autoReviewOn(project, s) ? found : undefined
   }
   const { writing, moveTicket } = ctx.sync
   const settingsDir = join(deps.dataDir, 'settings')
@@ -487,7 +493,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
       const conversationId = (await conversationFiles(s)).pop()?.id ?? s.id
       const sandbox = s.routineId ? undefined : sandboxOf(project)
       const repo = sessionRepo(project.repos, s)
-      const merge = s.ticketKey ? await mergeOf(project, repo) : undefined
+      const merge = s.ticketKey ? await mergeOf(project, repo, s) : undefined
       launchedAt.set(s.id, now().getTime())
       await launch(
         s.id,

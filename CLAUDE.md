@@ -91,11 +91,12 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
 - External programs run with `execFile` or `spawn` and an argument array, never a shell string.
   The exceptions are the hook and status-line commands Claude Code runs, the `command -v` tool
   probe, the login-shell `PATH` read, and the worktree setup command.
-- Sandtable merges a pull request only in an Autopilot project, only its ticket session's pull
-  request in the ticket's repo, only where GitHub's auto-merge can't be used, and only after every
-  check on its head commit passes, the automatic review ended clean on exactly that commit's files,
-  and GitHub reports it ready to merge, once per head commit and pinned to it with
-  `--match-head-commit`. Otherwise only an Autopilot project's ticket session is told to turn on
+- Sandtable merges a pull request only in an Autopilot project with **Automatic review** on for the
+  session, only its ticket session's pull request in the session's repo against the default branch,
+  only where GitHub's auto-merge can't be used, and only when every check on its head commit
+  passes, no review thread is unresolved, the last review round ended clean on exactly that
+  commit's files, and GitHub reports it ready to merge, at two syncs at least 2 minutes apart; once
+  per head commit, pinned to it with `--match-head-commit`. Otherwise only an Autopilot project's ticket session is told to turn on
   auto-merge, only for its pull request in the repo Sandtable checked, and only when that repo
   allows auto-merge, its default branch requires checks, and its settings and rulesets allow a
   common merge method.

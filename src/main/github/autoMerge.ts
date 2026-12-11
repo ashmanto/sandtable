@@ -34,7 +34,10 @@ export async function autoMerge(
     const branch = encodeURIComponent(r.default_branch)
     const [b, rules] = await Promise.all([
       api(`repos/${repo}/branches/${branch}`),
-      api(`repos/${repo}/rules/branches/${branch}?per_page=100`).catch(() => [])
+      api(`repos/${repo}/rules/branches/${branch}?per_page=100`).catch((err: Error) => {
+        if (/\(HTTP 40[34]\)/.test(err.message)) return []
+        throw err
+      })
     ])
     const list: any[] = Array.isArray(rules) ? rules : []
     const classic = b?.protection?.required_status_checks
@@ -71,7 +74,11 @@ export async function mergePullRequest(
   method: MergeMethod,
   head: string
 ): Promise<void> {
-  const args = ['pr', 'merge', String(number), '-R', repo, `--${method}`]
-  const { stderr, code } = await run(gh, [...args, '--match-head-commit', head], undefined, 60_000)
+  const { stderr, code } = await run(
+    gh,
+    ['pr', 'merge', String(number), '-R', repo, `--${method}`, '--match-head-commit', head],
+    undefined,
+    60_000
+  )
   if (code !== 0) throw new Error(stderr.trim() || `gh exited with code ${code}`)
 }

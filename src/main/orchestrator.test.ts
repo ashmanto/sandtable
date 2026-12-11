@@ -501,8 +501,17 @@ describe('auto-merge rule', () => {
     expect(gateCommand(t)).toContain(' push ')
   })
 
-  it("tells a session whose repo can't auto-merge that Sandtable merges, and still gates its pushes", async () => {
+  it("leaves the rule out when the repo can't auto-merge and Automatic review is off", async () => {
     const t = setup({ projects: [{ ...project, autopilot: true }] })
+    t.deps.autoMerge.mockResolvedValue({ method: 'squash', base: 'main', auto: false })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await t.orch.start('p1', 'octo/shop#147')
+    expect(rulesOf(t.deps.tmux.startTmux.mock.calls[0][2])).not.toContain('octo/shop against')
+  })
+
+  it("tells a session whose repo can't auto-merge that Sandtable merges, and still gates its pushes", async () => {
+    const t = setup({ projects: [{ ...project, autopilot: true, autoReview: true }] })
     t.deps.autoMerge.mockResolvedValue({ method: 'squash', base: 'main', auto: false })
     await t.orch.reconnect()
     await t.orch.sync('p1')

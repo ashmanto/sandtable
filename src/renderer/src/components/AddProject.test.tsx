@@ -1558,7 +1558,7 @@ describe('AddProject', () => {
     const autopilot = screen.getByRole('switch', { name: 'Autopilot' })
     expect(autopilot).toHaveAccessibleDescription(/nobody reads the code before it merges/)
     expect(autopilot).toHaveAccessibleDescription(
-      /merges their pull requests through GitHub's auto-merge when the repo allows it and requires checks, or otherwise merges them itself after the checks pass and the automatic review ends clean/
+      /merges their pull requests through GitHub's auto-merge when the repo allows it and requires checks, or otherwise, with Automatic review on, merges them itself after the checks pass and its last round ends clean/
     )
     await userEvent.click(autopilot)
     expect(

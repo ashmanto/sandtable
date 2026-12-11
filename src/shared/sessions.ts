@@ -77,6 +77,12 @@ export const sessionRepo = (repos: ProjectRepo[], s: SessionRecord): string =>
   (sessionRepos(repos, s)[0] ?? repos[0])?.github ??
   ''
 
+/** Whether automatic review runs for a session, or for a new one in project `p`. */
+export const autoReviewOn = (
+  p: Pick<Project, 'autoReview'>,
+  s?: Pick<SessionRecord, 'autoReview'>
+): boolean => s?.autoReview?.on ?? !!p.autoReview
+
 /** The extra repos a new session on a ticket starts with: the previous session's, minus its old main and the new `mainRepo`. */
 export const previousExtras = (
   repos: ProjectRepo[],

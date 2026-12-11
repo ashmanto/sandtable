@@ -13,6 +13,7 @@ const answer = {
           reviewDecision: 'CHANGES_REQUESTED',
           mergeable: 'MERGEABLE',
           isDraft: false,
+          baseRefName: 'main',
           headRepository: { nameWithOwner: 'o/r' },
           commits: {
             nodes: [
@@ -155,6 +156,7 @@ describe('fetchPullRequests', () => {
         reviewDecision: 'changesRequested',
         stage: 'checksFailing',
         mergeable: 'MERGEABLE',
+        base: 'main',
         head: 'c0ffee',
         tree: 'beef',
         checks: [
