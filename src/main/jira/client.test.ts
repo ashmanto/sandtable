@@ -827,6 +827,18 @@ describe('createJiraClient applyTriage', () => {
     ])
   })
 
+  it('adds only the blocker links to an issue that already has the same area', async () => {
+    const { calls, rest } = site(['area:ui'])
+    await createJiraClient(rest).applyTriage('INF', 'INF-1', triage)
+    expect(calls.filter(writes).map((c) => c.body)).toEqual([
+      {
+        update: {
+          issuelinks: [{ add: { type: { name: 'Block' }, inwardIssue: { key: 'INF-4' } } }]
+        }
+      }
+    ])
+  })
+
   it('adds a new area while the site has none', async () => {
     const { calls, rest } = site([], 'INF', [])
     await createJiraClient(rest).applyTriage('INF', 'INF-1', {
@@ -864,7 +876,7 @@ describe('createJiraClient applyTriage', () => {
       'Jira labels cannot contain spaces: "area:big ui"'
     ],
     ['an issue in another project', site([], 'OPS'), triage, 'INF-1 is not in Jira project INF'],
-    ['an issue that has an area', site(['area:sync']), triage, 'INF-1 already has area:sync'],
+    ['an issue that has another area', site(['area:sync']), triage, 'INF-1 already has area:sync'],
     [
       'an area the site lacks',
       site(),

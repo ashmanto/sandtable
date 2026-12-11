@@ -1,7 +1,7 @@
 import { columnFor } from '../shared/columns'
 import { messageOf } from '../shared/errors'
 import { folderErrorRepo, ticketLabel } from '../shared/repo'
-import { AUTOPILOT_LABEL, AUTOPILOT_WIP, isDoneOpen, isLive } from '../shared/sessions'
+import { AUTOPILOT_WIP, hasAutopilotLabel, isDoneOpen, isLive } from '../shared/sessions'
 import type {
   Overlap,
   Project,
@@ -133,14 +133,8 @@ export function createAutopilot(ctx: {
       )
       const working = new Set([...live, ...ctx.busyKeys(projectId).starting]).size
       if (working >= (project.wipLimit ?? AUTOPILOT_WIP)) return
-      const label = (project.autopilotLabel ?? AUTOPILOT_LABEL).toLowerCase()
       const t = ticketOf(key)
-      if (
-        !t ||
-        columnFor(t.status, map) !== 'todo' ||
-        !t.labels.some((l) => l.name.toLowerCase() === label) ||
-        taken(key)
-      )
+      if (!t || columnFor(t.status, map) !== 'todo' || !hasAutopilotLabel(t, project) || taken(key))
         continue
       const since = ctx.now().toISOString()
       let seen = ''

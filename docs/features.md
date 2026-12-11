@@ -28,7 +28,8 @@ refusal, a notification title, or a format example.
   **Sandbox commands**, and its description recommends both; it asks for the pull request and
   sends conflicts and failing checks only with **Automatic review** on. It continues a session
   after its plan limit resets, has it turn on auto-merge where the repo allows it, and ends it and
-  removes its clean worktree after the merge. It works only while Sandtable is open and the Mac
+  removes its clean worktree after the merge. **Plan queue** in the board header plans its
+  labeled tickets' areas and blockers in one run. It works only while Sandtable is open and the Mac
   is awake. See [Autopilot starts](#autopilot-starts).
 - The arrow keys move between the radio boxes in a group, here and in **New session**.
 - Projects are saved in Sandtable's data folder.
@@ -504,6 +505,11 @@ refusal, a notification title, or a format example.
   open blocker, a readiness gap, an overlap, or a repo it can't pick is a refusal, never a
   question, and goes in the "couldn't start" list. A ticket with no repo uses the project's only
   repo.
+- **Plan queue** in an Autopilot project's board header asks Claude, in one run, for an area for
+  each labeled **To do** ticket without one and the missing **Blocked by** links between them and
+  other open tickets, listed in the order they can start. **Apply** writes them as triage does. A
+  plan whose links would close a cycle is refused, and so are labeled tickets from more than one
+  GitHub repo. **Apply** first checks that no ticket's area changed since the plan.
 - A refused ticket is tried again only after it, its blockers, or the work it could overlap
   change. The session panel shows "Started by Autopilot" until you resume the session.
 - In an Autopilot project, a ticket session's rules tell it to turn on auto-merge after it opens
@@ -1455,7 +1461,7 @@ refusal, a notification title, or a format example.
 - On the right, the selected entry's usage, shown as on a ticket, then its use **By week** (weeks
   start on Monday), newest first, with tokens, Claude's working time, and the estimate.
 - A project's use counts its tickets' sessions, chat, session summaries, reviews, triage, and
-  readiness and overlap checks, and its sessions without a ticket.
+  readiness and overlap checks, its **Plan queue** runs, and its sessions without a ticket.
 - **All projects** counts a message once, even when two projects share a worktree.
 - An estimate that leaves out a model with no price is marked with "\*", and use with no priced
   model shows no estimate.

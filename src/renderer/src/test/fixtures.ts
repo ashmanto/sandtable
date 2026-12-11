@@ -172,6 +172,12 @@ export function fakeSandtable(): SandtableApi {
         reason: ''
       })),
       applyTriage: vi.fn(async () => {}),
+      planQueue: vi.fn<SandtableApi['tickets']['planQueue']>(async () => ({
+        tickets: [],
+        newAreas: [],
+        reason: ''
+      })),
+      applyQueuePlan: vi.fn(async () => {}),
       chat: vi.fn<SandtableApi['tickets']['chat']>(async () => ({ chat: null, answering: false })),
       sendChat: vi.fn<SandtableApi['tickets']['sendChat']>(async (projectId, ticketKey, text) => ({
         projectId,

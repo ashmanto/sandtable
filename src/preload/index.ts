@@ -60,6 +60,8 @@ const api: SandtableApi = {
     checkReady: invoke('tickets.checkReady'),
     triage: invoke('tickets.triage'),
     applyTriage: invoke('tickets.applyTriage'),
+    planQueue: invoke('tickets.planQueue'),
+    applyQueuePlan: invoke('tickets.applyQueuePlan'),
     chat: invoke('tickets.chat'),
     sendChat: invoke('tickets.sendChat'),
     draftComment: invoke('tickets.draftComment'),

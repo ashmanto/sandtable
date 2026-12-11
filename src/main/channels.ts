@@ -44,6 +44,8 @@ export const ORCHESTRATOR_CHANNELS = {
   'tickets.checkReady': 'checkReady',
   'tickets.triage': 'triage',
   'tickets.applyTriage': 'applyTriage',
+  'tickets.planQueue': 'planQueue',
+  'tickets.applyQueuePlan': 'applyQueuePlan',
   'tickets.chat': 'chat',
   'tickets.sendChat': 'sendChat',
   'tickets.draftComment': 'draftComment',

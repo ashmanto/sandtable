@@ -3,7 +3,20 @@ import { ticketLabel, type Service } from '../../shared/repo'
 import type { Area, Ticket, Triage } from '../../shared/types'
 import { oneLine, openingPrompt, parseAnswer, UNSAFE } from './claudeLaunch'
 
-type Issue = { key: string; number: number; title: string }
+/** An open issue Claude can name as a blocker. */
+export type Issue = { key: string; number: number; title: string }
+
+/** The ask for a new set of areas on a tracker with none, ending with how to pick from them. */
+export const newAreasAsk = (service: Service, pick: string): string => {
+  const where = { GitHub: 'repo', Linear: 'team', Jira: 'project' }[service]
+  const name =
+    service === 'Jira' ? `"${AREA_PREFIX}<name>" with no spaces` : `"${AREA_PREFIX} <name>"`
+  return `The ${where} has no area labels yet. In "newAreas", propose three to six areas that split the code into parts that two sessions can change at the same time without conflicts. Name each one ${name} and describe it in one sentence: name under 50 characters, description under 100. ${pick}`
+}
+
+/** After an ask for issue numbers, how a Linear or Jira key such as `DEMO-12` maps to one. */
+export const numberHint = (service: Service, key: string): string =>
+  service === 'GitHub' ? '' : `, such as 12 for ${key.slice(0, key.lastIndexOf('-'))}-12`
 
 /** The JSON Schema Claude's triage answer must match. */
 export const TRIAGE_SCHEMA = {
@@ -36,17 +49,12 @@ export function triagePrompt(
   open: (Issue & { area?: string })[],
   service: Service
 ): string {
-  const where = { GitHub: 'repo', Linear: 'team', Jira: 'project' }[service]
-  const name =
-    service === 'Jira' ? `"${AREA_PREFIX}<name>" with no spaces` : `"${AREA_PREFIX} <name>"`
   const areaList = areas.length
     ? [
         'Pick exactly one of these area labels as "area", and leave "newAreas" empty:',
         ...areas.map((a) => `- ${oneLine(`${a.name}: ${a.description}`)}`)
       ]
-    : [
-        `The ${where} has no area labels yet. In "newAreas", propose three to six areas that split the code into parts that two sessions can change at the same time without conflicts. Name each one ${name} and describe it in one sentence: name under 50 characters, description under 100. Pick exactly one of them as "area".`
-      ]
+    : [newAreasAsk(service, 'Pick exactly one of them as "area".')]
   const openList = open.length
     ? open.map((i) => `- ${oneLine(`${ticketLabel(i)} ${i.title}${i.area ? ` (${i.area})` : ''}`)}`)
     : ['- None']
@@ -55,7 +63,7 @@ export function triagePrompt(
     '',
     ...areaList,
     '',
-    `In "blockedBy", list only the numbers of open issues from this list that must merge before this issue can start${service === 'GitHub' ? '' : `, such as 12 for ${ticket.key.slice(0, ticket.key.lastIndexOf('-'))}-12`}:`,
+    `In "blockedBy", list only the numbers of open issues from this list that must merge before this issue can start${numberHint(service, ticket.key)}:`,
     ...openList,
     '',
     'In "reason", explain your choices in one sentence.',

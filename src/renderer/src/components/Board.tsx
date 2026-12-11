@@ -18,6 +18,7 @@ import {
   CircleUserRound,
   List,
   ListFilter,
+  ListOrdered,
   Plus,
   RefreshCw,
   SquareKanban,
@@ -84,6 +85,7 @@ import { NewTicketComposer } from './NewTicketComposer'
 import type { OpenRoutine } from './RoutineEditor'
 import { Routines } from './Routines'
 import { LeftoverList } from './LeftoverList'
+import { QueuePlanDialog } from './QueuePlanDialog'
 import { SessionCard } from './SessionCard'
 import { LabelDot, PersonAvatar, TicketCard } from './TicketCard'
 import type { CardState } from './SessionBadge'
@@ -196,6 +198,7 @@ export function Board({
   const { leftovers: left, load: loadLeftovers } = useLeftovers()
   const leftovers = left?.length ?? 0
   const [reviewing, setReviewing] = useState(false)
+  const [planning, setPlanning] = useState(false)
   const [cleaning, setCleaning] = useState(false)
   const [allSlot, setAllSlot] = useState<HTMLElement | null>(null)
   const viewError = view?.error ?? null
@@ -494,6 +497,12 @@ export function Board({
             </Button>
           </Tip>
         )}
+        {project.autopilot && (
+          <Button variant="outline" onClick={() => setPlanning(true)}>
+            <ListOrdered />
+            Plan queue
+          </Button>
+        )}
         <Tip label="Sync">
           <Button
             variant="outline"
@@ -519,6 +528,7 @@ export function Board({
           </Button>
         </div>
       )}
+      {planning && <QueuePlanDialog project={project} onClose={() => setPlanning(false)} />}
       <Sheet
         open={reviewing}
         onOpenChange={(open) => {

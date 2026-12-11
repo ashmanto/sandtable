@@ -328,7 +328,7 @@ export function createJiraClient(rest: JiraFn): JiraClient {
       const { fields: f } = await rest('GET', issuePath(key, '?fields=labels,project'))
       if (f.project.key !== team) throw new Error(`${key} is not in Jira project ${team}`)
       const has = areaOf((f.labels ?? []).map((name: string) => ({ name })))
-      if (has) throw new Error(`${key} already has ${has}`)
+      if (has && has !== t.area) throw new Error(`${key} already has ${has}`)
       const existing = await areaNames(team)
       const unfinished = existing.every((l) => t.newAreas.some((a) => a.name === l))
       const known = [...existing, ...(unfinished ? t.newAreas.map((a) => a.name) : [])]
@@ -344,7 +344,7 @@ export function createJiraClient(rest: JiraFn): JiraClient {
             }
           })
       }
-      await rest('PUT', issuePath(key), { update: { labels: [{ add: t.area }] } })
+      if (!has) await rest('PUT', issuePath(key), { update: { labels: [{ add: t.area }] } })
       wrote(key)
     }
   }

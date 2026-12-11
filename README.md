@@ -50,8 +50,8 @@ The following list is an overview. For the full list, see [What works today](doc
 - Answer Claude's questions and permission prompts on a card in the conversation.
 - A ticket chat that drafts comments, triage that suggests areas and blockers, and a summary draft
   when a session finishes. Sandtable posts or applies nothing until you click.
-- Autopilot: a project can start its labeled **To do** tickets on its own, through the **Start**
-  checks, up to a work in progress limit, ask the session to open its pull request after review,
+- Autopilot: a project can plan its labeled **To do** tickets' areas and blockers in one triage
+  run, start them on its own, through the **Start** checks, up to a work in progress limit, ask the session to open its pull request after review,
   send it the pull request's conflicts and failing checks, continue it after a plan limit
   resets, have it turn on GitHub auto-merge when the repo allows it and requires checks, and end
   it and remove its clean worktree after the merge.

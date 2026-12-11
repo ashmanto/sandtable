@@ -774,6 +774,31 @@ describe('Board', () => {
     expect(screen.queryByText('Autopilot')).toBeNull()
   })
 
+  it('offers Plan queue only for an Autopilot project, and opens the plan', async () => {
+    const { rerender } = render(
+      <Board
+        {...handlers}
+        project={project}
+        view={boardView()}
+        onSync={vi.fn()}
+        onOpenTicket={vi.fn()}
+      />
+    )
+    expect(screen.queryByRole('button', { name: 'Plan queue' })).toBeNull()
+    rerender(
+      <Board
+        {...handlers}
+        project={{ ...project, autopilot: true }}
+        view={boardView()}
+        onSync={vi.fn()}
+        onOpenTicket={vi.fn()}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Plan queue' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(window.sandtable.tickets.planQueue).toHaveBeenCalledWith(project.id)
+  })
+
   it("shows the project's icon before its name in the header, only when set", () => {
     const { rerender } = render(
       <Board

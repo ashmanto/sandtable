@@ -213,6 +213,20 @@ export type Triage = {
   reason: string
 }
 
+/** Claude's plan for an Autopilot project's labeled To do tickets, blockers first; `addArea` and `added` mark what Apply writes. */
+export type QueuePlan = {
+  tickets: {
+    key: string
+    number: number
+    title: string
+    area: string
+    addArea: boolean
+    after: { key: string; number: number; title: string; added: boolean }[]
+  }[]
+  newAreas: Area[]
+  reason: string
+}
+
 /** A Claude Code session, with or without a ticket; `sandbox` holds the domains its sandbox allowed at its last start or resume. */
 export type SessionRecord = {
   id: string

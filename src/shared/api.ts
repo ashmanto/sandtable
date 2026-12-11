@@ -46,7 +46,8 @@ import type {
   TicketDraft,
   TicketUsage,
   ToolCheck,
-  Triage
+  Triage,
+  QueuePlan
 } from './types'
 import type { PromptAnswer, SessionPrompt } from './prompt'
 import type { SessionStatus } from './sessionStatus'
@@ -153,6 +154,9 @@ export type SandtableApi = {
     checkReady(projectId: string, ticketKey: string): Promise<string[]>
     triage(projectId: string, ticketKey: string): Promise<Triage>
     applyTriage(projectId: string, ticketKey: string, t: Triage): Promise<void>
+    /** Asks Claude to plan an Autopilot project's labeled To do tickets in one run; writes nothing. */
+    planQueue(projectId: string): Promise<QueuePlan>
+    applyQueuePlan(projectId: string, plan: QueuePlan): Promise<void>
     chat(projectId: string, ticketKey: string): Promise<ChatState>
     sendChat(projectId: string, ticketKey: string, text: string): Promise<Chat>
     /** Drafts a comment from the chat, or rewrites `mine`, your draft, using the ticket and the chat. */

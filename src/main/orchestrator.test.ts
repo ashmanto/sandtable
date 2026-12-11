@@ -16,6 +16,7 @@ import type {
   Effort,
   Model,
   Project,
+  QueuePlan,
   ProjectGroup,
   RoutineChatTurn,
   RoutineProposal,
@@ -64,6 +65,7 @@ import { ANSWERED_EVENT, IDLE_EVENT, stateFromEvent, STOPPED_EVENT } from './ses
 import { OVERLAP_SCHEMA, overlapPrompt } from './sessions/overlap'
 import { READINESS_QUESTION, READINESS_SCHEMA } from './sessions/readiness'
 import { TRIAGE_SCHEMA, triagePrompt } from './sessions/triage'
+import { QUEUE_SCHEMA, queuePrompt } from './sessions/queuePlan'
 import { CHAT_RULES, chatArgs, chatPrompt } from './sessions/chat'
 import { routineChatArgs, routineChatPrompt } from './sessions/routineChat'
 import { emptyStore } from './store'
@@ -8367,5 +8369,202 @@ describe('after an Autopilot ticket merges', () => {
     await synced(t)
     expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
     expect(t.orch.session('s1')?.removedAt).toBeUndefined()
+  })
+})
+
+describe('queue plan', () => {
+  const pilot: Project = { ...project, autopilot: true, wipLimit: 0 }
+  const labeled = [{ name: 'autopilot', color: '' }]
+  const one = ticket({ key: 'octo/shop#1', number: 1, title: 'One', labels: labeled })
+  const two = ticket({ key: 'octo/shop#2', number: 2, title: 'Two', labels: labeled })
+  const free = ticket({ key: 'octo/shop#3', number: 3, title: 'Three' })
+  const going = ticket({
+    key: 'octo/shop#4',
+    number: 4,
+    title: 'Four',
+    labels: labeled,
+    status: 'In Progress'
+  })
+  const answer = (
+    tickets: { number: number; area: string; blockedBy: number[] }[]
+  ): { stdout: string; stderr: string; code: number } => ({
+    stdout: JSON.stringify({
+      type: 'result',
+      is_error: false,
+      structured_output: { tickets, newAreas: [], reason: 'r' }
+    }),
+    stderr: '',
+    code: 0
+  })
+  const ready = async (
+    over: { projects?: Project[]; tickets?: Ticket[] } = {}
+  ): Promise<ReturnType<typeof setup>> => {
+    const t = setup({
+      projects: over.projects ?? [pilot],
+      tickets: over.tickets ?? [one, two, free, going]
+    })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    return t
+  }
+
+  it('plans the labeled To do tickets in one run, blockers first, and writes nothing', async () => {
+    const t = await ready()
+    t.deps.claude.print.mockResolvedValueOnce(
+      answer([
+        { number: 1, area: 'area: sessions', blockedBy: [2] },
+        { number: 2, area: 'area: sessions', blockedBy: [] }
+      ])
+    )
+    const plan = await t.orch.planQueue('p1')
+    expect(plan.tickets.map((x) => [x.number, x.after])).toEqual([
+      [2, []],
+      [1, [{ key: 'octo/shop#2', number: 2, title: 'Two', added: true }]]
+    ])
+    expect(t.deps.claude.print).toHaveBeenCalledWith(
+      '/repos/shop',
+      schemaArgs(
+        QUEUE_SCHEMA,
+        queuePrompt(
+          [one, two],
+          [{ name: 'area: sessions', description: 'Sessions' }],
+          [one, two, free, going].map(({ key, number, title }) => ({
+            key,
+            number,
+            title,
+            area: undefined
+          })),
+          'GitHub'
+        ),
+        t.saved().runs[0].id
+      ),
+      undefined,
+      300_000,
+      {}
+    )
+    expect(t.deps.areas.apply).not.toHaveBeenCalled()
+  })
+
+  it('refuses a project without Autopilot, one with no labeled To do ticket, and tickets from two repos', async () => {
+    await expect((await ready({ projects: [project] })).orch.planQueue('p1')).rejects.toThrow(
+      'Autopilot is off for this project'
+    )
+    await expect((await ready({ tickets: [free, going] })).orch.planQueue('p1')).rejects.toThrow(
+      'No To do ticket has the autopilot label'
+    )
+    const web = ticket({
+      key: 'octo/shop-web#9',
+      number: 9,
+      repo: 'octo/shop-web',
+      labels: labeled
+    })
+    const t = await ready({ tickets: [one, web] })
+    await expect(t.orch.planQueue('p1')).rejects.toThrow(
+      'Plan queue works on tickets from one repo. These come from octo/shop, octo/shop-web.'
+    )
+    expect(t.deps.claude.print).not.toHaveBeenCalled()
+  })
+
+  const plan = (
+    afterOne: { key: string; number: number; title: string; added: boolean }[]
+  ): QueuePlan => ({
+    tickets: [
+      {
+        key: 'octo/shop#2',
+        number: 2,
+        title: 'Two',
+        area: 'area: sessions',
+        addArea: false,
+        after: []
+      },
+      {
+        key: 'octo/shop#1',
+        number: 1,
+        title: 'One',
+        area: 'area: sessions',
+        addArea: true,
+        after: afterOne
+      }
+    ],
+    newAreas: [],
+    reason: 'r'
+  })
+
+  const sessions = [{ name: 'area: sessions', color: '' }]
+  const twoSet = { ...two, labels: [...labeled, ...sessions] }
+
+  it('writes each changed ticket through applyTriage and syncs once', async () => {
+    const t = await ready({ tickets: [one, twoSet, free] })
+    t.deps.board.tickets.mockClear()
+    await t.orch.applyQueuePlan(
+      'p1',
+      plan([{ key: 'octo/shop#2', number: 2, title: 'Two', added: true }])
+    )
+    expect(t.deps.areas.apply.mock.calls).toEqual([
+      [
+        'octo/shop',
+        1,
+        {
+          area: 'area: sessions',
+          newAreas: [],
+          blockedBy: [{ key: 'octo/shop#2', number: 2, title: 'Two' }],
+          reason: 'r'
+        }
+      ]
+    ])
+    expect(t.deps.board.tickets).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a plan whose links form a cycle with the board, before any write', async () => {
+    const t = await ready({
+      tickets: [
+        one,
+        { ...twoSet, blockedBy: [{ key: one.key, number: 1, title: 'One', repo: 'octo/shop' }] },
+        free
+      ]
+    })
+    await expect(
+      t.orch.applyQueuePlan(
+        'p1',
+        plan([{ key: 'octo/shop#2', number: 2, title: 'Two', added: true }])
+      )
+    ).rejects.toThrow('The plan has links that form a cycle: #1 → #2 → #1')
+    expect(t.deps.areas.apply).not.toHaveBeenCalled()
+  })
+
+  it('refuses a plan for a project without Autopilot, and a ticket not on the board', async () => {
+    const off = await ready({ projects: [project] })
+    await expect(off.orch.applyQueuePlan('p1', plan([]))).rejects.toThrow(
+      'Autopilot is off for this project'
+    )
+    const t = await ready({ tickets: [one] })
+    await expect(t.orch.applyQueuePlan('p1', plan([]))).rejects.toThrow(
+      'The plan has a ticket that is no longer in the queue. Plan it again.'
+    )
+    expect(t.deps.areas.apply).not.toHaveBeenCalled()
+  })
+
+  it("refuses a plan when a ticket's area changed since it, before any write", async () => {
+    const t = await ready({ tickets: [one, two, free] })
+    await expect(t.orch.applyQueuePlan('p1', plan([]))).rejects.toThrow(
+      "#2's area changed since the plan. Plan it again."
+    )
+    expect(t.deps.areas.apply).not.toHaveBeenCalled()
+  })
+
+  it('names the tickets it wrote when a later write fails, and still syncs', async () => {
+    const t = await ready({ tickets: [one, { ...two }, free] })
+    t.deps.board.tickets.mockClear()
+    t.deps.areas.apply
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('GitHub is down'))
+    const both: QueuePlan = {
+      ...plan([]),
+      tickets: plan([]).tickets.map((x) => ({ ...x, addArea: true }))
+    }
+    await expect(t.orch.applyQueuePlan('p1', both)).rejects.toThrow(
+      'Wrote #2, then: GitHub is down'
+    )
+    expect(t.deps.board.tickets).toHaveBeenCalledTimes(1)
   })
 })

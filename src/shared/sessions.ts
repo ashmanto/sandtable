@@ -25,6 +25,16 @@ export const AUTOPILOT = 'autopilot'
 /** The label that marks a ticket for Autopilot when the project names none. */
 export const AUTOPILOT_LABEL = 'autopilot'
 
+/** The label that marks a ticket for Autopilot in `p`. */
+export const autopilotLabelOf = (p: Pick<Project, 'autopilotLabel'>): string =>
+  p.autopilotLabel ?? AUTOPILOT_LABEL
+
+/** Whether a ticket has `p`'s Autopilot label, matched without case. */
+export const hasAutopilotLabel = (
+  t: { labels: { name: string }[] },
+  p: Pick<Project, 'autopilotLabel'>
+): boolean => t.labels.some((l) => l.name.toLowerCase() === autopilotLabelOf(p).toLowerCase())
+
 /** The most live ticket sessions Autopilot keeps when the project sets no limit. */
 export const AUTOPILOT_WIP = 2
 

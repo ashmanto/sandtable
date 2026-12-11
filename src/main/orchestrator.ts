@@ -40,7 +40,8 @@ import type {
   StartCheck,
   Ticket,
   TicketDetails,
-  Triage
+  Triage,
+  QueuePlan
 } from '../shared/types'
 import type { PromptAnswer, SessionPrompt } from '../shared/prompt'
 import { appName, isApp } from '../shared/editors'
@@ -59,7 +60,15 @@ import { parseBoardUrl } from '../shared/boardUrl'
 import { same } from '../shared/same'
 import { APPLIED_BUT, AREA_PREFIX, areaOf, overlapCandidates, startProblems } from '../shared/areas'
 import { sections } from '../shared/projectGroups'
-import { AUTOPILOT, isDoneOpen, isLive, listedSessions, sessionDir } from '../shared/sessions'
+import {
+  AUTOPILOT,
+  autopilotLabelOf,
+  hasAutopilotLabel,
+  isDoneOpen,
+  isLive,
+  listedSessions,
+  sessionDir
+} from '../shared/sessions'
 import { compactText, prepareText } from '../shared/compact'
 import { sessionDraft } from '../shared/drafts'
 import { IMAGE_TYPES, imageProblem, withImages } from '../shared/images'
@@ -101,6 +110,7 @@ import { parseReadiness, READINESS_QUESTION, READINESS_SCHEMA } from './sessions
 import { chatPrompt, type PrintRun } from './sessions/chat'
 import { createRoutineChat } from './sessions/routineChat'
 import { parseTriage, TRIAGE_SCHEMA, triagePrompt, usableArea } from './sessions/triage'
+import { parseQueuePlan, QUEUE_SCHEMA, queuePrompt, refuseCycle } from './sessions/queuePlan'
 import { createLiveView } from './sessions/liveView'
 import { createReviewLoop } from './sessions/reviewLoop'
 import { createSetupRuns } from './sessions/setupRuns'
@@ -884,6 +894,24 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     ).finally(() => runsInFlight.delete(id))
   }
 
+  const autopilotProject = (projectId: string): Project => {
+    const project = projectById(projectId)
+    if (!project.autopilot) throw new Error('Autopilot is off for this project')
+    return project
+  }
+  const queueSet = (project: Project): Ticket[] =>
+    (synced.get(project.id)?.tickets ?? []).filter(
+      (t) => columnFor(t.status, statusMapOf(project)) === 'todo' && hasAutopilotLabel(t, project)
+    )
+  const openIn = (project: Project, repo: string): (Ticket & { area?: string })[] =>
+    (synced.get(project.id)?.tickets ?? [])
+      .filter(
+        (t) =>
+          (tracked(project) || sameRepo(t.repo, repo)) &&
+          ['todo', 'inProgress'].includes(columnFor(t.status, statusMapOf(project)))
+      )
+      .map((t) => ({ ...t, area: areaOf(t.labels) }))
+
   const syncedTicket = (projectId: string, ticketKey: string): Ticket => {
     const ticket = synced.get(projectId)?.tickets.find((t) => t.key === ticketKey)
     if (!ticket) throw new Error('Unknown ticket')
@@ -1621,25 +1649,103 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
 
     async triage(projectId: string, ticketKey: string): Promise<Triage> {
       const project = projectById(projectId)
-      const tickets = synced.get(projectId)?.tickets ?? []
       const ticket = syncedTicket(projectId, ticketKey)
       const repo = ticketRepo(project, ticket.repo)
       await checkFolders([repo])
       const areas = await trackerFor(project).areas(ticket)
-      const open = tickets
-        .filter(
-          (t) =>
-            t.key !== ticketKey &&
-            (tracked(project) || sameRepo(t.repo, ticket.repo)) &&
-            ['todo', 'inProgress'].includes(columnFor(t.status, statusMapOf(project))) &&
-            !ticket.blockedBy.some((b) => b.key === t.key) &&
-            !t.blockedBy.some((b) => b.key === ticket.key)
-        )
-        .map((t) => ({ key: t.key, number: t.number, title: t.title, area: areaOf(t.labels) }))
+      const open = openIn(project, ticket.repo).filter(
+        (t) =>
+          t.key !== ticketKey &&
+          !ticket.blockedBy.some((b) => b.key === t.key) &&
+          !t.blockedBy.some((b) => b.key === ticket.key)
+      )
       const stdout = await printRun(projectId, ticketKey, 'Triage', repo.path, (id) =>
         schemaArgs(TRIAGE_SCHEMA, triagePrompt(ticket, areas, open, serviceOf(project)), id)
       )
       return parseTriage(stdout, areas, open, ticket.number, serviceOf(project))
+    },
+
+    async planQueue(projectId: string): Promise<QueuePlan> {
+      const project = autopilotProject(projectId)
+      const all = synced.get(projectId)?.tickets ?? []
+      const set = queueSet(project)
+      if (!set.length) throw new Error(`No To do ticket has the ${autopilotLabelOf(project)} label`)
+      const repos = [...new Set(set.map((t) => t.repo))]
+      if (!tracked(project) && repos.length > 1)
+        throw new Error(
+          `Plan queue works on tickets from one repo. These come from ${repos.join(', ')}.`
+        )
+      const repo = ticketRepo(project, set[0].repo)
+      await checkFolders([repo])
+      const areas = await trackerFor(project).areas(set[0])
+      const open = openIn(project, set[0].repo)
+      const service = serviceOf(project)
+      const stdout = await printRun(
+        projectId,
+        '',
+        'Queue plan',
+        repo.path,
+        (id) => schemaArgs(QUEUE_SCHEMA, queuePrompt(set, areas, open, service), id),
+        300_000
+      )
+      return parseQueuePlan(stdout, { set, all, areas, open, service })
+    },
+
+    async applyQueuePlan(projectId: string, plan: QueuePlan): Promise<void> {
+      const project = autopilotProject(projectId)
+      const all = synced.get(projectId)?.tickets ?? []
+      const known = new Map(all.map((t) => [t.key, t]))
+      const set = new Set(queueSet(project).map((t) => t.key))
+      const keys = plan.tickets.map((t) => t.key)
+      if (!keys.every((k) => set.has(k)) || new Set(keys).size !== keys.length)
+        throw new Error('The plan has a ticket that is no longer in the queue. Plan it again.')
+      if (!plan.tickets.flatMap((t) => t.after).every((b) => known.has(b.key)))
+        throw new Error('Unknown ticket')
+      if (!plan.tickets.every((t) => t.area.startsWith(AREA_PREFIX)))
+        throw new Error(`An area doesn't start with ${AREA_PREFIX}`)
+      if (!plan.newAreas.every((a) => usableArea(a, serviceOf(project))))
+        throw new Error("A new area label can't be used")
+      const moved = plan.tickets.find(
+        (t) => areaOf(known.get(t.key)!.labels) !== (t.addArea ? undefined : t.area)
+      )
+      if (moved)
+        throw new Error(`${ticketLabel(moved)}'s area changed since the plan. Plan it again.`)
+      const writes = plan.tickets.map((t) => ({
+        t,
+        blockedBy: t.after
+          .filter((b) => b.added && !known.get(t.key)!.blockedBy.some((l) => l.key === b.key))
+          .map(({ key, number, title }) => ({ key, number, title }))
+      }))
+      refuseCycle(
+        all,
+        new Map(writes.map((w) => [w.t.key, w.blockedBy.map((b) => b.key)])),
+        (k) => ticketLabel(known.get(k)!),
+        'The plan has'
+      )
+      const written: string[] = []
+      let failed: string | null
+      try {
+        for (const { t, blockedBy } of writes) {
+          if (!t.addArea && !blockedBy.length) continue
+          await trackerFor(project)
+            .applyTriage(t.key, {
+              area: t.area,
+              newAreas: plan.newAreas,
+              blockedBy,
+              reason: plan.reason
+            })
+            .catch((err) => {
+              if (!written.length) throw err
+              throw new Error(`Wrote ${written.join(', ')}, then: ${messageOf(err)}`, {
+                cause: err
+              })
+            })
+          written.push(ticketLabel(t))
+        }
+      } finally {
+        failed = await sync(projectId)
+      }
+      if (failed) throw new Error(`${APPLIED_BUT} couldn't refresh the board: ${failed}`)
     },
 
     ...ticketChat,

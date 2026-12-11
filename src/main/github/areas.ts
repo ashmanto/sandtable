@@ -82,7 +82,7 @@ export function createAreasClient(gql: GraphqlFn): AreasClient {
       if (!repository.issue) throw new Error(`#${number} not found`)
       const issueId = repository.issue.id
       const has = areaOf(repository.issue.labels.nodes)
-      if (has) throw new Error(`#${number} already has ${has}`)
+      if (has && has !== t.area) throw new Error(`#${number} already has ${has}`)
       const ids = new Map(repository.labels.map((l) => [l.name, l.id]))
       const unfinished = repository.labels.every((l) => t.newAreas.some((a) => a.name === l.name))
       for (const a of unfinished ? t.newAreas : []) {
@@ -99,7 +99,7 @@ export function createAreasClient(gql: GraphqlFn): AreasClient {
       if (!labelId) throw new Error(`Label "${t.area}" not found`)
       for (const blockingIssueId of repository.blockerIds)
         await gql(ADD_BLOCKED_BY, { issueId, blockingIssueId })
-      await gql(ADD_LABEL, { labelableId: issueId, labelIds: [labelId] })
+      if (!has) await gql(ADD_LABEL, { labelableId: issueId, labelIds: [labelId] })
     }
   }
 }

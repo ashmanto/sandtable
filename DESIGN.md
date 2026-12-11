@@ -40,8 +40,8 @@ them through Tailwind classes and never name a raw color.
   Electron's `nativeTheme.themeSource`. Every color token has a value in both.
 - A diff's added and removed lines have their own tokens, `added` (green) and `removed` (red), each
   with a `-soft` tint for the line's row. Outside the diff they mark only the **Ready to merge**
-  chip, a passing check's dot in the Findings rail, and, `added` alone, the **Done** session state:
-  its chip, count, and routine pill. The `+` or `−` before the line says which it
+  chip, a passing check's dot in the Findings rail, what **Apply** adds in the Plan queue dialog,
+  with "(new)", and, `added` alone, the **Done** session state: its chip, count, and routine pill. The `+` or `−` before the line says which it
   is; the color only backs it up.
 - Status colors mark state only, never decoration. Every colored text keeps WCAG AA (4.5:1) on
   its background in both schemes.
@@ -383,7 +383,8 @@ them through Tailwind classes and never name a raw color.
   <repo>, <repo>", "GitHub Projects board", "Linear team <team>" followed by ", " and the
   chosen Linear projects' names, or "Jira project <key> (<name>)"), an **Autopilot** badge
   (`neutral-soft`, `fg-2`) when the project has Autopilot on, the last sync time, **To clean up** while any
-  session in any project is left over (see **Leftover sessions** under Settings), an outline 28 px
+  session in any project is left over (see **Leftover sessions** under Settings), **Plan queue**, an outline 28 px button with
+  `ListOrdered` and the words, when the project has Autopilot on, an outline 28 px
   icon button labeled **Sync** (`RefreshCw`, turning while it syncs). **Edit project** is in the project's **More** menu in the sidebar. The toolbar
   under the **Sessions** strip is a bar 12 px in from the panel's sides, with a 1 px `line` border,
   `radius-card` corners, and 6 px of padding, and holds the view switcher, **Display**, **Filters**, and **Assignees**, 6 px apart. The
@@ -676,6 +677,26 @@ them through Tailwind classes and never name a raw color.
     keeps those problems, including a failed **Apply** and a failed check after it.
   - The title and body sit in a `status` region, so a screen reader announces each step.
   - "Start #<n> anyway?", with each problem as a bullet and **Start anyway**.
+
+### Plan queue dialog
+
+- **Plan queue** opens a dialog with the Start check dialog's layout, a `status` region, and
+  **Cancel** (outline) on the left of the footer:
+  - "Asking Claude to plan the queue…", saying that Claude reads the repo but can't change it, and
+    that it can take up to 5 minutes. **Cancel** closes the dialog, and the result is dropped.
+  - "Claude's plan for <n> Autopilot tickets": the line "Apply writes these to GitHub. Until then,
+    nothing on GitHub changes." (naming Linear or Jira there), or "Nothing to apply. Every ticket
+    already has its area and links." with **Apply** off. Then **Build order**, a numbered list in
+    start order: each row has its step number right-aligned in `fg-3` with tabular figures,
+    "#<n>" in `fg-3`, the title truncated, and the area in 11 px monospace on `neutral-soft` in
+    `fg-2`, or on `added-soft` in `added` with "(new)" when **Apply** adds it. Under the title,
+    "After #<n>, #<n>" in 11 px `fg-3` lists its open blockers, a new one in `added` with "(new)".
+    Rows have 8 px of padding above and below, with a 1 px `line` rule between them. **New area labels** and
+    Claude's reason in `fg-2` follow, and **Apply** ("Applying" while it works) writes the plan and
+    closes the dialog.
+  - "Couldn't plan the queue", "Couldn't apply the plan", or "Couldn't refresh the board" when
+    the plan was written but the sync after it failed, with the error in `danger` and **Try
+    again**, which plans again. A failed write names the tickets already written.
 
 ### Readiness check
 

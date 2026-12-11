@@ -57,7 +57,7 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
   person whose lane it left.
 - Sandtable writes `area:` labels, creates them, and adds **Blocked by** links, Linear
   **Blocks** relations, or Jira **Blocks** links only in `applyTriage`, after you click **Apply**
-  in a triage you started.
+  in a triage or a **Plan queue** you started.
 - Sandtable posts a comment only when you click **Post comment** in the chat panel, with the text
   shown in the draft.
 - Sandtable types into a live session only when you click **Send to session** or **Send all**, send from the
