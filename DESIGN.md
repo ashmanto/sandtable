@@ -620,7 +620,7 @@ them through Tailwind classes and never name a raw color.
   whose session is still open. The sidebar's **Needs you** count leaves it out; the sidebar's
   session rows list it after the live ones.
 - **Stalled:** an Autopilot session that stays at **Needs you** for 10 minutes swaps its state
-  chip for **Stalled** with the wait, as "Stalled · 34 min" and then "Stalled · 2 h", in `danger`
+  chip for **Stalled** with the wait, as "Stalled · 34m" and then "Stalled · 2h", in `danger`
   on `danger-soft` with `OctagonPause`. Its card's hairline turns `danger`, and above the card's
   message line a callout with an 8 px radius, 8 px padding, and a `danger-soft` fill stacks the
   reason in `fg` medium, the next step in `fg-2`, and an outline **Open session** button, all at

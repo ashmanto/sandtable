@@ -142,6 +142,7 @@ export function createSync(ctx: SyncContext): SyncApi {
 
   const sync = async (projectId: string): Promise<string | null> => {
     let failed: string | null = null
+    let found: Promise<unknown> = Promise.resolve()
     try {
       const project = projectById(projectId)
       const startedAt = now().getTime()
@@ -201,30 +202,33 @@ export function createSync(ctx: SyncContext): SyncApi {
         before?.syncedAt ? { tickets: before.tickets, syncedAt: before.syncedAt } : null,
         tickets
       )
-      autoFindings(projectId)
+      found = autoFindings(projectId)
       ctx.autopilot(projectId)
       if (stamp !== null) stamps.set(projectId, { stamp, at: startedAt })
     } catch (err) {
       failed = (err as Error).message
       setError(projectId, failed)
     }
-    ctx.stalls(projectId, failed)
+    void found.then(() => ctx.stalls(projectId, failed))
     changed(projectId)
     return failed
   }
   // shortcut: one GitHub pull request read per live auto-on session per sync; gate on the ticket's PR if that costs too much.
-  const autoFindings = (projectId: string): void => {
-    for (const s of ctx.sessions())
-      if (
-        s.projectId === projectId &&
-        s.ticketKey &&
-        s.branch &&
-        isLive(s) &&
-        !s.removedAt &&
-        autoOn(s)
-      )
-        void autoPrFindings(s).catch(() => undefined)
-  }
+  const autoFindings = (projectId: string): Promise<unknown> =>
+    Promise.all(
+      ctx
+        .sessions()
+        .filter(
+          (s) =>
+            s.projectId === projectId &&
+            s.ticketKey &&
+            s.branch &&
+            isLive(s) &&
+            !s.removedAt &&
+            autoOn(s)
+        )
+        .map((s) => autoPrFindings(s).catch(() => undefined))
+    )
   const running = new Map<string, Promise<string | null>>()
   /** Starts a sync, or reuses the project's running one; a caller that just wrote calls sync instead. */
   const joinSync = (projectId: string): Promise<string | null> => {
@@ -430,7 +434,7 @@ export function createSync(ctx: SyncContext): SyncApi {
     const stamp = await stampOf(project)
     const last = stamps.get(project.id)
     if (stamp !== null && last?.stamp === stamp && now().getTime() - last.at < STALE_MS) {
-      autoFindings(project.id)
+      void autoFindings(project.id)
       ctx.autopilot(project.id)
       return null
     }

@@ -120,7 +120,7 @@ function SessionButton({
               labelClassName="@max-[263px]/sidebar:sr-only"
             />
           </span>
-          {stateOf(s) === 'needsYou' && (s.asking || s.capped) && (
+          {s.state === 'needsYou' && !s.done && (s.asking || s.capped) && (
             <span className="shrink-0 text-fg-3 @max-[263px]/sidebar:sr-only">
               {s.asking ? 'asking' : 'capped'}
             </span>

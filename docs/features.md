@@ -547,8 +547,10 @@ refusal, a notification title, or a format example.
   something, the token cap, the review stopped after 3 rounds, the worktree's files differ from
   the pushed commit, "Sandtable can't sync: <error>", or else "No activity for 10 minutes".
 - Each stall notifies you one time, as "Stalled: shop#147" with the reason. A session with a
-  pending check, a merged pull request, or a ticket in **Done** never stalls, and Sandtable sends,
-  merges, and changes nothing because of a stall.
+  merged pull request or a ticket in **Done** never stalls. One with a pending check, or one that
+  Sandtable is about to merge, stalls only when Claude asks, it's capped, or the sync fails.
+- A review round restarts the 10 minutes, and Sandtable sends, merges, and changes nothing
+  because of a stall.
 - When a repo fails that check, its sessions get no merge rule, and the **Review** step says
   why under **Autopilot**. A required review isn't needed, so without one nobody reads the code.
 

@@ -18,6 +18,7 @@ import { IN_PROGRESS_LABEL } from '../../../shared/columns'
 import { serviceOf } from '../../../shared/repo'
 import { resetsText } from '../../../shared/sessionStatus'
 import { STATE_LABELS, type CardState } from '../../../shared/sessions'
+import { duration } from './usage'
 import type {
   PrStage,
   Project,
@@ -79,9 +80,6 @@ export const stateLook: Record<
   }
 }
 
-const waitedText = (ms: number): string =>
-  ms < 3_600_000 ? `${Math.floor(ms / 60_000)} min` : `${Math.floor(ms / 3_600_000)} h`
-
 /** A state's words, with a plan limit's reset time when the session has one, or how long it has stalled. */
 export const stateWords = (
   state: CardState,
@@ -92,7 +90,7 @@ export const stateWords = (
   state === 'limitReached' && stop?.resetsAt
     ? `${stateLook[state].label} · ${resetsText(stop.resetsAt, now)}`
     : state === 'stalled' && stall
-      ? `${stateLook[state].label} · ${waitedText(now.getTime() - Date.parse(stall.since))}`
+      ? `${stateLook[state].label} · ${duration(now.getTime() - Date.parse(stall.since))}`
       : stateLook[state].label
 
 /** Another project's session state as this board shows it: Done, session open while the ticket is in Done here. */

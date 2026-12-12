@@ -2237,6 +2237,17 @@ describe('automatic review', () => {
       expect(told(t)).toEqual([])
     })
 
+    it('counts the 10 minutes from the end of a review round', async () => {
+      const t = await ready({ autopilot: true, autoReview: true }, undefined, { state: 'needsYou' })
+      const later = new Date('2026-10-24T12:09:00.000Z')
+      t.deps.claude.print.mockImplementation(async () => {
+        t.deps.now.mockReturnValue(later)
+        return reply()
+      })
+      await endTurn(t, 1)
+      expect(t.orch.session('s1')!.stall).toEqual({ since: later.toISOString() })
+    })
+
     it('clears the stall when the session runs again', async () => {
       const t = await stalled()
       t.emit('s1', 'running')
@@ -2808,6 +2819,29 @@ describe('automatic review', () => {
             expect.anything()
           ]
         ])
+      })
+
+      it("doesn't stall a session while it waits for Sandtable's merge", async () => {
+        const t = await reviewed(autopilot, [{ ...ready, stage: 'open' }])
+        t.deps.pullRequests.mockResolvedValue([ready])
+        at(t, 590_000)
+        await syncOnce(t)
+        at(t, 650_000)
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(0)
+        expect(t.orch.session('s1')!.stall?.reason).toBeUndefined()
+      })
+
+      it("doesn't stall on files that differed after a check is pending again", async () => {
+        const other = { ...ready, tree: 'other' }
+        const t = await reviewed(autopilot, [other])
+        await settled(t)
+        t.deps.pullRequests.mockResolvedValue([
+          { ...other, stage: 'open', checks: [{ name: 'test', state: 'pending' }] }
+        ])
+        at(t, 600_000)
+        await syncOnce(t)
+        expect(t.orch.session('s1')!.stall?.reason).toBeUndefined()
       })
 
       it("doesn't merge after a round whose High finding was sent", async () => {

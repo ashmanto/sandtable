@@ -465,7 +465,7 @@ export function createReviewLoop(ctx: {
         )
         .map((pr) => ({ pr, line: s.worktrees.indexOf(worktree) }))
     )
-    if (!ready.length) return
+    if (!ready.length) return void unmatched.delete(s.id)
     const gate = await gateText(s)
     if (gate === null || gate === 'open') return
     const found = await deps.autoMerge(repo)
@@ -621,24 +621,25 @@ export function createReviewLoop(ctx: {
       if (asking) return { reason: 'Claude asks you something', next: 'Answer in the session.' }
       if (s.capped)
         return { reason: 'The session reached its token cap', next: 'Raise the cap to continue.' }
+      if (syncError)
+        return {
+          reason: `Sandtable can't sync: ${redact(oneLine(syncError))}`,
+          next: 'Autopilot does nothing until a sync works.'
+        }
+      const read = autoOn(s) ? lastRead.get(s.id) : undefined
+      const prs = (read ?? (await pullRequestsOf(s).catch(() => []))).flatMap((w) => w.prs)
+      if (s.autoReview?.mergeSeen || prs.some((pr) => pr.checks.some((c) => c.state === 'pending')))
+        return null
       if (autoOn(s) && s.autoReview?.stopped === 'rounds')
         return {
           reason: `The review stopped after ${AUTO_REVIEW_ROUNDS} rounds`,
-          next: "Claude can't push or open the pull request. Turn Automatic review off and on to review the work again."
+          next: "Claude can't push or open the pull request. Turn Automatic review off and on, then send Claude a message."
         }
       if (unmatched.get(s.id)?.told)
         return {
           reason: "The worktree's files differ from the pushed commit",
           next: "The pull request can't merge. Commit or remove the extra files."
         }
-      if (syncError)
-        return {
-          reason: `Sandtable can't sync: ${redact(oneLine(syncError))}`,
-          next: 'Autopilot does nothing until a sync works.'
-        }
-      const read = lastRead.get(s.id) ?? (await pullRequestsOf(s).catch(() => []))
-      if (read.some((w) => w.prs.some((pr) => pr.checks.some((c) => c.state === 'pending'))))
-        return null
       return {
         reason: `No activity for ${STALL_MS / 60_000} minutes`,
         next: 'Open the session to see where it stands.'
@@ -653,7 +654,9 @@ export function createReviewLoop(ctx: {
       let round: ReviewRound | undefined
       const endReview = (): void => {
         inRound.delete(s.id)
-        if (s.state === 'reviewing') s.state = 'needsYou'
+        if (s.state !== 'reviewing') return
+        s.state = 'needsYou'
+        s.stall = { since: now().toISOString() }
       }
       try {
         await assertSendable(s)

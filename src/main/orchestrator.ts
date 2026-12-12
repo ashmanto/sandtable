@@ -1419,6 +1419,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         if (alive === null) break
         if (!alive) {
           s.state = 'finished'
+          delete s.stall
           delete s.startWarning
         } else if (s.ticketKey) await cliServer?.open(s.id).catch(() => undefined)
         setAsking(s, alive && (notStarted(s) || (await deps.events.readAsking(s.eventsFile))))

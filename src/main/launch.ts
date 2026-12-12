@@ -542,6 +542,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     missedConversations.delete(s.id)
     setAsking(s, false)
     s.state = shownState(s, 'needsYou')
+    delete s.stall
     await persist()
     changed(s.projectId)
   }

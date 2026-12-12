@@ -741,7 +741,9 @@ export function TicketView({
         (session?.state === 'needsYou' ||
           session?.state === 'reviewing' ||
           session?.state === 'apiError') &&
-        !doneOpen && <SessionBadge state={session.state} stop={session.stop} />,
+        !doneOpen && (
+          <SessionBadge state={shownStateOf(session)} stop={session.stop} stall={session.stall} />
+        ),
       className: 'flex flex-col',
       content: gauges && (
         <SessionConversation

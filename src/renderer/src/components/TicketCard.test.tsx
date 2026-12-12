@@ -82,7 +82,7 @@ describe('TicketCard usage', () => {
         onOpen={onOpen}
       />
     )
-    expect(screen.getByText('Stalled · 34 min')).toBeInTheDocument()
+    expect(screen.getByText('Stalled · 34m')).toBeInTheDocument()
     expect(screen.getByText('The review stopped after 3 rounds')).toBeInTheDocument()
     expect(screen.getByText("Claude can't push or open the pull request.")).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Open session' }))

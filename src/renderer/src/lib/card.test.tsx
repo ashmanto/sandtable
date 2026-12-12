@@ -7,10 +7,10 @@ describe('stateWords', () => {
 
   it('says how long a session has stalled, in minutes and then in hours', () => {
     expect(stateWords('stalled', undefined, stall('2026-10-24T12:00:00.000Z'), now)).toBe(
-      'Stalled · 34 min'
+      'Stalled · 35m'
     )
     expect(stateWords('stalled', undefined, stall('2026-10-24T10:29:00.000Z'), now)).toBe(
-      'Stalled · 2 h'
+      'Stalled · 2h'
     )
     expect(stateWords('stalled')).toBe('Stalled')
   })
