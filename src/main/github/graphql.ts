@@ -48,6 +48,30 @@ export const lazyGraphql = (make: () => Promise<GraphqlFn>): { gql: GraphqlFn; r
   }
 }
 
+/** Counts calls by each query's first three fields and hands the counts to report when a call comes `everyMs` after the last report. */
+export const countedGraphql = (
+  gql: GraphqlFn,
+  report: (counts: Record<string, number>) => void,
+  everyMs: number,
+  now: () => number = Date.now
+): GraphqlFn => {
+  let counts: Record<string, number> = {}
+  let since = now()
+  return (query, vars) => {
+    const name = [...query.matchAll(/\{\s*(\w+)/g)]
+      .slice(0, 3)
+      .map((m) => m[1])
+      .join('.')
+    counts[name] = (counts[name] ?? 0) + 1
+    if (now() - since >= everyMs) {
+      report(counts)
+      counts = {}
+      since = now()
+    }
+    return gql(query, vars)
+  }
+}
+
 /** Authenticates with the token from `gh auth token`. */
 export async function githubGraphql(): Promise<GraphqlFn> {
   const token = await cliToken('gh', 'GitHub', 'GitHub CLI is not logged in; run `gh auth login`')

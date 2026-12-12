@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { run } from '../env/tools'
-import { githubGraphql, lazyGraphql, paginate, splitRepo } from './graphql'
+import { countedGraphql, githubGraphql, lazyGraphql, paginate, splitRepo } from './graphql'
 
 vi.mock('../env/tools', () => ({ run: vi.fn() }))
 
@@ -216,5 +216,35 @@ describe('lazyGraphql', () => {
     const lazy = lazyGraphql(make)
     await expect(lazy.gql('q', {})).rejects.toThrow('not signed in')
     expect(await lazy.gql('q', {})).toBe('ok')
+  })
+})
+
+describe('countedGraphql', () => {
+  it('reports the calls per query after each interval, failed calls included', async () => {
+    let at = 0
+    const reports: Record<string, number>[] = []
+    const gql = countedGraphql(
+      async (query) => {
+        if (query.includes('issues')) throw new Error('no')
+        return {}
+      },
+      (counts) => reports.push(counts),
+      1000,
+      () => at
+    )
+    const prs =
+      'query($o: String!) {\n  repository(owner: $o) {\n    pullRequests(first: 3) { nodes { number } } } }'
+    await gql(prs, {})
+    await gql(prs, {})
+    await gql('query { repository { issues { pageInfo { hasNextPage } } } }', {}).catch(() => 0)
+    expect(reports).toEqual([])
+    at = 1000
+    await gql('query { viewer { login } }', {})
+    expect(reports).toEqual([
+      { 'repository.pullRequests.nodes': 2, 'repository.issues.pageInfo': 1, 'viewer.login': 1 }
+    ])
+    at = 1500
+    await gql(prs, {})
+    expect(reports).toHaveLength(1)
   })
 })
