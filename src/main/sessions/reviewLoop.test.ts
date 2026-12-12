@@ -1779,6 +1779,12 @@ describe('automatic review', () => {
       () => undefined
     ],
     [
+      'after the rounds stopped at the cap',
+      { autoReview: true, autopilot: true },
+      { state: 'needsYou', autoReview: { on: true, rounds: 3, stopped: 'rounds' } },
+      () => undefined
+    ],
+    [
       'while the composer holds a draft',
       { autoReview: true, autopilot: true },
       { state: 'needsYou' },
@@ -2248,6 +2254,24 @@ describe('automatic review', () => {
       expect(gateOf(t)).toBeNull()
     })
 
+    it('tells you one time when a push is denied after the rounds stopped at the cap', async () => {
+      const { t, deny } = await gated({
+        autoReview: { on: true, rounds: 3, stopped: 'rounds', fingerprint: 'old\n' }
+      })
+      const told = (): unknown[][] =>
+        t.deps.notify.mock.calls.filter(
+          ([, body]) => body === 'The push waits for you: the review stopped after 3 rounds'
+        )
+      deny(true)
+      for (let turn = 0; turn < 2; turn++) {
+        t.emit('s1', 'running')
+        t.emit('s1', 'needsYou')
+        await settle()
+        await vi.waitFor(() => expect(told()).toHaveLength(1))
+      }
+      expect(told()[0][0]).toBe('Review: shop#147')
+    })
+
     it("says why it can't check the files, and runs no round, when the fingerprint fails", async () => {
       const { t, deny } = await gated()
       t.deps.fingerprint.mockResolvedValue('')
@@ -2647,6 +2671,25 @@ describe('automatic review', () => {
           expect.anything()
         )
         error.mockRestore()
+      })
+
+      it("tells you one time when a ready pull request's files stay different from the reviewed ones", async () => {
+        const t = await reviewed(autopilot, [{ ...ready, tree: 'other' }])
+        const told = (): unknown[][] =>
+          t.deps.notify.mock.calls.filter(([, body]) => String(body).startsWith("Can't merge"))
+        await syncOnce(t)
+        expect(told()).toHaveLength(0)
+        at(t, 120_000)
+        await syncOnce(t)
+        at(t, 600_000)
+        await syncOnce(t)
+        expect(told()).toEqual([
+          [
+            'Review: shop#147',
+            "Can't merge octo/shop#12: the worktree's files differ from the pushed commit",
+            expect.anything()
+          ]
+        ])
       })
 
       it("doesn't merge after a round whose High finding was sent", async () => {

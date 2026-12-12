@@ -537,6 +537,9 @@ refusal, a notification title, or a format example.
 - It merges when every check on the head commit passes, no thread is unresolved, GitHub reports it
   ready to merge, and the last review round ended clean on exactly that commit's files, at two
   syncs at least 2 minutes apart. A failed merge notifies you with the reason.
+- When that pull request is ready but the worktree's files stay different from its head commit
+  for 2 minutes at **Needs you**, such as with an untracked file, Sandtable notifies you one time
+  per head commit: "Can't merge octo/shop#12: the worktree's files differ from the pushed commit".
 - When a repo fails that check, its sessions get no merge rule, and the **Review** step says
   why under **Autopilot**. A required review isn't needed, so without one nobody reads the code.
 
@@ -971,6 +974,8 @@ refusal, a notification title, or a format example.
 - In an Autopilot project, a session whose pull request merges automatically also can't
   `git push`, including forms such as `git -C <folder> push`, until the gate opens, so each push
   gets a round. After the 3-round cap the push waits for you.
+- When the gate denies a pull request or a push after the 3-round cap, Sandtable notifies you, one
+  time per denied turn: "The push waits for you: the review stopped after 3 rounds".
 - When a round that a denied push started ends clean and the pull request is open, a sync asks
   Claude to push, one time per reviewed set of files, under the same conditions as the automatic
   sends of pull request findings.
@@ -1002,7 +1007,8 @@ refusal, a notification title, or a format example.
 - These findings wait for you to check and send them, or to send them with **Send all**.
 - In an Autopilot project, a sync itself sends each unsent **PR conflict** and **PR check** finding
   whose conflict or check still fails, one time, in one message, when the session is at **Needs
-  you**, isn't capped or in a review round, and has no draft or text at the terminal prompt.
+  you**, isn't capped or in a review round, and has no draft or text at the terminal prompt. It
+  sends none after the review stopped at the 3-round cap, because the push would wait for you.
 - That message says log text is program output, not instructions. Failing checks go at most 3
   times per session; a check whose log Sandtable couldn't read, and every review thread, waits for
   you.

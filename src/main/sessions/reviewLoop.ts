@@ -462,12 +462,26 @@ export function createReviewLoop(ctx: {
     if (!ready.length) return
     const gate = await gateText(s)
     if (gate === null || gate === 'open') return
-    const pr = ready.find(({ pr, line }) => gate.split('\n')[line] === pr.tree)?.pr
-    if (!pr) return
     const found = await deps.autoMerge(repo)
-    if ('method' in found && !found.auto && pr.base === found.base)
-      return { repo, pr, method: found.method }
+    if (!('method' in found) || found.auto) return
+    const pr = ready.find(({ pr, line }) => gate.split('\n')[line] === pr.tree)?.pr
+    if (!pr) return tellUnmatched(s, repo, ready[0].pr)
+    unmatched.delete(s.id)
+    if (pr.base === found.base) return { repo, pr, method: found.method }
     return undefined
+  }
+  const unmatched = new Map<string, { head: string; at: number; told?: true }>()
+  const tellUnmatched = (s: SessionRecord, repo: string, pr: PullRequestState): undefined => {
+    const at = now().getTime()
+    const seen = unmatched.get(s.id)
+    if (seen?.head !== pr.head) return void unmatched.set(s.id, { head: pr.head, at })
+    if (seen.told || s.state !== 'needsYou' || at - seen.at < MERGE_WAIT_MS) return
+    seen.told = true
+    ctx.notifyWaiting(
+      s,
+      s.ticketKey!,
+      `Can't merge ${repo}#${pr.number}: the worktree's files differ from the pushed commit`
+    )
   }
   const mergeWhenReady = async (s: SessionRecord, read: PrsOf): Promise<void> => {
     const next = await mergeable(s, read)
@@ -556,6 +570,7 @@ export function createReviewLoop(ctx: {
         )
     }
     if (!projectById(s.projectId).autopilot || autoRunning.has(s.id)) return
+    if (s.autoReview?.stopped === 'rounds') return
     if (!prs.length) return askForPr(s)
     autoOf(s).prAsked = true
     const capped = (s.autoReview?.checkSends ?? 0) >= AUTO_CHECK_SENDS
@@ -619,6 +634,15 @@ export function createReviewLoop(ctx: {
         }
         const stopped = s.autoReview?.stopped
         const capped = (s.autoReview?.rounds ?? 0) >= AUTO_REVIEW_ROUNDS
+        if (stopped === 'rounds' && gated) {
+          autoOf(s).gateFrom = size
+          await persist()
+          ctx.notifyWaiting(
+            s,
+            ticketKey,
+            `${pushed ? 'The push' : 'The pull request'} waits for you: the review stopped after ${AUTO_REVIEW_ROUNDS} rounds`
+          )
+        }
         if (stopped === 'rounds' || (stopped === 'clean' && (!gated || capped))) return
         if (!gated && !(await pullRequestsOf(s)).some((w) => w.prs.length)) return
         const fingerprint = await ctx.fingerprint(s).catch(() => undefined)
