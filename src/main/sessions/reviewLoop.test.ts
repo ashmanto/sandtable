@@ -2446,6 +2446,19 @@ describe('automatic review', () => {
       await vi.waitFor(async () => expect((await auto(t))?.rounds).toBe(1))
     })
 
+    it("doesn't retry a skipped round at a sync outside an Autopilot project", async () => {
+      const { t, deny } = await gated()
+      t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+      deny()
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.deps.draft).toHaveBeenCalledWith(sessionDraft('s1')))
+      t.deps.draft.mockResolvedValue(null)
+      await syncOnce(t)
+      await new Promise((r) => setTimeout(r, 100))
+      expect(t.deps.claude.print).not.toHaveBeenCalled()
+    })
+
     it('runs a round for a push blocked during the last round at the next sync after it', async () => {
       const { t, deny } = await gated({}, { autopilot: true })
       const release = held(t)
@@ -2467,9 +2480,7 @@ describe('automatic review', () => {
     })
 
     it('reads no pull requests and runs no round at a sync without a blocked push', async () => {
-      const { t } = await gated({}, { autopilot: true })
-      t.emit('s1', 'running')
-      t.emit('s1', 'needsYou')
+      const { t } = await gated({ state: 'needsYou' }, { autopilot: true })
       await syncOnce(t)
       const reads = t.deps.pullRequests.mock.calls.length
       await syncOnce(t)

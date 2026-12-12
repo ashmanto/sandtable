@@ -653,6 +653,7 @@ export function createReviewLoop(ctx: {
 
     async retryRound(s) {
       if (s.state !== 'needsYou' || !autoOn(s) || autoRunning.has(s.id)) return
+      if (!projectById(s.projectId).autopilot) return
       if (await hasEvent(s.eventsFile, 'SandtableGate', gateFrom(s))) await loop.autoRound(s)
     },
 

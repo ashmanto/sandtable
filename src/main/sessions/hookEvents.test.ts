@@ -318,6 +318,11 @@ describe('readLastState', () => {
     expect(await last(start + stopWith(task('workflow')))).toBe('running')
   })
 
+  it('forgets a gate denial after the turn it ended, when Claude wakes on its own', async () => {
+    const turn = line('UserPromptSubmit') + line('SandtableGate') + stopWith(task('shell'))
+    expect(await last(turn + line('PostToolUse') + stopWith(task('shell')))).toBe('running')
+  })
+
   it('forgets a gate denial at the next prompt', async () => {
     const turn = line('UserPromptSubmit') + line('SandtableGate') + line('UserPromptSubmit')
     expect(await last(turn + stopWith(task('shell')))).toBe('running')

@@ -126,7 +126,10 @@ function stateFromLine(line: string, memory: Memory): SessionState | null {
   else if (name === 'Stop' && memory.last === 'idle') memory.last = null
   if (name === 'SandtableGate') memory.gated = true
   if (name === 'UserPromptSubmit') Object.assign(memory, { agentInFlight: false, gated: false })
-  if (name === 'Stop') memory.agentInFlight = agentsInFlight(input)
+  if (name === 'Stop') {
+    memory.agentInFlight = agentsInFlight(input)
+    memory.gated &&= memory.agentInFlight
+  }
   return state
 }
 
