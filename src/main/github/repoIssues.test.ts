@@ -264,6 +264,11 @@ describe('ISSUE_PROPS', () => {
     expect(ISSUE_PROPS.slice(at + 'subIssues('.length, end)).not.toMatch(/\(first:/)
     expect(ISSUE_PROPS).toContain('stateReason repository { nameWithOwner } } }')
   })
+
+  it("reads a linked pull request's check state without a nested connection", () => {
+    expect(ISSUE_PROPS).not.toContain('commits(')
+    expect(ISSUE_PROPS).toContain('isDraft statusCheckRollup { state } }')
+  })
 })
 
 describe('not planned', () => {
@@ -299,7 +304,7 @@ describe('prStage', () => {
     createdAt: '2026-10-01T00:00:00Z',
     reviewDecision: null,
     mergeable: 'MERGEABLE',
-    commits: { nodes: [{ commit: { statusCheckRollup: { state: 'SUCCESS' } } }] },
+    statusCheckRollup: { state: 'SUCCESS' },
     ...over
   })
   const stageOf = async (prs: Record<string, unknown>[]): Promise<unknown> => {
@@ -324,13 +329,9 @@ describe('prStage', () => {
     ).toBe('changesRequested')
   })
 
-  it('reads a failing rollup and a pull request with no commits', async () => {
-    expect(
-      await stageOf([
-        pr({ commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] } })
-      ])
-    ).toBe('checksFailing')
-    expect(await stageOf([pr({ commits: { nodes: [] } })])).toBe('readyToMerge')
+  it('reads a failing rollup and a pull request with no checks', async () => {
+    expect(await stageOf([pr({ statusCheckRollup: { state: 'FAILURE' } })])).toBe('checksFailing')
+    expect(await stageOf([pr({ statusCheckRollup: null })])).toBe('readyToMerge')
   })
 
   it('keeps conflicts across an UNKNOWN sync, even from a draft', async () => {

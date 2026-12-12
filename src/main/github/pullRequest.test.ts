@@ -273,6 +273,19 @@ describe('fetchPullRequests', () => {
     const gql = vi.fn(async () => ({ repository: { pullRequests: { nodes: [pr] } } }))
     expect(await fetchPullRequests(gql, 'o/r', 'b')).toMatchObject([{ stage: 'readyToMerge' }])
   })
+
+  it('asks for 3 pull requests, so that each read costs 1 rate limit point and not 10', async () => {
+    let asked = ''
+    await fetchPullRequests(
+      async (query) => {
+        asked = query
+        return { repository: { pullRequests: { nodes: [] } } }
+      },
+      'o/r',
+      'b'
+    )
+    expect(asked).toContain('pullRequests(headRefName: $branch, states: OPEN, first: 3)')
+  })
 })
 
 describe('failedLog', () => {

@@ -11,7 +11,7 @@ const MAX_LOG_BYTES = 50_000
 
 const QUERY = `query($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {
-    pullRequests(headRefName: $branch, states: OPEN, first: 10) {
+    pullRequests(headRefName: $branch, states: OPEN, first: 3) {
       nodes {
         number title url reviewDecision mergeable isDraft baseRefName headRepository { nameWithOwner }
         commits(last: 1) { nodes { commit { oid tree { oid } statusCheckRollup { state contexts(first: 100) { nodes {
