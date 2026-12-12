@@ -2310,7 +2310,7 @@ them through Tailwind classes and never name a raw color.
   it's done." in 11 px `fg-2`, its description. An **Automatic review** row follows, also with no
   **Edit**: a switch named "Automatic review", off unless the project saved it on, beside "When
   Claude ends its turn with an open pull request, Claude reviews the changes, Sandtable sends the
-  High proposals to the session, and the rest wait for you. Up to 3 rounds. You can turn it on or
+  High proposals to the session, and the rest wait for you. Up to 3 rounds at a time. You can turn it on or
   off for each session in its side panel." in 11 px `fg-2`, its description. An **Autopilot** row
   follows, also with no **Edit**: a switch named "Autopilot", off unless the project saved it on,
   beside "Starts To do tickets that have its label, after the Start checks pass, asks their

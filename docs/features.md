@@ -967,14 +967,14 @@ refusal, a notification title, or a format example.
 - Sandtable doesn't start a round while Claude asks you something, while the session starts, or
   while it's capped.
 - When the composer holds a draft or a review you started is running, Sandtable skips that turn
-  end and tries again the next time Claude ends its turn, or for a gate denial in an Autopilot
-  project, at the next sync.
+  end and tries again the next time Claude ends its turn. After a gate denial in an Autopilot
+  project, each sync also tries again.
 - It sends only while the session still needs you and isn't capped, with no draft in the composer
   and no text typed at the terminal prompt. Otherwise the **High** findings stay kept and unsent.
 - Turning the session's switch off, or the project's setting for a session that follows it, stops
   the rounds, even one under way, and the pull request findings for that session.
-- Only turning the session's switch on again starts stopped rounds over; turning the project's
-  setting off and on again doesn't.
+- Turning the session's switch on again starts stopped rounds over, and so does a pull request or
+  push the gate denies after a clean stop. Turning the project's setting off and on again doesn't.
 - A round turned off and on again during its review says so.
 
 ### Pull request gate
@@ -985,15 +985,16 @@ refusal, a notification title, or a format example.
   subagent. `gh pr ready` isn't gated.
 - In an Autopilot project, a session whose pull request merges automatically also can't
   `git push`, including forms such as `git -C <folder> push`, until the gate opens, so each push
-  gets a round. After a batch's 3 rounds all leave **High** proposals, the push waits for you.
+  gets a round. After 3 rounds in a row leave **High** proposals, the push waits for you.
 - When the gate denies a pull request or a push after the 3-round cap, Sandtable notifies you, one
   time per denied turn: "The push waits for you: the review stopped after 3 rounds".
 - When a round that a denied push started ends clean and the pull request is open, a sync asks
   Claude to push, one time per reviewed set of files, under the same conditions as the automatic
   sends of pull request findings.
 - The denial tells Claude to end its turn and wait, and a round runs at **Needs you** without an
-  open pull request. In Autopilot, each sync runs one a turn end skipped. For changed files, it
-  starts a new batch from round 1 after a clean stop, never after a stop at 3 rounds.
+  open pull request. In an Autopilot project, a sync also runs a round that a turn end skipped.
+  For changed files, it counts rounds from 1 again after a clean stop, and runs none after a stop
+  at 3 rounds.
 - The gate opens when the last round reviewed the files as they are now, uncommitted and
   untracked ones included, no proposal waits, and no **High** finding is unsent. Dismissing a
   proposal counts as deciding it.
@@ -1105,8 +1106,9 @@ refusal, a notification title, or a format example.
 - A session returns to **Running** when you send a message or one of the main agent's tools
   finishes, such as after you approve a permission prompt. A subagent's tool finishing leaves the
   state as it is.
-- A session stays **Running** while Claude Code's background work runs, except that a turn ending
-  after the pull request gate denied it shows **Needs you** while only background shells run.
+- A session stays **Running** while Claude Code's background work runs. After the pull request
+  gate denies a command, Claude ending that turn shows **Needs you** while only background shells
+  run.
 - A background command that keeps running, such as a dev server, shows **Needs you** (**Done** for a
   routine's session) after about a minute.
 - **Limit reached**, with its reset time, shows when a turn ends on a plan limit, and **API error**

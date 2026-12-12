@@ -1070,8 +1070,8 @@ export function AddProject({
             <span id="auto-review-help" className="text-xs text-fg-2">
               When Claude ends its turn with an open pull request, Claude reviews the changes,
               Sandtable sends the High proposals to the session, and the rest wait for you. Up to{' '}
-              {AUTO_REVIEW_ROUNDS} rounds. You can turn it on or off for each session in its side
-              panel.
+              {AUTO_REVIEW_ROUNDS} rounds at a time. You can turn it on or off for each session in
+              its side panel.
             </span>
           </div>
         )}
