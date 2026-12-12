@@ -1100,8 +1100,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       )
     },
     entryCount: (sessionId) => liveView.entryCount(sessionId),
-    fingerprint: async (s, tracked = false) =>
-      deps.fingerprint(gateScript, await treesOf(s.worktrees, repoPathsOf(s)), tracked),
+    fingerprint: async (s, tracked = false) => {
+      await writeScripts()
+      return deps.fingerprint(gateScript, await treesOf(s.worktrees, repoPathsOf(s)), tracked)
+    },
     gateFile: (id) => gateFile(id),
     roundStarted: (s, ticketKey) => {
       if (s.state !== 'needsYou' || s.asking || s.capped) return false
@@ -1170,6 +1172,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     settingsDir,
     eventsDir,
     gateScript,
+    writeScripts,
     draftsDir,
     capFile,
     gateFile,

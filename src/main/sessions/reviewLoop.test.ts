@@ -32,7 +32,7 @@ import {
 } from '../test/orchestrator'
 import { diffText, reviewArgs, reviewPrompt } from './review'
 import { sessionDraft } from '../../shared/drafts'
-import { GATE_EVENT, GATE_PUSH_EVENT } from './claudeLaunch'
+import { GATE_EVENT, GATE_PUSH_EVENT, GATE_SCRIPT } from './claudeLaunch'
 import { GATE_UNCHECKED, LIMIT_CONTINUE, PR_ASK, PUSH_ASK } from './reviewLoop'
 
 vi.mock('../env/tools', async (importOriginal) => ({
@@ -2287,6 +2287,15 @@ describe('automatic review', () => {
       await settle()
       expect((await auto(t))?.rounds).toBe(1)
     }
+
+    it("writes the current gate script before it fingerprints a session it didn't start", async () => {
+      const { t, deny } = await gated()
+      writeFileSync(join(t.dataDir, 'gate.sh'), 'old')
+      deny()
+      await endTurn(t, 1)
+      await vi.waitFor(() => expect(t.deps.fingerprint).toHaveBeenCalled())
+      expect(readFileSync(join(t.dataDir, 'gate.sh'), 'utf8')).toBe(GATE_SCRIPT)
+    })
 
     it('opens after a clean round', async () => {
       const { t, deny } = await gated()

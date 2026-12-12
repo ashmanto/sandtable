@@ -211,6 +211,7 @@ export type LaunchApi = Pick<Orchestrator, 'create'> & {
   settingsDir: string
   eventsDir: string
   gateScript: string
+  writeScripts(): Promise<void>
   draftsDir: string
   capFile(id: string): string
   gateFile(id: string): string
@@ -286,6 +287,22 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
   const statusScript = join(deps.dataDir, 'statusline.sh')
   const gateScript = join(deps.dataDir, 'gate.sh')
   const gateFile = (id: string): string => join(settingsDir, `${id}.gate`)
+  let scriptsWritten: Promise<void> | undefined
+  const writeScripts = (): Promise<void> =>
+    (scriptsWritten ??= (async () => {
+      await mkdir(deps.dataDir, { recursive: true })
+      for (const [file, text] of [
+        [statusScript, STATUS_SCRIPT],
+        [gateScript, GATE_SCRIPT]
+      ]) {
+        const temp = `${file}.${randomUUID()}`
+        await writeFile(temp, text)
+        await rename(temp, file)
+      }
+    })().catch((err) => {
+      scriptsWritten = undefined
+      throw err
+    }))
   const treesOf = (worktrees: string[], repoPaths: string[]): Promise<[string, string][]> =>
     Promise.all(worktrees.map(async (w) => [(await ownGitDir(w, repoPaths)) ?? '', w]))
   const statusFile = (id: string): string => join(deps.dataDir, 'status', `${id}.json`)
@@ -359,14 +376,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     await mkdir(eventsDir, { recursive: true })
     await mkdir(settingsDir, { recursive: true })
     await mkdir(join(deps.dataDir, 'status'), { recursive: true })
-    for (const [file, text] of [
-      [statusScript, STATUS_SCRIPT],
-      [gateScript, GATE_SCRIPT]
-    ]) {
-      const temp = `${file}.${randomUUID()}`
-      await writeFile(temp, text)
-      await rename(temp, file)
-    }
+    await writeScripts()
     await writeFile(
       settingsFile,
       JSON.stringify(
@@ -709,6 +719,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     settingsDir,
     eventsDir,
     gateScript,
+    writeScripts,
     draftsDir,
     capFile,
     gateFile,
