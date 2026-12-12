@@ -10,6 +10,7 @@ import {
   GitPullRequest,
   GitPullRequestClosed,
   Hourglass,
+  OctagonPause,
   ScanSearch,
   TriangleAlert
 } from 'lucide-react'
@@ -17,7 +18,14 @@ import { IN_PROGRESS_LABEL } from '../../../shared/columns'
 import { serviceOf } from '../../../shared/repo'
 import { resetsText } from '../../../shared/sessionStatus'
 import { STATE_LABELS, type CardState } from '../../../shared/sessions'
-import type { PrStage, Project, SessionRecord, SessionStop, Ticket } from '../../../shared/types'
+import type {
+  PrStage,
+  Project,
+  SessionRecord,
+  SessionStop,
+  Stall,
+  Ticket
+} from '../../../shared/types'
 
 export type { CardState }
 
@@ -63,14 +71,29 @@ export const stateLook: Record<
     label: STATE_LABELS.cantStart,
     icon: CircleX,
     className: 'bg-danger-soft text-danger'
+  },
+  stalled: {
+    label: STATE_LABELS.stalled,
+    icon: OctagonPause,
+    className: 'bg-danger-soft text-danger'
   }
 }
 
-/** A state's words, with a plan limit's reset time when the session has one. */
-export const stateWords = (state: CardState, stop?: SessionStop): string =>
+const waitedText = (ms: number): string =>
+  ms < 3_600_000 ? `${Math.floor(ms / 60_000)} min` : `${Math.floor(ms / 3_600_000)} h`
+
+/** A state's words, with a plan limit's reset time when the session has one, or how long it has stalled. */
+export const stateWords = (
+  state: CardState,
+  stop?: SessionStop,
+  stall?: Stall,
+  now = new Date()
+): string =>
   state === 'limitReached' && stop?.resetsAt
-    ? `${stateLook[state].label} · ${resetsText(stop.resetsAt, new Date())}`
-    : stateLook[state].label
+    ? `${stateLook[state].label} · ${resetsText(stop.resetsAt, now)}`
+    : state === 'stalled' && stall
+      ? `${stateLook[state].label} · ${waitedText(now.getTime() - Date.parse(stall.since))}`
+      : stateLook[state].label
 
 /** Another project's session state as this board shows it: Done, session open while the ticket is in Done here. */
 export const elsewhereState = (session: SessionRecord, done: boolean): CardState =>

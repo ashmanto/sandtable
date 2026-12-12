@@ -3,7 +3,7 @@ import { isTrackerKey, parseTicketKey, sameRepo } from './repo'
 import type { Project, ProjectRepo, SessionRecord, SessionState, StatusMap, Ticket } from './types'
 
 /** A card or ticket state: a session state, a done ticket whose session is open, or a failed folder check. */
-export type CardState = SessionState | 'doneOpen' | 'cantStart'
+export type CardState = SessionState | 'doneOpen' | 'cantStart' | 'stalled'
 
 /** Each card state's word, as the board shows it. */
 export const STATE_LABELS: Record<CardState, string> = {
@@ -16,8 +16,16 @@ export const STATE_LABELS: Record<CardState, string> = {
   limitReached: 'Limit reached',
   apiError: 'API error',
   doneOpen: 'Done, session open',
-  cantStart: "Can't start"
+  cantStart: "Can't start",
+  stalled: 'Stalled'
 }
+
+/** How long an Autopilot session stays at Needs you before it counts as stalled. */
+export const STALL_MS = 600_000
+
+/** A session's state as a card shows it: Stalled at Needs you once it has a reason. */
+export const shownStateOf = (s: Pick<SessionRecord, 'state' | 'stall'>): CardState =>
+  s.state === 'needsYou' && s.stall?.reason ? 'stalled' : s.state
 
 /** Autopilot's start order: by priority, then oldest first, with unprioritized tickets last. */
 export const byPriority = (a: Ticket, b: Ticket): number =>

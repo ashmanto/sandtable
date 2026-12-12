@@ -67,7 +67,8 @@ import {
   isDoneOpen,
   isLive,
   listedSessions,
-  sessionDir
+  sessionDir,
+  STALL_MS
 } from '../shared/sessions'
 import { compactText, prepareText } from '../shared/compact'
 import { sessionDraft } from '../shared/drafts'
@@ -617,6 +618,8 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     const state = shownState(s, next)
     if (s.state === state) return
     s.state = state
+    if (state === 'needsYou') s.stall = { since: now().toISOString() }
+    else delete s.stall
     if (state !== 'limitReached' && state !== 'apiError') delete s.stop
     if (state === 'running') reviewLoop.leaveRound(s.id)
     if (state === 'finished') {
@@ -951,8 +954,30 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         void autopilot.run(projectId).catch(() => undefined)
       },
       autoOn: (s) => reviewLoop.autoOn(s),
-      autoPrFindings: (s) => reviewLoop.autoPrFindings(s)
+      autoPrFindings: (s) => reviewLoop.autoPrFindings(s),
+      stalls: (projectId, failed) => {
+        if (!projects.find((p) => p.id === projectId)?.autopilot) return
+        for (const s of sessions)
+          if (s.projectId === projectId) void markStall(s, failed).catch(() => undefined)
+      }
     })
+  const markStall = async (s: SessionRecord, failed: string | null): Promise<void> => {
+    const { ticketKey } = s
+    if (!ticketKey || s.state !== 'needsYou' || s.removedAt || s.mergedAt || doneOpen(s)) return
+    const stall = (s.stall ??= { since: now().toISOString() })
+    if (stall.reason || now().getTime() - Date.parse(stall.since) < STALL_MS) return
+    const asking = !!s.asking || (await deps.events.readAsking(s.eventsFile).catch(() => false))
+    const why = await reviewLoop.stallOf(s, asking, failed)
+    if (!why || s.stall !== stall || stall.reason) return
+    Object.assign(stall, why)
+    await persist()
+    changed(s.projectId)
+    deps.notify(
+      `Stalled: ${shortName(ticketKey)}`,
+      why.reason,
+      open({ projectId: s.projectId, ticketKey })
+    )
+  }
   const candidatesFor = (projectId: string, ticket: Ticket, exclude: string[] = []): Ticket[] => {
     const tickets = synced.get(projectId)?.tickets ?? []
     const map = statusMapOf(projectById(projectId))

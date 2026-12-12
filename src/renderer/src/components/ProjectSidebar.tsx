@@ -67,6 +67,7 @@ import { Estimate, Num, ShareBar } from './Usage'
 import type { OpenRoutine } from './RoutineEditor'
 import { NavButtons, NeedsYouCount } from './ViewHeader'
 import { parseTicketKey, ticketLabel } from '../../../shared/repo'
+import { shownStateOf } from '../../../shared/sessions'
 import {
   SIDEBAR_WIDTH,
   sidebarWidth,
@@ -80,7 +81,7 @@ import type { Project, ProjectGroup, Routine, SessionRecord } from '../../../sha
 export const slide =
   'transition-[margin] duration-(--speed-regular) ease-(--ease-out-quart) motion-reduce:transition-none'
 
-const stateOf = (s: SidebarSession): CardState => (s.done ? 'doneOpen' : s.state)
+const stateOf = (s: SidebarSession): CardState => (s.done ? 'doneOpen' : shownStateOf(s))
 
 function SessionButton({
   session: s,
@@ -93,7 +94,7 @@ function SessionButton({
 }): React.JSX.Element {
   const usage = useLiveUsage(s.id)
   const label = [
-    `${s.name} — ${stateWords(stateOf(s), s.stop)}`,
+    `${s.name} — ${stateWords(stateOf(s), s.stop, s.stall)}`,
     s.state === 'apiError' && s.stop?.message,
     usage && cardUsage(usage),
     s.capped && 'Reached its token cap'
@@ -114,6 +115,7 @@ function SessionButton({
             <SessionBadge
               state={stateOf(s)}
               stop={s.stop}
+              stall={s.stall}
               short
               labelClassName="@max-[263px]/sidebar:sr-only"
             />
@@ -494,7 +496,9 @@ export function ProjectSidebar({
             countLabel[state](n),
             ...mine
               .filter(
-                (s) => stateOf(s) === state || (state === 'needsYou' && stateOf(s) === 'apiError')
+                (s) =>
+                  stateOf(s) === state ||
+                  (state === 'needsYou' && ['apiError', 'stalled'].includes(stateOf(s)))
               )
               .map((s) => s.name)
           ].join('\n')}

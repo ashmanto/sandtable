@@ -72,6 +72,7 @@ import {
   elsewhereOf,
   isLive,
   listedSessions,
+  shownStateOf,
   tokenCapOf
 } from '../../../shared/sessions'
 import type { BoardView } from '../../../shared/api'
@@ -354,7 +355,7 @@ export function Board({
       ? 'doneOpen'
       : done && session?.state === 'finished'
         ? undefined
-        : session?.state
+        : session && shownStateOf(session)
   }
   const cardProps = (t: (typeof tickets)[number]): ComponentProps<typeof TicketCard> => {
     const session = currentSession(view?.sessions ?? [], t.key)

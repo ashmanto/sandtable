@@ -2,19 +2,21 @@ import { useEffect, useReducer } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { countLabel, stateLook, stateWords, type CardState, type Counted } from '@/lib/card'
 import { cn } from '@/lib/utils'
-import type { SessionStop } from '../../../shared/types'
+import type { SessionStop, Stall } from '../../../shared/types'
 
 export type { CardState }
 
-/** A state as a colored chip with its icon and its name in words; `short` shows Done, session open as Done, `stop` adds a limit's reset time and the failure as a tooltip, and `labelClassName` styles the words. */
+/** A state as a colored chip with its icon and its name in words; `short` shows Done, session open as Done, `stop` adds a limit's reset time and the failure as a tooltip, `stall` how long it has stalled, and `labelClassName` styles the words. */
 export function SessionBadge({
   state,
   stop,
+  stall,
   short = false,
   labelClassName
 }: {
   state: CardState
   stop?: SessionStop
+  stall?: Stall
   short?: boolean
   labelClassName?: string
 }): React.JSX.Element {
@@ -27,7 +29,13 @@ export function SessionBadge({
     const timer = setTimeout(rerender, wait)
     return () => clearTimeout(timer)
   }, [resetsAt])
-  const label = stateWords(state, stop)
+  const since = state === 'stalled' ? stall?.since : undefined
+  useEffect(() => {
+    if (since === undefined) return
+    const timer = setInterval(rerender, 60_000)
+    return () => clearInterval(timer)
+  }, [since])
+  const label = stateWords(state, stop, stall)
   const words =
     short && state === 'doneOpen' ? (
       <>

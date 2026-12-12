@@ -2128,6 +2128,124 @@ describe('automatic review', () => {
     })
   })
 
+  describe('stalled', () => {
+    const autopilot: Partial<Project> = { autopilot: true }
+    const sync = async (t: ReturnType<typeof setup>, ms: number): Promise<void> => {
+      t.deps.now.mockReturnValue(new Date(Date.parse('2026-10-24T12:00:00.000Z') + ms))
+      await t.orch.sync('p1').catch(() => undefined)
+      await settle()
+    }
+    const stalled = async (
+      over: Partial<Project> = autopilot,
+      own: Partial<SessionRecord> = {},
+      prs?: PullRequestState[],
+      tickets?: Ticket[]
+    ): Promise<ReturnType<typeof setup>> => {
+      const t = await ready(over, tickets, { state: 'needsYou', ...own }, prs)
+      await sync(t, 0)
+      await sync(t, 600_000)
+      return t
+    }
+    const told = (t: ReturnType<typeof setup>): unknown[][] =>
+      t.deps.notify.mock.calls.filter(([title]) => title === 'Stalled: shop#147')
+
+    it('stalls a session 10 minutes into Needs you and notifies one time', async () => {
+      const t = await stalled()
+      expect(t.orch.session('s1')!.stall).toEqual({
+        since: '2026-10-24T12:00:00.000Z',
+        reason: 'No activity for 10 minutes',
+        next: 'Open the session to see where it stands.'
+      })
+      await sync(t, 900_000)
+      expect(told(t)).toEqual([
+        ['Stalled: shop#147', 'No activity for 10 minutes', expect.anything()]
+      ])
+      await t.orch.flush()
+      expect(t.saved().sessions[0].stall?.reason).toBe('No activity for 10 minutes')
+    })
+
+    it("doesn't stall before 10 minutes", async () => {
+      const t = await ready(autopilot, undefined, { state: 'needsYou' })
+      await sync(t, 0)
+      await sync(t, 599_000)
+      expect(t.orch.session('s1')!.stall).toEqual({ since: '2026-10-24T12:00:00.000Z' })
+      expect(told(t)).toEqual([])
+    })
+
+    it('names the reason when Claude asks', async () => {
+      const t = await ready(autopilot, undefined, { state: 'needsYou' })
+      t.askingFiles.add(t.orch.session('s1')!.eventsFile)
+      await sync(t, 0)
+      await sync(t, 600_000)
+      expect(t.orch.session('s1')!.stall).toMatchObject({
+        reason: 'Claude asks you something',
+        next: 'Answer in the session.'
+      })
+    })
+
+    it.each<[string, Partial<SessionRecord>, string]>([
+      ['the session is capped', { capped: true }, 'The session reached its token cap'],
+      [
+        'the review stopped at the cap',
+        { autoReview: { on: true, rounds: 3, stopped: 'rounds' } },
+        'The review stopped after 3 rounds'
+      ]
+    ])('names the reason when %s', async (_, own, reason) => {
+      const t = await stalled({ autopilot: true, autoReview: true }, own)
+      expect(t.orch.session('s1')!.stall?.reason).toBe(reason)
+    })
+
+    it('stalls on a failed sync and names its error', async () => {
+      const t = await ready(autopilot, undefined, { state: 'needsYou' })
+      await sync(t, 0)
+      t.deps.board.tickets.mockRejectedValue(new Error('API rate limit exceeded'))
+      await sync(t, 600_000)
+      expect(t.orch.session('s1')!.stall).toMatchObject({
+        reason: "Sandtable can't sync: API rate limit exceeded",
+        next: 'Autopilot does nothing until a sync works.'
+      })
+    })
+
+    it.each<
+      [
+        string,
+        Partial<Project>,
+        Partial<SessionRecord>,
+        PullRequestState[] | undefined,
+        Ticket[] | undefined
+      ]
+    >([
+      ['outside an Autopilot project', {}, {}, undefined, undefined],
+      [
+        'with a pending check',
+        autopilot,
+        {},
+        [{ ...pr, checks: [{ name: 'test', state: 'pending' }], threads: [] }],
+        undefined
+      ],
+      [
+        'after its pull request merged',
+        autopilot,
+        { mergedAt: '2026-10-24T11:00:00Z' },
+        undefined,
+        undefined
+      ],
+      ['with its ticket in Done', autopilot, {}, undefined, [ticket({ status: 'Done' })]]
+    ])("doesn't stall %s", async (_, over, own, prs, tickets) => {
+      const t = await stalled(over, own, prs, tickets)
+      expect(t.orch.session('s1')!.stall?.reason).toBeUndefined()
+      expect(told(t)).toEqual([])
+    })
+
+    it('clears the stall when the session runs again', async () => {
+      const t = await stalled()
+      t.emit('s1', 'running')
+      expect(t.orch.session('s1')!.stall).toBeUndefined()
+      t.emit('s1', 'needsYou')
+      expect(t.orch.session('s1')!.stall).toEqual({ since: '2026-10-24T12:10:00.000Z' })
+    })
+  })
+
   describe('pull request gate', () => {
     const gated = async (
       own: Partial<SessionRecord> = {},

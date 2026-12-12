@@ -540,6 +540,15 @@ refusal, a notification title, or a format example.
 - When that pull request is ready but the worktree's files stay different from its head commit
   for 2 minutes at **Needs you**, such as with an untracked file, Sandtable notifies you one time
   per head commit: "Can't merge octo/shop#12: the worktree's files differ from the pushed commit".
+- A live ticket session in an Autopilot project that stays at **Needs you** for 10 minutes shows
+  **Stalled** with how long it has waited, on its card, in the ticket view, and in the sidebar. A
+  sync marks it, a failed sync included, and the state ends when the session leaves **Needs you**.
+- A stalled card gives the reason and what you can do, with **Open session**: Claude asks you
+  something, the token cap, the review stopped after 3 rounds, the worktree's files differ from
+  the pushed commit, "Sandtable can't sync: <error>", or else "No activity for 10 minutes".
+- Each stall notifies you one time, as "Stalled: shop#147" with the reason. A session with a
+  pending check, a merged pull request, or a ticket in **Done** never stalls, and Sandtable sends,
+  merges, and changes nothing because of a stall.
 - When a repo fails that check, its sessions get no merge rule, and the **Review** step says
   why under **Autopilot**. A required review isn't needed, so without one nobody reads the code.
 

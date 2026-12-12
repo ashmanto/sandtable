@@ -86,6 +86,7 @@ export type SyncContext = {
   autopilot: (projectId: string) => void
   autoOn: (s: SessionRecord) => boolean
   autoPrFindings: (s: SessionRecord) => Promise<void>
+  stalls: (projectId: string, failed: string | null) => void
 }
 
 /** Ticket syncs, the merge scan, and card moves. */
@@ -207,6 +208,7 @@ export function createSync(ctx: SyncContext): SyncApi {
       failed = (err as Error).message
       setError(projectId, failed)
     }
+    ctx.stalls(projectId, failed)
     changed(projectId)
     return failed
   }

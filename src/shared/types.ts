@@ -269,7 +269,11 @@ export type SessionRecord = {
   autoReview?: AutoReview
   reviews?: ReviewCount
   reviewRounds?: ReviewRound[]
+  stall?: Stall
 }
+
+/** When a session entered Needs you and, once Autopilot calls it stalled, why and what you can do. */
+export type Stall = { since: string; reason?: string; next?: string }
 
 /** An automatic review round; `at` is the absolute conversation entry index it started at. */
 export type ReviewRound = {

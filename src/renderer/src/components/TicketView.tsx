@@ -34,6 +34,7 @@ import {
   elsewhereOf,
   isDoneOpen,
   isLive,
+  shownStateOf,
   ticketActions,
   ticketSessions,
   type TicketAction
@@ -866,7 +867,11 @@ export function TicketView({
         {session && (
           <>
             {!blocked && (
-              <SessionBadge state={doneOpen ? 'doneOpen' : session.state} stop={session.stop} />
+              <SessionBadge
+                state={doneOpen ? 'doneOpen' : shownStateOf(session)}
+                stop={session.stop}
+                stall={session.stall}
+              />
             )}
             {!doneOpen && (
               <ClearNeedsYou session={session} run={run} disabled={pending} icon={narrow} />

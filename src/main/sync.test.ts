@@ -56,7 +56,8 @@ const build = (
     onSync: () => undefined,
     autoOn: () => false,
     autoPrFindings: async () => undefined,
-    autopilot: () => undefined
+    autopilot: () => undefined,
+    stalls: () => undefined
   })
   return { sync, tracker, synced, setStartFailures }
 }

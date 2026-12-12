@@ -6,6 +6,7 @@ import {
   repoName,
   sessionRepo,
   sessionRepos,
+  shownStateOf,
   STATE_LABELS,
   ticketActions,
   tokenCapOf
@@ -153,5 +154,14 @@ describe('previousExtras', () => {
       previousExtras(repos, { worktrees: [], checkout: '/r/a' } as unknown as SessionRecord, 'o/b')
     ).toEqual([])
     expect(previousExtras(repos, undefined, 'o/b')).toEqual([])
+  })
+})
+
+describe('shownStateOf', () => {
+  it('is stalled only at Needs you with a reason', () => {
+    const stall = { since: '2026-10-24T12:00:00.000Z', reason: 'No activity for 10 minutes' }
+    expect(shownStateOf({ state: 'needsYou', stall })).toBe('stalled')
+    expect(shownStateOf({ state: 'needsYou', stall: { since: stall.since } })).toBe('needsYou')
+    expect(shownStateOf({ state: 'running', stall })).toBe('running')
   })
 })

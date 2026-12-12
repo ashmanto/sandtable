@@ -611,7 +611,7 @@ export function TicketCard({
           dragHandle?.onKeyDown?.(e)
           if (e.key === 'Enter' && e.target === e.currentTarget) onOpen()
         }}
-        className={cardClass}
+        className={cn(cardClass, state === 'stalled' && 'inset-ring-danger')}
       >
         {ticket.parent && !hideParent && <ParentLine parent={ticket.parent} refs={refs} arrow />}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-3">
@@ -626,7 +626,7 @@ export function TicketCard({
             {done && ticket.mergedPr && <MergedMark url={ticket.mergedPr} />}
             {!done && ticket.prStage && <PrStageMark stage={ticket.prStage} />}
             {state && session && <ModelName model={session.model} />}
-            {state && <SessionBadge state={state} stop={session?.stop} />}
+            {state && <SessionBadge state={state} stop={session?.stop} stall={session?.stall} />}
             {ticket.assignees.length > 0 && <Assignees people={ticket.assignees} />}
           </span>
         </div>
@@ -699,6 +699,23 @@ export function TicketCard({
             </span>
           ))}
         </p>
+        {state === 'stalled' && session?.stall?.reason && (
+          <div className="mt-1 flex flex-col items-start gap-1.5 rounded-md bg-danger-soft p-2 text-xs">
+            <p className="font-medium text-fg">{session.stall.reason}</p>
+            {session.stall.next && <p className="text-fg-2">{session.stall.next}</p>}
+            <Button
+              variant="outline"
+              size="xs"
+              className="h-5"
+              onClick={(e) => {
+                e.stopPropagation()
+                onOpen()
+              }}
+            >
+              Open session
+            </Button>
+          </div>
+        )}
         {!startable && <p className="text-xs text-danger">Repo not in this project</p>}
         {message && (
           <p className={cn('text-xs', message.danger ? 'text-danger' : 'text-fg-2')}>

@@ -57,6 +57,38 @@ describe('TicketCard usage', () => {
     expect(api.tickets.usage).toHaveBeenCalledWith(project.id, t.key)
   })
 
+  it('shows why a stalled session waits, what you can do, and a button that opens it', async () => {
+    const onOpen = vi.fn()
+    const stalled = session(t.key, {
+      state: 'needsYou',
+      stall: {
+        since: new Date(Date.now() - 34 * 60_000).toISOString(),
+        reason: 'The review stopped after 3 rounds',
+        next: "Claude can't push or open the pull request."
+      }
+    })
+    render(
+      <TicketCard
+        project={project}
+        ticket={t}
+        session={stalled}
+        state="stalled"
+        done={false}
+        onFolderFixed={vi.fn()}
+        onSetUp={vi.fn()}
+        tickets={[]}
+        onOpenTicket={vi.fn()}
+        stateOf={() => undefined}
+        onOpen={onOpen}
+      />
+    )
+    expect(screen.getByText('Stalled · 34 min')).toBeInTheDocument()
+    expect(screen.getByText('The review stopped after 3 rounds')).toBeInTheDocument()
+    expect(screen.getByText("Claude can't push or open the pull request.")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Open session' }))
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
   it('marks the estimate when a model has no price', async () => {
     vi.mocked(api.tickets.usage).mockResolvedValue({
       usage: [opus, { ...opus, model: 'x', price: null }],

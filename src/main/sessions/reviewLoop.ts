@@ -10,11 +10,12 @@ import type {
   ReviewRound,
   SessionRecord,
   SessionState,
+  Stall,
   Ticket
 } from '../../shared/types'
 import { AUTO_CHECK_SENDS, AUTO_REVIEW_ROUNDS } from '../../shared/types'
 import { anchorLine, findingsMessage } from '../../shared/findings'
-import { autoReviewOn, sessionRepo, sessionRepos } from '../../shared/sessions'
+import { STALL_MS, autoReviewOn, sessionRepo, sessionRepos } from '../../shared/sessions'
 import { sameRepo, type Service } from '../../shared/repo'
 import { sessionDraft } from '../../shared/drafts'
 import type { Orchestrator, OrchestratorDeps } from '../orchestrator'
@@ -77,6 +78,11 @@ type ReviewLoop = Pick<
   untouched(s: SessionRecord): Promise<boolean>
   syncGate(s: SessionRecord): Promise<void>
   continueAfterLimit(s: SessionRecord): Promise<void>
+  stallOf(
+    s: SessionRecord,
+    asking: boolean,
+    syncError: string | null
+  ): Promise<Required<Omit<Stall, 'since'>> | null>
 }
 
 /** Builds the review loop over the orchestrator's sessions and stored findings. */
@@ -513,8 +519,10 @@ export function createReviewLoop(ctx: {
 
   const addingPr = new Set<string>()
   const again = new Set<string>()
+  const lastRead = new Map<string, PrsOf>()
   const addPrFindings = async (s: SessionRecord): Promise<void> => {
     const read = await pullRequestsOf(s)
+    lastRead.set(s.id, read)
     const prs = read.flatMap((w) => w.prs)
     const add = async (ref: string, read: () => Promise<Finding>): Promise<void> => {
       if (!autoOn(s) || s.autoReview?.added?.includes(ref)) return
@@ -607,6 +615,34 @@ export function createReviewLoop(ctx: {
         'limitReached',
         () => s.continuedFor === at
       )
+    },
+
+    async stallOf(s, asking, syncError) {
+      if (asking) return { reason: 'Claude asks you something', next: 'Answer in the session.' }
+      if (s.capped)
+        return { reason: 'The session reached its token cap', next: 'Raise the cap to continue.' }
+      if (autoOn(s) && s.autoReview?.stopped === 'rounds')
+        return {
+          reason: `The review stopped after ${AUTO_REVIEW_ROUNDS} rounds`,
+          next: "Claude can't push or open the pull request. Turn Automatic review off and on to review the work again."
+        }
+      if (unmatched.get(s.id)?.told)
+        return {
+          reason: "The worktree's files differ from the pushed commit",
+          next: "The pull request can't merge. Commit or remove the extra files."
+        }
+      if (syncError)
+        return {
+          reason: `Sandtable can't sync: ${redact(oneLine(syncError))}`,
+          next: 'Autopilot does nothing until a sync works.'
+        }
+      const read = lastRead.get(s.id) ?? (await pullRequestsOf(s).catch(() => []))
+      if (read.some((w) => w.prs.some((pr) => pr.checks.some((c) => c.state === 'pending'))))
+        return null
+      return {
+        reason: `No activity for ${STALL_MS / 60_000} minutes`,
+        next: 'Open the session to see where it stands.'
+      }
     },
 
     async autoRound(s) {
