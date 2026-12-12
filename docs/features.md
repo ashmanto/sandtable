@@ -524,6 +524,8 @@ refusal, a notification title, or a format example.
   GitHub repo.
 - In an Autopilot project, a ticket session's rules tell it to open its pull request against the
   repo's default branch with `--base`. Pull requests in its other repos wait for you.
+- When the session gets a merge rule, its rules also tell it to commit, push, and open the pull
+  request without asking you once the work is done and its checks pass locally.
 - Each start and resume reads the ticket's repo settings and picks squash, then merge commit,
   then rebase, as the settings and rulesets allow. Rulesets GitHub won't show, with HTTP 403 or
   404, count as none.

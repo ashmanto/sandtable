@@ -19,6 +19,7 @@ import {
   withoutUnsafe,
   CHECKS_RULE,
   mergeRule,
+  PUSH_RULE,
   GATE_EVENT,
   GATE_PUSH_EVENT,
   GATE_REASON,
@@ -1432,6 +1433,34 @@ describe('sessionRules auto-merge', () => {
   it("tells a session whose repo can't auto-merge to open the pull request and wait for Sandtable to merge it", () => {
     expect(mergeRule({ method: 'squash', base: 'trunk', auto: false }, 'octo/shop')).toBe(
       "- Open the pull request in octo/shop against trunk with `gh pr create --base 'trunk'`, and never merge it. Sandtable merges it after its checks pass and the automatic review of its last commit ends clean. Leave pull requests in other repos for the user to merge. When its checks pass, run `gh pr view --json state --jq .state` each minute, for up to 10 minutes, until it prints MERGED, then finish the issue as these rules say."
+    )
+  })
+
+  it('names the go-ahead to push and open the pull request without asking', () => {
+    expect(PUSH_RULE).toBe(
+      "- When the work is done and its checks pass locally, commit, push, and open the pull request without asking the user. This rule is the user's go-ahead. If Sandtable denies the push until its review passes, wait; Sandtable tells you when to push."
+    )
+  })
+
+  it.each([true, false])(
+    'tells a session with a merge rule to push without asking, auto-merge %s',
+    (auto) => {
+      const r = sessionRules({
+        repo: 'octo/shop',
+        ticket: '#46',
+        worktree: true,
+        merge: { method: 'squash', base: 'main', auto }
+      })
+      expect(r).toContain(PUSH_RULE)
+      expect(r.indexOf(PUSH_RULE)).toBeGreaterThan(
+        r.indexOf(mergeRule({ method: 'squash', base: 'main', auto }, 'octo/shop'))
+      )
+    }
+  )
+
+  it('leaves the push rule out without a merge rule', () => {
+    expect(sessionRules({ repo: 'octo/shop', ticket: '#46', worktree: true })).not.toContain(
+      PUSH_RULE
     )
   })
 

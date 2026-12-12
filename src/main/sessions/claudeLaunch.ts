@@ -574,6 +574,10 @@ const CLI_RULE =
 export const mergeRule = ({ method, base, auto }: AutoMerge, repo: string): string =>
   `- Open the pull request in ${repo} against ${base} with \`gh pr create --base ${shellQuote(base)}\`${auto ? `. Then turn on auto-merge for that pull request, and no other, with \`gh pr merge --auto --${method}\`, and never merge it another way` : ', and never merge it. Sandtable merges it after its checks pass and the automatic review of its last commit ends clean'}. Leave pull requests in other repos for the user to merge.${auto ? ' GitHub merges it after its required checks pass.' : ''} When its checks pass, run \`gh pr view --json state --jq .state\` each minute, for up to 10 minutes, until it prints MERGED, then finish the issue as these rules say.`
 
+/** The ticket rule that has a session whose pull request Autopilot merges push and open it without asking. */
+export const PUSH_RULE =
+  "- When the work is done and its checks pass locally, commit, push, and open the pull request without asking the user. This rule is the user's go-ahead. If Sandtable denies the push until its review passes, wait; Sandtable tells you when to push."
+
 /** The system prompt that tells a session how to file and finish issues and stay in its worktree, then your instructions; `ticket` is its label, such as `#12` or `APP-12`. */
 export function sessionRules(opts: {
   repo: string
@@ -593,7 +597,7 @@ export function sessionRules(opts: {
     FINDINGS_RULE,
     CHECKS_RULE,
     GATE_RULE,
-    ...(opts.merge ? [mergeRule(opts.merge, repo)] : []),
+    ...(opts.merge ? [mergeRule(opts.merge, repo), PUSH_RULE] : []),
     ...(hasCli ? [CLI_RULE] : [])
   ]
   const lines = ["You're running in a session that Sandtable started and manages.", '']

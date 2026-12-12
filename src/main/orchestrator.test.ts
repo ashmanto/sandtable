@@ -58,7 +58,8 @@ import {
   STATUS_SCRIPT,
   GATE_SCRIPT,
   CHECKS_RULE,
-  mergeRule
+  mergeRule,
+  PUSH_RULE
 } from './sessions/claudeLaunch'
 import { compactText, prepareText } from '../shared/compact'
 import { ANSWERED_EVENT, IDLE_EVENT, stateFromEvent, STOPPED_EVENT } from './sessions/hookEvents'
@@ -498,6 +499,7 @@ describe('auto-merge rule', () => {
     const { rules, t } = await started({ autopilot: true })
     expect(t.deps.autoMerge).toHaveBeenCalledWith('octo/shop')
     expect(rules).toContain(mergeRule({ method: 'squash', base: 'main', auto: true }, 'octo/shop'))
+    expect(rules).toContain(PUSH_RULE)
     expect(gateCommand(t)).toContain(' push ')
   })
 
