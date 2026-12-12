@@ -781,6 +781,7 @@ export function createReviewLoop(ctx: {
         else if (gated) delete auto.pushWanted
         if (!high.length) auto.stopped = 'clean'
         else if (auto.rounds >= AUTO_REVIEW_ROUNDS) auto.stopped = 'rounds'
+        if (gated && high.length && !auto.stopped) auto.gateFrom = from
         await persist()
         changed(s.projectId)
         const ids = high.map((f) => f.id)

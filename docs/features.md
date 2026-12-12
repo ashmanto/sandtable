@@ -993,6 +993,8 @@ refusal, a notification title, or a format example.
   sends of pull request findings.
 - The denial tells Claude to end its turn and wait, and a round runs at **Needs you** without an
   open pull request. In an Autopilot project, a sync also runs a round that a turn end skipped.
+- When that round sends **High** findings, the denied command stays waiting: the next turn end
+  with changed files runs the next round, without Claude trying again.
   For changed files, it counts rounds from 1 again after a clean stop, and runs none after a stop
   at 3 rounds.
 - The gate opens when the last round reviewed the files as they are now, uncommitted and

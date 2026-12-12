@@ -2376,6 +2376,36 @@ describe('automatic review', () => {
       expect(gateOf(t)).toBe('tree2\n')
     })
 
+    it('reviews the fix for a denied push whose round sent a High, without another push', async () => {
+      const { t, deny } = await gated()
+      t.deps.claude.print.mockResolvedValueOnce(reply('high'))
+      deny(true)
+      await endTurn(t, 1)
+      await vi.waitFor(async () =>
+        expect((await t.orch.findings('s1')).findings[0]?.sentAt).toBeDefined()
+      )
+      t.deps.fingerprint.mockResolvedValue('tree2\n')
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.orch.session('s1')?.reviewRounds?.[1]?.endedAt).toBeDefined())
+      expect((await auto(t))?.rounds).toBe(2)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+    })
+
+    it("doesn't review again after a High round when the files didn't change", async () => {
+      const { t, deny } = await gated()
+      t.deps.claude.print.mockResolvedValueOnce(reply('high'))
+      deny(true)
+      await endTurn(t, 1)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await settle()
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await settle()
+      expect(t.deps.claude.print).toHaveBeenCalledTimes(1)
+    })
+
     it("doesn't run a round on a gate event for files it already reviewed", async () => {
       const { t, deny } = await gated()
       deny()
