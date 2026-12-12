@@ -193,7 +193,7 @@ export type OrchestratorDeps = {
   githubViewer(): Promise<string>
   githubReposOf(path: string): Promise<string[]>
   pullRequests(repo: string, branch: string): Promise<PullRequestState[]>
-  fingerprint(script: string, trees: [string, string][]): Promise<string>
+  fingerprint(script: string, trees: [string, string][], tracked?: boolean): Promise<string>
   failedLog(repo: string, jobId: number): Promise<string>
   /** How an Autopilot ticket session's pull request in repo merges, or why it can't. */
   autoMerge(repo: string): Promise<AutoMerge | { problem: string }>
@@ -1100,8 +1100,8 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       )
     },
     entryCount: (sessionId) => liveView.entryCount(sessionId),
-    fingerprint: async (s) =>
-      deps.fingerprint(gateScript, await treesOf(s.worktrees, repoPathsOf(s))),
+    fingerprint: async (s, tracked = false) =>
+      deps.fingerprint(gateScript, await treesOf(s.worktrees, repoPathsOf(s)), tracked),
     gateFile: (id) => gateFile(id),
     roundStarted: (s, ticketKey) => {
       if (s.state !== 'needsYou' || s.asking || s.capped) return false

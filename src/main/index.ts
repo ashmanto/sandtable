@@ -387,7 +387,7 @@ async function start(): Promise<void> {
     githubStamp: (board, repos) => changeStamp(github.gql, board, repos),
     githubReposOf,
     pullRequests: (repo, branch) => fetchPullRequests(github.gql, repo, branch),
-    fingerprint: (script, trees) => fingerprintTrees(run, script, trees),
+    fingerprint: (script, trees, tracked) => fingerprintTrees(run, script, trees, tracked),
     failedLog: (repo, jobId) => failedLog(run, tools.paths.gh ?? 'gh', repo, jobId),
     autoMerge: (repo) => autoMerge(run, tools.paths.gh ?? 'gh', repo),
     mergePullRequest: (repo, number, method, head) =>

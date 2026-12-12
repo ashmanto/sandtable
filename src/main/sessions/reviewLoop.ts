@@ -111,7 +111,7 @@ export function createReviewLoop(ctx: {
   entryCount: (sessionId: string) => Promise<number>
   roundStarted: (s: SessionRecord, ticketKey: string) => boolean
   roundEnded: (s: SessionRecord, quiet: boolean) => void
-  fingerprint: (s: SessionRecord) => Promise<string>
+  fingerprint: (s: SessionRecord, tracked?: boolean) => Promise<string>
   gateFile: (id: string) => string
 }): ReviewLoop {
   const { deps, now, persist, changed, sessionById, projectById, assertCurrent } = ctx
@@ -473,7 +473,8 @@ export function createReviewLoop(ctx: {
     if (gate === null || gate === 'open') return
     const found = await deps.autoMerge(repo)
     if (!('method' in found) || found.auto) return
-    const pr = ready.find(({ pr, line }) => gate.split('\n')[line] === pr.tree)?.pr
+    const tracked = (await ctx.fingerprint(s, true).catch(() => '')).split('\n')
+    const pr = ready.find(({ pr, line }) => tracked[line] === pr.tree)?.pr
     if (!pr) return tellUnmatched(s, repo, ready[0].pr)
     unmatched.delete(s.id)
     if (pr.base === found.base) return { repo, pr, method: found.method }

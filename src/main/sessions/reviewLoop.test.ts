@@ -2294,9 +2294,11 @@ describe('automatic review', () => {
       await endTurn(t, 1)
       await vi.waitFor(async () => expect(await gateState(t)).toBe('open'))
       expect(gateOf(t)).toBe('tree\n')
-      expect(t.deps.fingerprint).toHaveBeenCalledWith(join(t.dataDir, 'gate.sh'), [
-        ['', t.orch.session('s1')!.worktrees[0]]
-      ])
+      expect(t.deps.fingerprint).toHaveBeenCalledWith(
+        join(t.dataDir, 'gate.sh'),
+        [['', t.orch.session('s1')!.worktrees[0]]],
+        false
+      )
     })
 
     it("doesn't run a round or fingerprint without a gate event or a pull request", async () => {
@@ -2857,6 +2859,15 @@ describe('automatic review', () => {
           expect.anything()
         )
         error.mockRestore()
+      })
+
+      it("merges when only files git doesn't track differ from the pull request", async () => {
+        const t = await reviewed(autopilot, [ready], {}, 'untracked\n')
+        t.deps.fingerprint.mockImplementation(async (_script, _trees, tracked) =>
+          tracked ? 'tree\n' : 'untracked\n'
+        )
+        await settled(t)
+        expect(merges(t)).toHaveLength(1)
       })
 
       it("tells you one time when a ready pull request's files stay different from the reviewed ones", async () => {

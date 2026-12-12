@@ -320,11 +320,12 @@ printf '%s │ $%.2f │ +%s −%s\\n' "$out" "\${cost:-0}" "\${add:-0}" "\${del
 export async function fingerprintTrees(
   run: RunFn,
   script: string,
-  trees: string[][]
+  trees: string[][],
+  tracked = false
 ): Promise<string> {
   const { stdout, code } = await run(
     '/bin/sh',
-    [script, 'fingerprint', ...trees.flat()],
+    [script, tracked ? 'tracked' : 'fingerprint', ...trees.flat()],
     undefined,
     120_000
   )
@@ -349,7 +350,7 @@ const GATE_OUTPUT = JSON.stringify({
   }
 })
 
-/** The `sh` script that prints a tree hash per worktree (`fingerprint <git dir> <worktree>...`), or as a PreToolUse hook (`hook|push <gate file> <events file> <git dir> <worktree>...`) denies a pull request command, and in `push` mode a `git push`, unless the gate file holds `open` or those hashes. */
+/** The `sh` script that prints a tree hash per worktree (`fingerprint <git dir> <worktree>...`, or `tracked` to leave out untracked files), or as a PreToolUse hook (`hook|push <gate file> <events file> <git dir> <worktree>...`) denies a pull request command, and in `push` mode a `git push`, unless the gate file holds `open` or those hashes. */
 export const GATE_SCRIPT = String.raw`export LC_ALL=C
 print() {
   while [ $# -ge 2 ]; do
@@ -360,7 +361,7 @@ print() {
       mkdir "$d/objects" && cd "$w" || exit 1
       [ ! -f "$g/index" ] || cp -p "$g/index" "$d/index" || exit 1
       export GIT_INDEX_FILE="$d/index" GIT_OBJECT_DIRECTORY="$d/objects" GIT_ALTERNATE_OBJECT_DIRECTORIES="$o"
-      git --git-dir="$g" --work-tree="$w" -c core.fsmonitor=false add -A &&
+      git --git-dir="$g" --work-tree="$w" -c core.fsmonitor=false add "$add" &&
         git --git-dir="$g" --work-tree="$w" -c core.fsmonitor=false write-tree
     ) 2>/dev/null
     c=$?
@@ -369,8 +370,10 @@ print() {
     echo "$h"
   done
 }
+add=-A
 case $1 in
   fingerprint) shift; print "$@"; exit ;;
+  tracked) shift; add=-u; print "$@"; exit ;;
   hook|push) mode=$1; gate=$2; events=$3; shift 3 ;;
   *) exit 0 ;;
 esac

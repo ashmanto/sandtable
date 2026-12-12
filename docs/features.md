@@ -535,7 +535,7 @@ refusal, a notification title, or a format example.
   session's repo against the default branch, pinned with `--match-head-commit`, once per head
   commit. Without it, the session gets no merge rule.
 - It merges when every check on the head commit passes, no thread is unresolved, GitHub reports it
-  ready to merge, and the last review round ended clean on exactly that commit's files, at two
+  ready to merge, and the last review round ended clean on exactly that commit's files, untracked files aside, at two
   syncs at least 2 minutes apart. A failed merge notifies you with the reason.
 - When that pull request is ready but the worktree's files stay different from its head commit
   for 2 minutes at **Needs you**, such as with an untracked file, Sandtable notifies you one time

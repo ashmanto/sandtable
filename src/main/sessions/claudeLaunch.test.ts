@@ -1317,6 +1317,22 @@ describe('gate script', () => {
     expect(git(f.wt, 'status', '--porcelain')).toBe(' M a.txt\n?? new.txt\n')
   })
 
+  it('fingerprints only tracked and staged files in tracked mode', () => {
+    const f = fixture()
+    const head = git(f.wt, 'rev-parse', 'HEAD^{tree}')
+    const tracked = (): string =>
+      execFileSync('sh', [f.script, 'tracked', f.gd, f.wt], { encoding: 'utf8' })
+    writeFileSync(join(f.wt, 'stray.import'), 'x\n')
+    expect(tracked()).toBe(head)
+    expect(fingerprint(f.script, f.gd, f.wt)).not.toBe(head)
+    writeFileSync(join(f.wt, 'staged.txt'), 'y\n')
+    git(f.wt, 'add', 'staged.txt')
+    const staged = tracked()
+    expect(staged).not.toBe(head)
+    writeFileSync(join(f.wt, 'a.txt'), 'two\n')
+    expect(tracked()).not.toBe(staged)
+  })
+
   it("doesn't store files in the repo's objects or run its fsmonitor", () => {
     const f = fixture()
     const marker = join(f.dir, 'ran')
