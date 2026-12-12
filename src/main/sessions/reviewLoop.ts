@@ -680,7 +680,6 @@ export function createReviewLoop(ctx: {
           changed(s.projectId)
         }
         const stopped = s.autoReview?.stopped
-        const capped = (s.autoReview?.rounds ?? 0) >= AUTO_REVIEW_ROUNDS
         if (stopped === 'rounds' && gated) {
           autoOf(s).gateFrom = size
           await persist()
@@ -690,7 +689,7 @@ export function createReviewLoop(ctx: {
             `${pushed ? 'The push' : 'The pull request'} waits for you: the review stopped after ${AUTO_REVIEW_ROUNDS} rounds`
           )
         }
-        if (stopped === 'rounds' || (stopped === 'clean' && (!gated || capped))) return
+        if (stopped === 'rounds' || (stopped === 'clean' && !gated)) return
         if (!gated && !(await pullRequestsOf(s)).some((w) => w.prs.length)) return
         const fingerprint = await ctx.fingerprint(s).catch(() => undefined)
         if (gated && !fingerprint) {
@@ -718,7 +717,10 @@ export function createReviewLoop(ctx: {
         if (reviewing.has(s.id)) return
         if (gated) {
           auto.gateFrom = size
-          if (auto.stopped === 'clean') delete auto.stopped
+          if (auto.stopped === 'clean') {
+            delete auto.stopped
+            auto.rounds = 0
+          }
         }
         round = {
           ...(at !== undefined && { at }),
@@ -855,10 +857,7 @@ export function createReviewLoop(ctx: {
         ...(autoRunning.has(sessionId) && reviewing.has(sessionId) && { autoReviewing: true }),
         ...(s.autoReview?.held
           ? {
-              gate:
-                s.autoReview.stopped === 'rounds' || s.autoReview.rounds >= AUTO_REVIEW_ROUNDS
-                  ? ('capped' as const)
-                  : ('held' as const)
+              gate: s.autoReview.stopped === 'rounds' ? ('capped' as const) : ('held' as const)
             }
           : reviewedGates.has(sessionId) && { gate: 'open' as const })
       }

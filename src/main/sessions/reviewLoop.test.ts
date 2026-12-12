@@ -2280,6 +2280,13 @@ describe('automatic review', () => {
       (await t.orch.findings('s1')).gate
     const proposalIds = async (t: ReturnType<typeof setup>): Promise<string[]> =>
       (await t.orch.findings('s1')).findings.filter((f) => f.proposed).map((f) => f.id)
+    const nextBatch = async (t: ReturnType<typeof setup>): Promise<void> => {
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.orch.session('s1')?.reviewRounds?.[1]?.endedAt).toBeDefined())
+      await settle()
+      expect((await auto(t))?.rounds).toBe(1)
+    }
 
     it('opens after a clean round', async () => {
       const { t, deny } = await gated()
@@ -2353,7 +2360,7 @@ describe('automatic review', () => {
       expect((await auto(t))?.stopped).toBe('clean')
       t.deps.fingerprint.mockResolvedValue('tree2\n')
       deny()
-      await endTurn(t, 2)
+      await nextBatch(t)
       expect(t.deps.claude.print).toHaveBeenCalledTimes(2)
       expect(gateOf(t)).toBe('tree2\n')
     })
@@ -2469,16 +2476,20 @@ describe('automatic review', () => {
       expect(t.deps.claude.print).not.toHaveBeenCalled()
     })
 
-    it("doesn't clear a clean stop at the cap, and says how to open the gate", async () => {
+    it('starts a new batch at round 1 for a push blocked after a clean stop at the cap', async () => {
       const { t, deny } = await gated({
         autoReview: { on: true, rounds: 3, stopped: 'clean', fingerprint: 'old\n' }
       })
-      deny()
+      const release = held(t)
+      deny(true)
       t.emit('s1', 'running')
       t.emit('s1', 'needsYou')
-      await vi.waitFor(async () => expect(await gateState(t)).toBe('capped'))
-      expect(t.deps.claude.print).not.toHaveBeenCalled()
-      expect(gateOf(t)).toBeNull()
+      await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalled())
+      expect(await gateState(t)).toBe('held')
+      release()
+      await vi.waitFor(async () => expect(await gateState(t)).toBe('open'))
+      expect(t.orch.session('s1')?.reviewRounds?.map((r) => r.round)).toEqual([1])
+      expect(await auto(t)).toMatchObject({ rounds: 1, stopped: 'clean' })
     })
 
     it('stays closed after a failed round', async () => {
@@ -2550,7 +2561,7 @@ describe('automatic review', () => {
       await syncOnce(t)
       t.deps.fingerprint.mockResolvedValue('tree2\n')
       deny()
-      await endTurn(t, 2)
+      await nextBatch(t)
       await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
       await syncOnce(t)
       await t.orch.setAutoReview('s1', false)
@@ -2663,7 +2674,7 @@ describe('automatic review', () => {
       expect(t.saved().sessions[0].autoReview?.pushWanted).toBeUndefined()
       t.deps.fingerprint.mockResolvedValue('tree2\n')
       deny()
-      await endTurn(t, 2)
+      await nextBatch(t)
       await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
       await syncOnce(t)
       expect(pushes(t)).toBe(2)
@@ -2973,7 +2984,7 @@ describe('automatic review', () => {
       await endTurn(t, 1)
       t.deps.fingerprint.mockResolvedValue('tree2\n')
       deny()
-      await endTurn(t, 2)
+      await nextBatch(t)
       expect((await t.orch.findings('s1')).findings).toHaveLength(1)
     })
 
