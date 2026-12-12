@@ -473,8 +473,9 @@ export function createReviewLoop(ctx: {
     if (gate === null || gate === 'open') return
     const found = await deps.autoMerge(repo)
     if (!('method' in found) || found.auto) return
-    const tracked = (await ctx.fingerprint(s, true).catch(() => '')).split('\n')
-    const pr = ready.find(({ pr, line }) => tracked[line] === pr.tree)?.pr
+    const matching = (trees: string): PullRequestState | undefined =>
+      ready.find(({ pr, line }) => trees.split('\n')[line] === pr.tree)?.pr
+    const pr = matching(gate) ?? matching(await ctx.fingerprint(s, true).catch(() => ''))
     if (!pr) return tellUnmatched(s, repo, ready[0].pr)
     unmatched.delete(s.id)
     if (pr.base === found.base) return { repo, pr, method: found.method }

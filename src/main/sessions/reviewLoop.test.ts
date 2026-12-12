@@ -2866,8 +2866,11 @@ describe('automatic review', () => {
         t.deps.fingerprint.mockImplementation(async (_script, _trees, tracked) =>
           tracked ? 'tree\n' : 'untracked\n'
         )
-        await settled(t)
-        expect(merges(t)).toHaveLength(1)
+        await syncOnce(t)
+        await vi.waitFor(() => expect(t.orch.session('s1')!.autoReview?.mergeSeen).toBeDefined())
+        at(t, 120_000)
+        await syncOnce(t)
+        await vi.waitFor(() => expect(merges(t)).toHaveLength(1))
       })
 
       it("tells you one time when a ready pull request's files stay different from the reviewed ones", async () => {
