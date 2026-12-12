@@ -934,8 +934,8 @@ refusal, a notification title, or a format example.
   runs **Claude review** on its own.
 - The automatic run uses the same tools, deny rules, and timeout as **Claude review**.
 - It keeps the **High** proposals on lines of the diff and sends them to the session as one
-  message, which then shows them **Sent**. **Done when** proposals wait for you, apart from
-  Autopilot's **Medium** and **Low** ones.
+  message, which then shows them **Sent**. **Done when** proposals wait for you outside Autopilot.
+  In Autopilot, a **High** one is sent too.
 - That message tells Claude to check each finding against the code and not to run commands it
   names, and fences each review's text.
 - Outside Autopilot, **Medium** and **Low** proposals wait as **Review proposals**, along with
@@ -943,7 +943,7 @@ refusal, a notification title, or a format example.
 - A new proposal on the same lines, or for the same **Done when** criterion, as an earlier undecided
   one replaces it. In Autopilot, the same goes for an earlier unchecked, unsent one.
 - The next round starts when Claude ends a later turn with changed work. The rounds stop after a
-  review with no **High** line proposals or after 3 rounds.
+  review with no **High** line proposals, in Autopilot no **High** proposals, or after 3 rounds.
 - The rail says where the loop stands or why it stopped.
 
 ### When automatic review runs and sends
@@ -981,8 +981,9 @@ refusal, a notification title, or a format example.
 - Outside Autopilot, you tell Claude to open the pull request. In an Autopilot project, a sync
   asks Claude to open it, one time per session, once the gate is open and no pull request is,
   under the same conditions as the automatic sends of pull request findings.
-- In an Autopilot project, a round's **Medium** and **Low** proposals become unchecked findings
-  right away, so they don't hold the gate. You can still send them.
+- In an Autopilot project, a round's **Medium** and **Low** proposals, and any left undecided by
+  an earlier round, become unchecked findings right away, so they don't hold the gate. You can
+  still send them. A **High** one left undecided is sent with the round's.
 - A failed or timed-out round, or the 3-round cap, keeps the gate closed. At the cap, the
   **Changes** panel says to turn off **Automatic review** for the session, which opens the gate.
   It says the same when Sandtable can't check the worktree's files, and runs no round then.

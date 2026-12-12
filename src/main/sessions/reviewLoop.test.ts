@@ -2736,6 +2736,62 @@ describe('automatic review', () => {
       expect((await t.orch.findings('s1')).findings).toHaveLength(1)
     })
 
+    const leftFrom = async (severity: 'high' | 'medium'): Promise<ReturnType<typeof setup>> => {
+      const { t, deny } = await gated({}, autopilot)
+      t.deps.claude.print.mockResolvedValue(reply(severity))
+      const release = held(t)
+      deny()
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalled())
+      await t.orch.setAutoReview('s1', false)
+      release()
+      await vi.waitFor(() => expect(t.orch.session('s1')?.reviewRounds?.[0].endedAt).toBeDefined())
+      await settle()
+      expect(await proposalIds(t)).toHaveLength(1)
+      await t.orch.setAutoReview('s1', true)
+      t.deps.claude.print.mockResolvedValue(reply())
+      deny()
+      await endTurn(t, 1)
+      return t
+    }
+
+    it("releases an earlier round's undecided proposal at the next clean round in an Autopilot project", async () => {
+      const t = await leftFrom('medium')
+      expect(await proposalIds(t)).toEqual([])
+      expect((await t.orch.findings('s1')).findings.map((f) => f.checked)).toEqual([false])
+      expect((await auto(t))?.stopped).toBe('clean')
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+    })
+
+    it("sends an earlier round's undecided High at the next round in an Autopilot project", async () => {
+      const t = await leftFrom('high')
+      expect(await proposalIds(t)).toEqual([])
+      expect((await t.orch.findings('s1')).findings[0].sentAt).toBeDefined()
+      expect((await auto(t))?.stopped).toBeUndefined()
+    })
+
+    it("sends a High unmet Done when criterion in an Autopilot project, so the round isn't clean", async () => {
+      const t = await ready({ autoReview: true, autopilot: true }, [
+        ticket({ body: 'Add a toggle.\n\n## Done when\n\n- A works' })
+      ])
+      await t.orch.sync('p1')
+      t.deps.claude.print.mockResolvedValue({
+        stdout: JSON.stringify({
+          is_error: false,
+          structured_output: {
+            findings: [],
+            unmet: [{ criterion: 'A works', severity: 'high', reason: 'Not done.' }]
+          }
+        }),
+        stderr: '',
+        code: 0
+      })
+      await endTurn(t, 1)
+      const [found] = (await t.orch.findings('s1')).findings
+      expect([found.title, !!found.proposed, !!found.sentAt]).toEqual(['A works', false, true])
+      expect((await auto(t))?.stopped).toBeUndefined()
+    })
+
     it('leaves a removed session alone when the project changes', async () => {
       const { t } = await gated({ removedAt: '2026-11-04T00:00:00.000Z' })
       const p = (await t.orch.listProjects()).find((x) => x.id === 'p1')!

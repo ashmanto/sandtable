@@ -672,10 +672,16 @@ export function createReviewLoop(ctx: {
         auto.rounds += 1
         auto.reviewed = hash
         if (fingerprint) auto.fingerprint = fingerprint
-        const high = proposals.filter((f) => f.severity === 'high' && f.path)
+        const autopilot = projectById(s.projectId).autopilot
+        const undecided = autopilot
+          ? ctx
+              .findings()
+              .filter((f) => f.sessionId === s.id && f.source === 'review' && f.proposed)
+          : proposals
+        const high = undecided.filter((f) => f.severity === 'high' && (autopilot || f.path))
         for (const f of high) delete f.proposed
-        if (projectById(s.projectId).autopilot) {
-          const kept = proposals.filter((f) => f.severity !== 'high')
+        if (autopilot) {
+          const kept = undecided.filter((f) => f.severity !== 'high')
           for (const f of kept) {
             delete f.proposed
             f.checked = false
