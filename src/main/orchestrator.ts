@@ -949,8 +949,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       onSync: (...a) => onSync(...a),
       autopilot: (projectId) => {
         for (const s of sessions)
-          if (s.projectId === projectId && isLive(s))
+          if (s.projectId === projectId && isLive(s)) {
             void reviewLoop.continueAfterLimit(s).catch(() => undefined)
+            void reviewLoop.retryRound(s).catch(() => undefined)
+          }
         void autopilot.run(projectId).catch(() => undefined)
       },
       autoOn: (s) => reviewLoop.autoOn(s),

@@ -2423,6 +2423,52 @@ describe('automatic review', () => {
       await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
     })
 
+    it('runs the round a draft skipped for a blocked push at the next sync after it clears', async () => {
+      const { t, deny } = await gated({}, { autopilot: true })
+      t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+      deny(true)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.deps.draft).toHaveBeenCalledWith(sessionDraft('s1')))
+      await settle()
+      expect(t.deps.claude.print).not.toHaveBeenCalled()
+      t.deps.draft.mockResolvedValue(null)
+      await syncOnce(t)
+      await vi.waitFor(async () => expect((await auto(t))?.rounds).toBe(1))
+    })
+
+    it('runs a round for a push blocked during the last round at the next sync after it', async () => {
+      const { t, deny } = await gated({}, { autopilot: true })
+      const release = held(t)
+      deny(true)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalledTimes(1))
+      t.deps.fingerprint.mockResolvedValue('tree2\n')
+      deny(true)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await settle()
+      release()
+      await vi.waitFor(async () => expect((await auto(t))?.rounds).toBe(1))
+      await settle()
+      expect(t.deps.claude.print).toHaveBeenCalledTimes(1)
+      await syncOnce(t)
+      await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalledTimes(2))
+    })
+
+    it('reads no pull requests and runs no round at a sync without a blocked push', async () => {
+      const { t } = await gated({}, { autopilot: true })
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await syncOnce(t)
+      const reads = t.deps.pullRequests.mock.calls.length
+      await syncOnce(t)
+      await settle()
+      expect(t.deps.pullRequests).toHaveBeenCalledTimes(reads + 1)
+      expect(t.deps.claude.print).not.toHaveBeenCalled()
+    })
+
     it("doesn't clear a clean stop at the cap, and says how to open the gate", async () => {
       const { t, deny } = await gated({
         autoReview: { on: true, rounds: 3, stopped: 'clean', fingerprint: 'old\n' }

@@ -70,6 +70,7 @@ type ReviewLoop = Pick<
   | 'setAutoReview'
 > & {
   autoRound(s: SessionRecord): Promise<void>
+  retryRound(s: SessionRecord): Promise<void>
   autoPrFindings(s: SessionRecord): Promise<void>
   autoOn(s: SessionRecord): boolean
   inRound(sessionId: string): boolean
@@ -149,6 +150,8 @@ export function createReviewLoop(ctx: {
       ).length
   const gates = new Map<string, Promise<void>>()
   const scanned = new Map<string, number>()
+  const gateFrom = (s: SessionRecord): number =>
+    Math.max(s.autoReview?.gateFrom ?? 0, scanned.get(s.id) ?? 0)
   const reviewedGates = new Set<string>()
   const gateText = async (s: SessionRecord): Promise<string | null> => {
     if (!autoOn(s)) return 'open'
@@ -646,6 +649,11 @@ export function createReviewLoop(ctx: {
       }
     },
 
+    async retryRound(s) {
+      if (s.state !== 'needsYou' || !autoOn(s) || autoRunning.has(s.id)) return
+      if (await hasEvent(s.eventsFile, 'SandtableGate', gateFrom(s))) await loop.autoRound(s)
+    },
+
     async autoRound(s) {
       const { ticketKey } = s
       if (!autoOn(s) || !ticketKey || autoRunning.has(s.id)) return
@@ -662,7 +670,7 @@ export function createReviewLoop(ctx: {
         await assertSendable(s)
         if (await drafted(s)) return
         const size = await eventsSize(s.eventsFile)
-        const from = Math.max(s.autoReview?.gateFrom ?? 0, scanned.get(s.id) ?? 0)
+        const from = gateFrom(s)
         const gated = await hasEvent(s.eventsFile, 'SandtableGate', from)
         const pushed = gated && (await hasEvent(s.eventsFile, 'SandtablePushGate', from))
         if (!gated) scanned.set(s.id, size)
