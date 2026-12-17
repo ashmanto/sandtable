@@ -7,6 +7,12 @@ import { HeaderFrame } from '@/lib/headerFrame'
 import { adhoc, fakeSandtable, onPhone, project } from '../test/fixtures'
 import { SessionView } from './SessionView'
 
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
+
 vi.mock('./Terminal', () => ({
   Terminal: ({ sessionId }: { sessionId: string }) => <div data-testid="terminal">{sessionId}</div>
 }))
@@ -381,8 +387,14 @@ describe('SessionView', () => {
 })
 
 describe('SessionView on a phone', () => {
-  beforeEach(() => onPhone())
-  afterEach(() => vi.unstubAllGlobals())
+  beforeEach(() => {
+    onPhone()
+    web.on = true
+  })
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
 
   const header = (): HTMLElement =>
     screen.getByRole('button', { name: 'Back to board' }).closest('header')!

@@ -21,6 +21,12 @@ import { refineMessage, setStartFailures } from '@/hooks/startFlow'
 import { folderError } from '../../../shared/repo'
 import { TicketCard } from './TicketCard'
 
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
+
 vi.mock('./Terminal', () => ({
   Terminal: ({ sessionId }: { sessionId: string }) => <div data-testid="terminal">{sessionId}</div>
 }))
@@ -2019,8 +2025,14 @@ describe('TicketView sub-issues', () => {
 })
 
 describe('TicketView on a phone', () => {
-  beforeEach(() => onPhone())
-  afterEach(() => vi.unstubAllGlobals())
+  beforeEach(() => {
+    onPhone()
+    web.on = true
+  })
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
 
   const header = (): HTMLElement =>
     screen.getByRole('button', { name: 'Back to board' }).closest('header')!

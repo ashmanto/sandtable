@@ -1,10 +1,16 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
 import type { Routine, RoutineProposal, Step } from '../../../shared/types'
-import { fakeSandtable, project } from '../test/fixtures'
+import { fakeSandtable, onPhone, project } from '../test/fixtures'
 import { RoutineEditor } from './RoutineEditor'
+
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
 
 let api: SandtableApi
 
@@ -823,5 +829,31 @@ describe('RoutineEditor', () => {
     )
     await userEvent.type(field, '(npm outdated)')
     expect(field).toHaveAccessibleDescription(/^One permission rule per line/)
+  })
+})
+
+describe('RoutineEditor on a phone', () => {
+  beforeEach(() => {
+    fakeSandtable()
+    onPhone()
+    web.on = true
+  })
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
+
+  it('stacks the form over the chat at the full width, and scrolls Model and Effort sideways', () => {
+    render(<RoutineEditor project={project} onClose={vi.fn()} />)
+    const body = screen.getByRole('dialog').querySelector('[data-slot=dialog-body]')!
+    expect(body).toHaveClass('flex-col')
+    const form = body.firstElementChild!
+    expect(form).toHaveClass('w-full')
+    expect(form).not.toHaveClass('w-112')
+    for (const name of ['Model', 'Effort']) {
+      const group = screen.getByRole('radiogroup', { name })
+      expect(group).toHaveClass('overflow-x-auto')
+      expect(group.parentElement).toHaveClass('min-w-0')
+    }
   })
 })

@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
+import { isWeb } from '@/lib/webTransport'
 
 const PHONE = '(max-width: 559px)'
 
-/** Whether the viewport is narrower than the desk's smallest panel, so the app shows its phone layout; live. */
+/** Whether a browser's viewport is narrower than the desk's smallest panel, so the app shows its phone layout; live, and never in the Mac's window. */
 export function usePhone(): boolean {
   return useSyncExternalStore(
     (changed) => {
@@ -10,6 +11,6 @@ export function usePhone(): boolean {
       query.addEventListener('change', changed)
       return () => query.removeEventListener('change', changed)
     },
-    () => matchMedia(PHONE).matches
+    () => isWeb() && matchMedia(PHONE).matches
   )
 }

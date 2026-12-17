@@ -60,11 +60,11 @@
 }
 
 @media (max-width: 559px) {
-  html {
+  html[data-web] {
     -webkit-tap-highlight-color: transparent;
   }
   /* iOS zooms into a focused field under 16 px; unlayered, so it beats text utilities. */
-  :is(input, textarea, select) {
+  html[data-web] :is(input, textarea, select) {
     font-size: 16px;
   }
 }

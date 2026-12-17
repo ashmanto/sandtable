@@ -3,6 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { onPhone } from '../../test/fixtures'
 import { Dialog, DialogContent, DialogTitle } from './dialog'
 
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
+
 const open = (className?: string): void => {
   render(
     <Dialog open>
@@ -14,7 +20,10 @@ const open = (className?: string): void => {
 }
 
 describe('DialogContent', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
 
   it('centers a card on the desk with a 24 px close button', () => {
     open()
@@ -26,6 +35,7 @@ describe('DialogContent', () => {
 
   it('fills the screen on a phone, inside the safe areas, over any size the dialog sets', () => {
     onPhone()
+    web.on = true
     open('h-[min(640px,calc(100vh-2rem))] sm:max-w-[880px]')
     const dialog = screen.getByRole('dialog')
     expect(dialog).toHaveClass(
@@ -37,6 +47,7 @@ describe('DialogContent', () => {
 
   it('puts a 44 px close button in reach at the top on a phone, clear of the safe area', () => {
     onPhone()
+    web.on = true
     open()
     expect(screen.getByRole('button', { name: 'Close' })).toHaveClass(
       'top-[calc(env(safe-area-inset-top)+4px)] right-[calc(env(safe-area-inset-right)+4px)] size-11'

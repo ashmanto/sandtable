@@ -18,6 +18,7 @@ const show = (view: ReactNode): void =>
 
 if (!window.sandtable) {
   const transport = webTransport()
+  document.documentElement.dataset.web = ''
   transport.onUnauthorized(() => show(<PairPhone onPaired={() => location.reload()} />))
   window.sandtable = buildApi(transport)
 }

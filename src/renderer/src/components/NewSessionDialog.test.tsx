@@ -7,6 +7,12 @@ import { SETUP_CANCELLED, SETUP_FAILED } from '../../../shared/worktreeSetup'
 import { fakeSandtable, onPhone, project } from '../test/fixtures'
 import { NewSessionDialog } from './NewSessionDialog'
 
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
+
 let api: SandtableApi
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -398,8 +404,14 @@ describe('NewSessionDialog', () => {
 })
 
 describe('NewSessionDialog on a phone', () => {
-  beforeEach(() => onPhone())
-  afterEach(() => vi.unstubAllGlobals())
+  beforeEach(() => {
+    onPhone()
+    web.on = true
+  })
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
 
   it('scrolls the Model and Effort choices sideways when they are wider than the screen', () => {
     render(

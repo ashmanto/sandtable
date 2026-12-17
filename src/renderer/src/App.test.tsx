@@ -1150,12 +1150,16 @@ describe('App on a phone', () => {
 
   beforeEach(() => {
     onPhone()
+    web.on = true
     vi.mocked(api.projects.list).mockResolvedValue([project, other])
     vi.mocked(api.board.get).mockResolvedValue(
       boardView({ sessions: [s], sidebarSessions: [s], needsYou: { p1: 2, p2: 1 } })
     )
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
 
   const openDrawer = async (): Promise<HTMLElement> => {
     await userEvent.click(await screen.findByRole('button', { name: 'Show sidebar' }))

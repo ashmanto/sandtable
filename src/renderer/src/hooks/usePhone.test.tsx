@@ -1,7 +1,15 @@
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { onPhone } from '../test/fixtures'
 import { usePhone } from './usePhone'
 
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
+
+beforeEach(() => void (web.on = true))
 afterEach(() => vi.unstubAllGlobals())
 
 it('follows the phone breakpoint live', () => {
@@ -28,4 +36,10 @@ it('follows the phone breakpoint live', () => {
   expect(result.current).toBe(false)
   unmount()
   expect(listeners.size).toBe(0)
+})
+
+it("is never a phone in the Mac's window, even when zoom narrows the viewport", () => {
+  web.on = false
+  onPhone()
+  expect(renderHook(() => usePhone()).result.current).toBe(false)
 })

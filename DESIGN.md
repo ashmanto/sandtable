@@ -476,8 +476,9 @@ them through Tailwind classes and never name a raw color.
 
 ### Phone
 
-- Under 560 px of viewport width, the desk's smallest panel, Sandtable shows the phone layout:
-  the desk layout folded for a narrow screen. The panel fills the screen on `panel` with no margin,
+- Under 560 px of viewport width, the desk's smallest panel, Sandtable in a browser shows the
+  phone layout: the desk layout folded for a narrow screen. The Mac's window keeps the desk
+  layout at any width and zoom. The panel fills the screen on `panel` with no margin,
   border, or rounded corners, padded in from the safe areas on every side, and no header leaves
   room for window controls.
 - The sidebar leaves the layout. Every view's header starts with a ghost 44 px **Show sidebar**
@@ -531,7 +532,9 @@ them through Tailwind classes and never name a raw color.
   or shadow, sliding up from the composer's top edge, and the terminal fits its rows to it.
 - On a phone, a dialog fills the screen on `popover` with no corners or ring, padded in from the
   safe areas, and its **Close** is 44 px, 4 px in from the top and right safe areas. In the New
-  session dialog, **Model** and **Effort** scroll sideways when they're wider than the screen.
+  session dialog and the routine editor, **Model** and **Effort** scroll sideways when they're
+  wider than the screen, and the routine editor stacks its form above **Build with Claude**, each
+  the full width.
 - On a screen without hover, controls that otherwise show only on hover always show: the
   sidebar's **More** and **Clear Needs you**, a session card's end button, a code block's
   **Copy**, and a diff line's comment button.
