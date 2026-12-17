@@ -2497,6 +2497,28 @@ describe('automatic review', () => {
       await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalledTimes(2))
     })
 
+    it('runs the round again at the next sync after Sandtable quit during a round for a blocked push', async () => {
+      const { t, deny } = await gated({}, { autopilot: true })
+      held(t)
+      deny(true)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalled())
+      await t.orch.flush()
+      const s = t.saved().sessions[0]
+      const again = await gated(
+        {
+          state: s.state,
+          eventsFile: s.eventsFile,
+          autoReview: s.autoReview,
+          reviewRounds: s.reviewRounds
+        },
+        { autopilot: true }
+      )
+      await syncOnce(again.t)
+      await vi.waitFor(() => expect(again.t.deps.claude.print).toHaveBeenCalled())
+    })
+
     it("doesn't retry a skipped round at a sync outside an Autopilot project", async () => {
       const { t, deny } = await gated()
       t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })

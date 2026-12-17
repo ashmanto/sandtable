@@ -993,8 +993,8 @@ refusal, a notification title, or a format example.
   Claude to push, one time per reviewed set of files, under the same conditions as the automatic
   sends of pull request findings.
 - The denial tells Claude to end its turn and wait, and a round runs at **Needs you** without an
-  open pull request. In an Autopilot project, a sync also runs a round that a turn end skipped
-  or that failed, such as at a plan limit.
+  open pull request. In an Autopilot project, a sync also runs a round that a turn end skipped,
+  that failed, such as at a plan limit, or that ended when Sandtable quit.
 - When that round sends **High** findings, the denied command stays waiting: the next turn end
   with changed files runs the next round, without Claude trying again.
   For changed files, it counts rounds from 1 again after a clean stop, and runs none after a stop
