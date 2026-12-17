@@ -663,7 +663,6 @@ export function createReviewLoop(ctx: {
       if (s.state !== 'needsYou' || s.capped || reviewing.has(s.id)) return
       autoRunning.add(s.id)
       let round: ReviewRound | undefined
-      let heldFrom: number | undefined
       const endReview = (): void => {
         inRound.delete(s.id)
         if (s.state !== 'reviewing') return
@@ -720,8 +719,6 @@ export function createReviewLoop(ctx: {
         const at = await ctx.entryCount(s.id).catch(() => undefined)
         if (reviewing.has(s.id)) return
         if (gated) {
-          heldFrom = from
-          auto.gateFrom = size
           if (auto.stopped === 'clean') {
             delete auto.stopped
             auto.rounds = 0
@@ -783,7 +780,7 @@ export function createReviewLoop(ctx: {
         else if (gated) delete auto.pushWanted
         if (!high.length) auto.stopped = 'clean'
         else if (auto.rounds >= AUTO_REVIEW_ROUNDS) auto.stopped = 'rounds'
-        if (gated && high.length && !auto.stopped) auto.gateFrom = from
+        if (gated) auto.gateFrom = high.length && !auto.stopped ? from : size
         await persist()
         changed(s.projectId)
         const ids = high.map((f) => f.id)
@@ -801,7 +798,6 @@ export function createReviewLoop(ctx: {
       } catch (err) {
         const why = redact(oneLine(messageOf(err))).replace(/^Review failed: /, '')
         if (round) round.error = `The review failed: ${why}`.slice(0, 300)
-        if (heldFrom !== undefined) autoOf(s).gateFrom = heldFrom
       } finally {
         endReview()
         autoRunning.delete(s.id)
