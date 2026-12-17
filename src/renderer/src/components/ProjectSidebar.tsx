@@ -2,11 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
   pointerWithin,
   useDraggable,
   useDroppable,
-  useSensor,
   useSensors,
   type Announcements
 } from '@dnd-kit/core'
@@ -42,6 +40,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { useDragSensors } from '@/hooks/useDragSensors'
 import { useLiveUsage } from '@/hooks/useLiveUsage'
 import {
   cardUsage,
@@ -260,10 +259,14 @@ function DndRow({
         setNodeRef(el)
         setDropRef(el)
       }}
-      {...listeners}
-      onPointerDown={(e) => {
-        if (e.currentTarget.contains(e.target as Node)) listeners?.onPointerDown?.(e)
-      }}
+      {...Object.fromEntries(
+        Object.entries(listeners ?? {}).map(([name, on]) => [
+          name,
+          (e: React.SyntheticEvent) => {
+            if (e.currentTarget.contains(e.target as Node)) on(e)
+          }
+        ])
+      )}
       className={cn(className, dropMark(mark), isDragging && 'opacity-40')}
     >
       {children}
@@ -410,7 +413,7 @@ export function ProjectSidebar({
   const [editing, setEditing] = useState<Editing | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
   const [drop, setDrop] = useState<Drop | null>(null)
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useSensors(...useDragSensors())
   const parts = sections(projects, groups)
   const nav = useRef<HTMLElement>(null)
   const refocus = useRef<string | null>(null)

@@ -346,8 +346,9 @@ them through Tailwind classes and never name a raw color.
 - Focus stays in the sidebar after a keyboard action: on the project's name after **Move to**,
   on the group's heading after Enter or Escape in a name field (on **New group** when a new group
   is canceled), and on **New group** after **Delete group**.
-- A project row or a group heading drags with the pointer after 5 px; the keyboard path is the
-  **More** menus. A project drops between projects, onto a group's heading or its "Drag
+- A project row or a group heading drags with the pointer after 5 px, or in a browser with the
+  mouse after 5 px or a finger after a 250 ms press, so a swipe in the drawer still scrolls; the
+  keyboard path is the **More** menus. A project drops between projects, onto a group's heading or its "Drag
   projects here" line (the end of that group), or onto **Projects** (the end of the ungrouped
   ones); a group drops between groups. Whether it lands before or after the row under the
   pointer follows the pointer's height against that row's middle. A 2 px `accent` line at the top

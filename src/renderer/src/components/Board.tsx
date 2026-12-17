@@ -2,9 +2,6 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  MouseSensor,
-  PointerSensor,
-  TouchSensor,
   pointerWithin,
   useDroppable,
   useSensor,
@@ -36,6 +33,7 @@ import { Tip } from './Tip'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useLeftovers } from '@/hooks/useLeftovers'
+import { useDragSensors } from '@/hooks/useDragSensors'
 import { usePhone } from '@/hooks/usePhone'
 import { useTicketDrag } from '@/hooks/useTicketDrag'
 import { loadBoardDisplay, saveBoardDisplay, sortTickets } from '@/lib/boardDisplay'
@@ -70,7 +68,6 @@ import {
 } from '@/lib/lanes'
 import { badgeClass } from '@/components/ui/badge'
 import { cn, errorMessage, flip, motion, overRing, plural, ringFade } from '@/lib/utils'
-import { isWeb } from '@/lib/webTransport'
 import {
   currentSession,
   elsewhereOf,
@@ -285,11 +282,8 @@ export function Board({
   const laneIds = lanes.map((l) => l.id)
   const nextCell = list ? nextLaneGroupId(laneIds, layout.lanes) : nextCellId(laneIds)
   const phone = usePhone()
-  const web = isWeb()
-  const touch = useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } })
   const sensors = useSensors(
-    useSensor(web ? MouseSensor : PointerSensor, { activationConstraint: { distance: 5 } }),
-    web ? touch : null,
+    ...useDragSensors(),
     useSensor(KeyboardSensor, {
       keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] },
       coordinateGetter: !byLane
