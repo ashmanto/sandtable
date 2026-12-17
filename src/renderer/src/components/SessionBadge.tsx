@@ -60,23 +60,28 @@ export function SessionBadge({
   )
 }
 
-/** A state's session count in words, or as its icon and the number labeled in words: "2 running". */
+/** A state's session count in words, after its icon with `icon`, or as its icon and the number labeled in words: "2 running". */
 export function SessionCount({
   state,
   count,
   words = false,
+  icon = false,
   className,
   ...props
 }: React.ComponentProps<'span'> & {
   state: Counted
   count: number
   words?: boolean
+  icon?: boolean
 }): React.JSX.Element {
   const label = countLabel[state](count)
   const { icon: Icon, className: colors } = stateLook[state]
   const chip = cn('inline-flex shrink-0 items-center rounded-full text-xs', colors, className)
   return words ? (
-    <span className={cn(chip, 'px-2')}>{label}</span>
+    <span className={cn(chip, 'px-2', icon && 'gap-1')}>
+      {icon && <Icon aria-hidden className="size-3" />}
+      {label}
+    </span>
   ) : (
     <span
       title={label}

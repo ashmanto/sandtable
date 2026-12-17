@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { act } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi, WindowFrame } from '../../shared/api'
 import type { LastView, ToolCheck } from '../../shared/types'
 import App from './App'
@@ -1135,5 +1135,74 @@ describe('App', () => {
     render(<App />)
     await screen.findByRole('heading', { name: 'Set up Sandtable' })
     expect(screen.getByRole('banner')).toHaveClass('pl-22')
+  })
+})
+
+describe('App on a phone', () => {
+  const other = { ...project, id: 'p2', name: 'Other' }
+  const s = adhoc({ name: 'Quick fix' })
+
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 559px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    }))
+    vi.mocked(api.projects.list).mockResolvedValue([project, other])
+    vi.mocked(api.board.get).mockResolvedValue(
+      boardView({ sessions: [s], sidebarSessions: [s], needsYou: { p1: 2, p2: 1 } })
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const openDrawer = async (): Promise<HTMLElement> => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Show sidebar' }))
+    return screen.findByRole('dialog', { name: 'Sidebar' })
+  }
+
+  it('keeps the sidebar out of the layout and starts the header with a 44 px Show sidebar', async () => {
+    render(<App />)
+    const header = await screen.findByRole('banner')
+    const show = await within(header).findByRole('button', { name: 'Show sidebar' })
+    expect(within(header).getAllByRole('button')[0]).toBe(show)
+    expect(show).toHaveClass('size-11')
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+
+  it('shows the Needs you total in the header with its icon and words', async () => {
+    render(<App />)
+    const count = await within(await screen.findByRole('banner')).findByText('3 need you')
+    expect(count).toHaveClass('bg-amber-soft', 'text-amber')
+    expect(count.querySelector('svg')).toBeInTheDocument()
+  })
+
+  it('opens the sidebar as a drawer that choosing a project or going back closes', async () => {
+    render(<App />)
+    const drawer = await openDrawer()
+    expect(within(drawer).getByRole('navigation')).toBeInTheDocument()
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Other' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(api.board.get).toHaveBeenCalledWith('p2'))
+    const again = await openDrawer()
+    await userEvent.click(within(again).getByRole('button', { name: 'Go back' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('closes the drawer when you open a session', async () => {
+    render(<App />)
+    const drawer = await openDrawer()
+    await userEvent.click(within(drawer).getByRole('button', { name: /Quick fix/ }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('closes the drawer on the scrim and on Escape', async () => {
+    render(<App />)
+    await openDrawer()
+    await userEvent.click(document.querySelector('[data-slot=sheet-overlay]')!)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await openDrawer()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

@@ -473,6 +473,27 @@ them through Tailwind classes and never name a raw color.
   with `radius-card` corners, a 1 px dashed `line-2` border, no fill, and a centered 14 px plus and
   "New ticket" in `fg-3`. On hover it takes the `card` fill, a `fg-4` border, and `fg-2` text.
 
+### Phone
+
+- Under 560 px of viewport width, the desk's smallest panel, Sandtable shows the phone layout:
+  the desk layout folded for a narrow screen. The panel fills the screen on `panel` with no margin,
+  border, or rounded corners, padded in from the safe areas on every side, and no header leaves
+  room for window controls.
+- The sidebar leaves the layout. Every view's header starts with a ghost 44 px **Show sidebar**
+  button with a `Menu` icon, 4 px from the screen's edge, its tooltip without a shortcut, then the
+  total "3 need you" (or "1 needs you") in `amber` on `amber-soft` after its `CircleAlert` icon
+  when any session needs you, then the `line` rule. **Go back** and **Go forward** stay in the
+  sidebar's strip.
+- **Show sidebar** opens the sidebar as a 300 px drawer from the left edge, on `window` with
+  `shadow-lg`, over the `scrim`. It slides in over 350 ms on `ease-drawer` and out over 150 ms,
+  while the scrim fades over 250 ms; under reduced motion both appear and go at once. The drawer
+  pads in from the top, bottom, and left safe areas, has no **Resize sidebar** separator, keeps
+  focus inside, and closes on Escape, a tap on the scrim, **Hide sidebar**, or any control in it
+  that goes somewhere: a project, a session's row, **Add project**, **New session**, a routine,
+  **Settings**, **Usage**, **Go back**, or **Go forward**.
+- Text fields, text areas, and selects are 16 px on the phone so iOS doesn't zoom into them, and a
+  tap shows no highlight flash; the desk keeps its sizes.
+
 ## Cards
 
 - A card is a column with 6 px gaps and 12 px padding, laid out like a Linear card:

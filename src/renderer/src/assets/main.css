@@ -57,6 +57,16 @@
   -webkit-app-region: no-drag;
 }
 
+@media (max-width: 559px) {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* iOS zooms into a focused field under 16 px; unlayered, so it beats text utilities. */
+  :is(input, textarea, select) {
+    font-size: 16px;
+  }
+}
+
 @utility markdown {
   line-height: 20px;
   overflow-wrap: anywhere;

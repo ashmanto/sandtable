@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight, PanelLeft } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Menu, PanelLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { HeaderFrame, type Nav } from '@/lib/headerFrame'
 import { cn } from '@/lib/utils'
@@ -8,7 +8,7 @@ import { Tip } from './Tip'
 
 /** The top row of a view, which also drags the window. */
 export function ViewHeader({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const { inset, showSidebar, nav, needsYou } = useContext(HeaderFrame)
+  const { inset, showSidebar, nav, needsYou, phone } = useContext(HeaderFrame)
   return (
     <header
       className={cn(
@@ -18,13 +18,18 @@ export function ViewHeader({ children }: { children: React.ReactNode }): React.J
     >
       {showSidebar && (
         <>
-          <Tip label="Show sidebar" shortcut="⌃⌘S">
-            <Button variant="ghost" size="icon-sm" onClick={showSidebar}>
-              <PanelLeft />
+          <Tip label="Show sidebar" shortcut={phone ? undefined : '⌃⌘S'}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={cn(phone && '-ml-3 size-11')}
+              onClick={showSidebar}
+            >
+              {phone ? <Menu /> : <PanelLeft />}
             </Button>
           </Tip>
           {nav && <NavButtons {...nav} />}
-          {needsYou > 0 && <NeedsYouCount count={needsYou} />}
+          {needsYou > 0 && <NeedsYouCount count={needsYou} icon={phone} />}
           <HeaderRule />
         </>
       )}
@@ -93,15 +98,19 @@ export function BackView({
   )
 }
 
-/** The Needs you count in amber: in words, or `bare` as an icon and the number, labeled in words. */
+/** The Needs you count in amber: in words, with `icon` after its icon, or `bare` as an icon and the number, labeled in words. */
 export function NeedsYouCount({
   count,
   bare = false,
+  icon = false,
   className
 }: {
   count: number
   bare?: boolean
+  icon?: boolean
   className?: string
 }): React.JSX.Element {
-  return <SessionCount state="needsYou" count={count} words={!bare} className={className} />
+  return (
+    <SessionCount state="needsYou" count={count} words={!bare} icon={icon} className={className} />
+  )
 }

@@ -335,7 +335,7 @@ function NameField({
   )
 }
 
-/** The app's left sidebar: projects in groups, their live sessions, and app controls. */
+/** The app's left sidebar: projects in groups, their live sessions, and app controls; `drawer` fills a phone's drawer instead of the window's edge. */
 export function ProjectSidebar({
   projects,
   groups,
@@ -359,6 +359,7 @@ export function ProjectSidebar({
   backForward,
   hidden = false,
   inset = false,
+  drawer = false,
   onHide,
   width = SIDEBAR_WIDTH.default,
   onResize
@@ -385,6 +386,7 @@ export function ProjectSidebar({
   backForward?: Nav
   hidden?: boolean
   inset?: boolean
+  drawer?: boolean
   onHide?: () => void
   width?: number
   onResize?: (width: number) => void
@@ -789,10 +791,14 @@ export function ProjectSidebar({
       ref={nav}
       id="sidebar"
       inert={hidden}
-      style={{ width, marginLeft: hidden ? `calc(-1 * min(${width}px, 100vw - 568px))` : 0 }}
+      style={
+        drawer
+          ? undefined
+          : { width, marginLeft: hidden ? `calc(-1 * min(${width}px, 100vw - 568px))` : 0 }
+      }
       className={cn(
-        '@container/sidebar relative flex max-w-[calc(100vw-568px)] shrink-0 flex-col',
-        slide
+        '@container/sidebar relative flex flex-col',
+        drawer ? 'h-full' : ['max-w-[calc(100vw-568px)] shrink-0', slide]
       )}
     >
       <div
