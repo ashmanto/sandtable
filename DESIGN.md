@@ -2071,7 +2071,9 @@ them through Tailwind classes and never name a raw color.
     for `brew install --cask tailscale`; "Open Tailscale and sign in."; or "Turn on MagicDNS and
     HTTPS Certificates in the Tailscale admin console, under DNS." with **Tailscale admin console**
     as an `accent-bright` link to its DNS page. A Tailscale or `tailscale serve` error shows in
-    `danger` on `danger-soft` instead. An outline small **Check again** ends the card, reading
+    `danger` on `danger-soft` instead. With nothing missing and no address yet, it reads "Tailscale
+    is ready. Click Check again to publish the address." An outline small **Check again** ends the
+    card, reading
     "Checking…" with a spinner while it runs.
   - When it's ready, the card reads "Open this address on your phone, with Tailscale signed in to
     the same account." in `fg-2`, then the address in the command box, then an outline small
@@ -2079,7 +2081,9 @@ them through Tailwind classes and never name a raw color.
     then "Expires at 14:32" in 11 px `fg-2`, announced as a status.
   - Each paired phone is its own `card`, in the **Claude Code accounts** style: the name in `fg`,
     "Last seen Oct 25, 14:32" (or "Paired …" before its first visit) in 11 px `fg-2` under it,
-    and an outline small **Remove**. A failed call shows in `danger` on `danger-soft` under them.
+    and an outline small **Remove**. They load on their own, so they show while Tailscale's state
+    is still read or after reading it failed. A failed call shows in `danger` on `danger-soft`
+    under them.
   - On the phone the section holds only the paired phones.
 
 ## Usage

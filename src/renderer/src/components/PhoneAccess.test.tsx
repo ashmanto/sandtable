@@ -67,6 +67,29 @@ describe('PhoneAccess', () => {
     expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument()
   })
 
+  it("says when Tailscale is ready but the address isn't published yet", async () => {
+    const api = fakeSandtable()
+    vi.mocked(api.phone.status).mockResolvedValue(status(READY))
+    render(<PhoneAccess />)
+    expect(
+      await screen.findByText('Tailscale is ready. Click Check again to publish the address.')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument()
+  })
+
+  it('lists paired phones while the status still loads, or after it fails', async () => {
+    const api = fakeSandtable()
+    vi.mocked(api.phone.status).mockReturnValue(new Promise(() => {}))
+    vi.mocked(api.phone.devices).mockResolvedValue([device])
+    const { unmount } = render(<PhoneAccess />)
+    expect(await screen.findByRole('group', { name: 'iPhone' })).toBeInTheDocument()
+    unmount()
+    vi.mocked(api.phone.status).mockRejectedValue(new Error('Tailscale timed out'))
+    render(<PhoneAccess />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tailscale timed out')
+    expect(screen.getByRole('group', { name: 'iPhone' })).toBeInTheDocument()
+  })
+
   it('shows what tailscale serve said when it fails', async () => {
     const api = fakeSandtable()
     vi.mocked(api.phone.status).mockResolvedValue(status(READY, { serveError: 'Serve is off' }))

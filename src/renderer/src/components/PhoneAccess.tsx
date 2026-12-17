@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { clock, shortTime } from '../../../shared/time'
-import type { PhoneDevice, PhoneStatus, TailscaleState } from '../../../shared/types'
+import type { PhoneDevice, PhoneStatus } from '../../../shared/types'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useRun } from '@/hooks/useRun'
@@ -13,7 +13,10 @@ import { Problem, Spinner } from './StepFlow'
 type Device = Omit<PhoneDevice, 'hash'>
 type Code = { code: string; expiresAt: string; known: string[] }
 
-function TailscaleFix({ tailscale: t }: { tailscale: TailscaleState }): React.ReactNode {
+function TailscaleFix({
+  tailscale: t,
+  serveError
+}: Pick<PhoneStatus, 'tailscale' | 'serveError'>): React.ReactNode {
   if (!t.installed)
     return (
       <>
@@ -38,7 +41,8 @@ function TailscaleFix({ tailscale: t }: { tailscale: TailscaleState }): React.Re
         , under DNS.
       </p>
     )
-  return null
+  if (serveError) return <Problem title={serveError} />
+  return <p className="text-fg-2">Tailscale is ready. Click Check again to publish the address.</p>
 }
 
 /** Settings' Phone access: the switch, Tailscale setup, pairing, and paired phones; on a phone, only the phones. */
@@ -51,11 +55,8 @@ export function PhoneAccess(): React.JSX.Element {
   const { error, pending, busy, run } = useRun()
 
   useEffect(() => {
-    void run(async () => {
-      const [list, now] = await Promise.all([api.devices(), web ? null : api.status()])
-      setDevices(list)
-      setStatus(now)
-    })
+    void run(async () => setDevices(await api.devices()))
+    if (!web) void run(async () => setStatus(await api.status()))
   }, [api, web, run])
 
   useEffect(() => {
@@ -144,8 +145,7 @@ export function PhoneAccess(): React.JSX.Element {
           </div>
         ) : (
           <div className={cn(card, 'flex-col items-stretch gap-3')}>
-            <TailscaleFix tailscale={status.tailscale} />
-            {status.serveError && <Problem title={status.serveError} />}
+            <TailscaleFix {...status} />
             <Button
               variant="outline"
               size="sm"
