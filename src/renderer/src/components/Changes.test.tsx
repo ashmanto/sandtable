@@ -708,6 +708,9 @@ describe('Changes findings rail', () => {
         reviewDecision: null,
         stage: 'open',
         mergeable: 'MERGEABLE',
+        base: 'main',
+        head: 'c0ffee',
+        tree: 'tree',
         checks: [],
         threads: [
           {
@@ -968,6 +971,9 @@ describe('Changes findings rail', () => {
         reviewDecision: null,
         stage: 'open',
         mergeable: 'MERGEABLE',
+        base: 'main',
+        head: 'c0ffee',
+        tree: 'tree',
         checks: [{ name: 'lint', state: 'failing', jobId: 11 }],
         threads: [
           {
@@ -1034,6 +1040,9 @@ describe('Changes findings rail', () => {
       reviewDecision: 'changesRequested',
       stage: 'changesRequested',
       mergeable: 'MERGEABLE',
+      base: 'main',
+      head: 'c0ffee',
+      tree: 'tree',
       checks: [
         { name: 'lint', state: 'failing', jobId: 11 },
         { name: 'test', state: 'passing' },

@@ -168,7 +168,7 @@ export function answerKeys(prompt: SessionPrompt, answer: PromptAnswer): Key[] {
 
 const SUGGESTION =
   // eslint-disable-next-line no-control-regex
-  /^(?:\x1b\[[\d;]*m)*❯[ \u00a0]\x1b\[2m([^\x1b]+)\x1b\[(?:0|22)m(?:\x1b\[[\d;]*m)*\s*$/
+  /^(?:\x1b\[[\d;]*m)*❯[ \u00a0]\x1b\[2m([^\x1b]+)(?:\x1b\[(?:0|22)m(?:\x1b\[[\d;]*m)*)?\s*$/
 const PLACEHOLDER = /^(Try "|Message @|Press (up|Enter) )/
 
 const promptLine = (pane: string): string | undefined =>

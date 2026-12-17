@@ -32,8 +32,8 @@ import {
 } from '../test/orchestrator'
 import { diffText, reviewArgs, reviewPrompt } from './review'
 import { sessionDraft } from '../../shared/drafts'
-import { GATE_EVENT } from './claudeLaunch'
-import { GATE_UNCHECKED } from './reviewLoop'
+import { GATE_EVENT, GATE_PUSH_EVENT, GATE_SCRIPT } from './claudeLaunch'
+import { GATE_UNCHECKED, LIMIT_CONTINUE, PR_ASK, PUSH_ASK } from './reviewLoop'
 
 vi.mock('../env/tools', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../env/tools')>()),
@@ -677,6 +677,9 @@ describe('automatic review', () => {
     reviewDecision: null,
     stage: 'checksFailing',
     mergeable: 'MERGEABLE',
+    base: 'main',
+    head: 'c0ffee',
+    tree: 'tree',
     checks: [
       { name: 'test', state: 'failing', jobId: 501 },
       { name: 'lint', state: 'failing' },
@@ -698,7 +701,8 @@ describe('automatic review', () => {
   const ready = async (
     over: Partial<Project> = { autoReview: true },
     tickets?: Ticket[],
-    own: Partial<SessionRecord> = {}
+    own: Partial<SessionRecord> = {},
+    prs: PullRequestState[] = [{ ...pr, checks: [], threads: [] }]
   ): Promise<ReturnType<typeof setup>> => {
     const base = tempDir('st-auto-')
     const wt = join(base, 'shop-wt.noindex', '147-dark-mode-toggle')
@@ -711,7 +715,7 @@ describe('automatic review', () => {
     })
     t.live.add(tmux)
     t.deps.git.changes.mockResolvedValue(diff())
-    t.deps.pullRequests.mockResolvedValue([{ ...pr, checks: [], threads: [] }])
+    t.deps.pullRequests.mockResolvedValue(prs)
     t.deps.claude.print.mockResolvedValue(reply('high', 'medium'))
     await t.orch.reconnect()
     await settle()
@@ -1668,6 +1672,12 @@ describe('automatic review', () => {
     threads: []
   }
   const cleared: PullRequestState = { ...conflicting, stage: 'open', mergeable: 'MERGEABLE' }
+  const failing: PullRequestState = {
+    ...pr,
+    repo: 'octo/api',
+    checks: [{ name: 'test', state: 'failing', jobId: 701 }],
+    threads: []
+  }
   const conflictsOf = async (t: ReturnType<typeof setup>): Promise<Finding[]> =>
     (await t.orch.findings('s1')).findings
 
@@ -1731,6 +1741,185 @@ describe('automatic review', () => {
     t.deps.pullRequests.mockResolvedValue([conflicting])
     await syncOnce(t)
     expect(await conflictsOf(t)).toEqual([])
+  })
+
+  const conflictSent = (t: ReturnType<typeof setup>): boolean =>
+    t.deps.tmux.pasteTmux.mock.calls.some(([, text]) => text.includes('conflicts with its base'))
+
+  it('sends a conflict to a quiet session in an Autopilot project, one time', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.pullRequests.mockResolvedValue([conflicting])
+    await syncOnce(t)
+    expect(conflictSent(t)).toBe(true)
+    expect((await conflictsOf(t))[0].sentAt).toBeDefined()
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(1)
+  })
+
+  it.each<
+    [string, Partial<Project>, Partial<SessionRecord>, (t: ReturnType<typeof setup>) => void]
+  >([
+    ['outside an Autopilot project', { autoReview: true }, { state: 'needsYou' }, () => undefined],
+    [
+      'while Claude asks',
+      { autoReview: true, autopilot: true },
+      { state: 'needsYou' },
+      (t) => void t.askingFiles.add(session().eventsFile)
+    ],
+    [
+      'while the session is capped',
+      { autoReview: true, autopilot: true },
+      { state: 'needsYou', capped: true },
+      () => undefined
+    ],
+    [
+      'while Claude works',
+      { autoReview: true, autopilot: true },
+      { state: 'running' },
+      () => undefined
+    ],
+    [
+      'after the rounds stopped at the cap',
+      { autoReview: true, autopilot: true },
+      { state: 'needsYou', autoReview: { on: true, rounds: 3, stopped: 'rounds' } },
+      () => undefined
+    ],
+    [
+      'while the composer holds a draft',
+      { autoReview: true, autopilot: true },
+      { state: 'needsYou' },
+      (t) => t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+    ],
+    [
+      'while the terminal prompt holds text',
+      { autoReview: true, autopilot: true },
+      { state: 'needsYou' },
+      (t) => t.deps.tmux.captureTmux.mockResolvedValue('────\n\x1b[39m❯ typed\n────')
+    ]
+  ])("doesn't send a conflict or a failing check %s", async (_, over, own, arrange) => {
+    const t = await ready(over, undefined, own)
+    arrange(t)
+    t.deps.pullRequests.mockResolvedValue([conflicting, failing])
+    await syncOnce(t)
+    expect(await conflictsOf(t)).toHaveLength(2)
+    expect(t.deps.tmux.pasteTmux).not.toHaveBeenCalled()
+  })
+
+  it('sends a failing check with its log to a quiet session in an Autopilot project, one time', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.pullRequests.mockResolvedValue([pr])
+    await syncOnce(t)
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(1)
+    expect(t.deps.tmux.pasteTmux.mock.calls[0][1]).toContain('Error: expected 1')
+    expect(t.deps.tmux.pasteTmux.mock.calls[0][1]).not.toContain('automated reviewer')
+    const found = await conflictsOf(t)
+    expect(found.find((f) => f.source === 'check')?.sentAt).toBeDefined()
+    expect(found.find((f) => f.source === 'thread')?.sentAt).toBeUndefined()
+  })
+
+  it('sends failing checks at most 3 times per session', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    for (const jobId of [601, 602, 603, 604]) {
+      t.deps.pullRequests.mockResolvedValue([
+        { ...failing, checks: [{ name: 'test', state: 'failing', jobId }] }
+      ])
+      await syncOnce(t)
+    }
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(3)
+    await t.orch.setAutoReview('s1', false)
+    await t.orch.setAutoReview('s1', true)
+    t.deps.pullRequests.mockResolvedValue([
+      { ...conflicting, checks: [{ name: 'test', state: 'failing', jobId: 605 }] }
+    ])
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(4)
+    expect(conflictSent(t)).toBe(true)
+    expect(t.deps.tmux.pasteTmux.mock.calls[3][1]).not.toContain('This check failed.')
+  })
+
+  it("doesn't count a held send toward the failing-check limit", async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+    t.deps.pullRequests.mockResolvedValue([failing])
+    await syncOnce(t)
+    t.deps.draft.mockResolvedValue(null)
+    for (const jobId of [601, 602, 603]) {
+      t.deps.pullRequests.mockResolvedValue([
+        { ...failing, checks: [{ name: 'test', state: 'failing', jobId }] }
+      ])
+      await syncOnce(t)
+    }
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(3)
+  })
+
+  it("leaves a failing check whose log couldn't be read for you to send", async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.failedLog.mockRejectedValue(new Error('rate limited'))
+    t.deps.pullRequests.mockResolvedValue([failing])
+    await syncOnce(t)
+    expect(await conflictsOf(t)).toHaveLength(1)
+    expect(t.deps.tmux.pasteTmux).not.toHaveBeenCalled()
+  })
+
+  it("doesn't send a failing check while a review round is pending", async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.git.changes.mockImplementation(() => new Promise(() => undefined))
+    t.emit('s1', 'running')
+    t.emit('s1', 'needsYou')
+    await vi.waitFor(() => expect(t.deps.git.changes).toHaveBeenCalled())
+    t.deps.pullRequests.mockResolvedValue([failing])
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).not.toHaveBeenCalled()
+  })
+
+  it('sends the conflicts of several pull requests in one message, without the reviewer caution', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.pullRequests.mockResolvedValue([conflicting, { ...conflicting, repo: 'octo/api' }])
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(1)
+    const text = t.deps.tmux.pasteTmux.mock.calls[0][1]
+    expect(text).toContain('octo/api#12')
+    expect(text).not.toContain('automated reviewer')
+  })
+
+  it('sends a conflict again after it clears and returns', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.pullRequests.mockResolvedValue([conflicting])
+    await syncOnce(t)
+    t.deps.pullRequests.mockResolvedValue([cleared])
+    await syncOnce(t)
+    t.deps.pullRequests.mockResolvedValue([conflicting])
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads the pull requests again for a sync that arrives while an earlier read runs', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    await settle()
+    const reads = t.deps.pullRequests.mock.calls.length
+    let release = (): void => undefined
+    t.deps.pullRequests.mockImplementationOnce(
+      () => new Promise((r) => (release = () => r([conflicting])))
+    )
+    t.deps.pullRequests.mockResolvedValue([conflicting])
+    await t.orch.sync('p1')
+    await vi.waitFor(() => expect(t.deps.pullRequests).toHaveBeenCalledTimes(reads + 1))
+    await t.orch.sync('p1')
+    await settle()
+    release()
+    await vi.waitFor(() => expect(t.deps.pullRequests).toHaveBeenCalledTimes(reads + 2))
+  })
+
+  it('sends a held conflict at a later sync after the session is quiet', async () => {
+    const t = await ready({ autoReview: true, autopilot: true }, undefined, { state: 'needsYou' })
+    t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+    t.deps.pullRequests.mockResolvedValue([conflicting])
+    await syncOnce(t)
+    expect(t.deps.tmux.pasteTmux).not.toHaveBeenCalled()
+    t.deps.draft.mockResolvedValue(null)
+    await syncOnce(t)
+    expect(conflictSent(t)).toBe(true)
   })
 
   it('adds a conflict finding for each conflicting pull request', async () => {
@@ -1811,16 +2000,277 @@ describe('automatic review', () => {
     }
   })
 
+  describe('plan limit', () => {
+    const NOW = new Date('2026-10-24T12:00:00.000Z').getTime()
+    const limited = (
+      resetsAt: number | undefined,
+      own: Partial<SessionRecord> = {}
+    ): Partial<SessionRecord> => ({
+      state: 'limitReached' as const,
+      stop: { message: "You've hit your limit", ...(resetsAt !== undefined && { resetsAt }) },
+      ...own
+    })
+    const continues = (t: ReturnType<typeof setup>): number =>
+      t.deps.tmux.pasteTmux.mock.calls.filter(([, text]) => text === LIMIT_CONTINUE).length
+    const autopilot: Partial<Project> = { autoReview: true, autopilot: true }
+
+    it('asks Claude to continue once, 2 minutes after the limit resets', async () => {
+      const t = await ready(autopilot, undefined, limited(NOW - 120_000), [])
+      await syncOnce(t)
+      expect(continues(t)).toBe(1)
+      await syncOnce(t)
+      expect(continues(t)).toBe(1)
+      await t.orch.flush()
+      expect(t.saved().sessions[0].continuedFor).toBe(NOW - 120_000)
+    })
+
+    it("doesn't ask a session without a ticket to continue", async () => {
+      const t = await ready(
+        autopilot,
+        undefined,
+        limited(NOW - 120_000, { ticketKey: undefined }),
+        []
+      )
+      await t.orch.sync('p1')
+      await settle()
+      await settle()
+      expect(continues(t)).toBe(0)
+    })
+
+    it("doesn't type into a send already under way", async () => {
+      const t = await ready(
+        autopilot,
+        undefined,
+        limited(NOW - 120_000, { stop: { message: 'later' } }),
+        []
+      )
+      const f = await t.orch.addFinding('s1', { source: 'you', text: 'Fix it' })
+      let release = (): void => undefined
+      t.deps.tmux.pasteTmux.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+      const sent = t.orch.sendFindings('s1', [f.id])
+      await vi.waitFor(() => expect(t.deps.tmux.pasteTmux).toHaveBeenCalledTimes(1))
+      t.orch.session('s1')!.stop = { message: 'limit', resetsAt: NOW - 120_000 }
+      await syncOnce(t)
+      release()
+      await sent
+      expect(continues(t)).toBe(0)
+    })
+
+    it('asks without Automatic review', async () => {
+      const t = await ready({ autopilot: true }, undefined, limited(NOW - 120_000), [])
+      await t.orch.sync('p1')
+      await vi.waitFor(() => expect(continues(t)).toBe(1))
+    })
+
+    it('asks again after a later limit resets', async () => {
+      const t = await ready(
+        autopilot,
+        undefined,
+        limited(NOW - 600_000, { continuedFor: NOW - 900_000 }),
+        []
+      )
+      await syncOnce(t)
+      expect(continues(t)).toBe(1)
+    })
+
+    it.each<
+      [string, Partial<Project>, Partial<SessionRecord>, (t: ReturnType<typeof setup>) => void]
+    >([
+      ['before 2 minutes pass', autopilot, limited(NOW - 60_000), () => undefined],
+      [
+        'without a reset time',
+        autopilot,
+        limited(undefined, { continuedFor: NOW - 900_000 }),
+        () => undefined
+      ],
+      [
+        'outside an Autopilot project',
+        { autoReview: true },
+        limited(NOW - 120_000),
+        () => undefined
+      ],
+      [
+        'at an API error',
+        autopilot,
+        { ...limited(NOW - 120_000), state: 'apiError' },
+        () => undefined
+      ],
+      [
+        'while the session is capped',
+        autopilot,
+        limited(NOW - 120_000, { capped: true }),
+        () => undefined
+      ],
+      [
+        'while Claude asks',
+        autopilot,
+        limited(NOW - 120_000),
+        (t) => void t.askingFiles.add(session().eventsFile)
+      ],
+      [
+        'while the composer holds a draft',
+        autopilot,
+        limited(NOW - 120_000),
+        (t) => t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+      ],
+      [
+        'while the terminal prompt holds text',
+        autopilot,
+        limited(NOW - 120_000),
+        (t) => t.deps.tmux.captureTmux.mockResolvedValue('────\n\x1b[39m❯ typed\n────')
+      ]
+    ])("doesn't ask Claude to continue %s", async (_, over, own, arrange) => {
+      const t = await ready(over, undefined, { ...own, stop: { message: 'later' } }, [])
+      arrange(t)
+      t.orch.session('s1')!.stop = own.stop
+      await syncOnce(t)
+      expect(continues(t)).toBe(0)
+    })
+  })
+
+  describe('stalled', () => {
+    const autopilot: Partial<Project> = { autopilot: true }
+    const sync = async (t: ReturnType<typeof setup>, ms: number): Promise<void> => {
+      t.deps.now.mockReturnValue(new Date(Date.parse('2026-10-24T12:00:00.000Z') + ms))
+      await t.orch.sync('p1').catch(() => undefined)
+      await settle()
+    }
+    const stalled = async (
+      over: Partial<Project> = autopilot,
+      own: Partial<SessionRecord> = {},
+      prs?: PullRequestState[],
+      tickets?: Ticket[]
+    ): Promise<ReturnType<typeof setup>> => {
+      const t = await ready(over, tickets, { state: 'needsYou', ...own }, prs)
+      await sync(t, 0)
+      await sync(t, 600_000)
+      return t
+    }
+    const told = (t: ReturnType<typeof setup>): unknown[][] =>
+      t.deps.notify.mock.calls.filter(([title]) => title === 'Stalled: shop#147')
+
+    it('stalls a session 10 minutes into Needs you and notifies one time', async () => {
+      const t = await stalled()
+      expect(t.orch.session('s1')!.stall).toEqual({
+        since: '2026-10-24T12:00:00.000Z',
+        reason: 'No activity for 10 minutes',
+        next: 'Open the session to see where it stands.'
+      })
+      await sync(t, 900_000)
+      expect(told(t)).toEqual([
+        ['Stalled: shop#147', 'No activity for 10 minutes', expect.anything()]
+      ])
+      await t.orch.flush()
+      expect(t.saved().sessions[0].stall?.reason).toBe('No activity for 10 minutes')
+    })
+
+    it("doesn't stall before 10 minutes", async () => {
+      const t = await ready(autopilot, undefined, { state: 'needsYou' })
+      await sync(t, 0)
+      await sync(t, 599_000)
+      expect(t.orch.session('s1')!.stall).toEqual({ since: '2026-10-24T12:00:00.000Z' })
+      expect(told(t)).toEqual([])
+    })
+
+    it('names the reason when Claude asks', async () => {
+      const t = await ready(autopilot, undefined, { state: 'needsYou' })
+      t.askingFiles.add(t.orch.session('s1')!.eventsFile)
+      await sync(t, 0)
+      await sync(t, 600_000)
+      expect(t.orch.session('s1')!.stall).toMatchObject({
+        reason: 'Claude asks you something',
+        next: 'Answer in the session.'
+      })
+    })
+
+    it.each<[string, Partial<SessionRecord>, string]>([
+      ['the session is capped', { capped: true }, 'The session reached its token cap'],
+      [
+        'the review stopped at the cap',
+        { autoReview: { on: true, rounds: 3, stopped: 'rounds' } },
+        'The review stopped after 3 rounds'
+      ]
+    ])('names the reason when %s', async (_, own, reason) => {
+      const t = await stalled({ autopilot: true, autoReview: true }, own)
+      expect(t.orch.session('s1')!.stall?.reason).toBe(reason)
+    })
+
+    it('stalls on a failed sync and names its error', async () => {
+      const t = await ready(autopilot, undefined, { state: 'needsYou' })
+      await sync(t, 0)
+      t.deps.board.tickets.mockRejectedValue(new Error('API rate limit exceeded'))
+      await sync(t, 600_000)
+      expect(t.orch.session('s1')!.stall).toMatchObject({
+        reason: "Sandtable can't sync: API rate limit exceeded",
+        next: 'Autopilot does nothing until a sync works.'
+      })
+    })
+
+    it.each<
+      [
+        string,
+        Partial<Project>,
+        Partial<SessionRecord>,
+        PullRequestState[] | undefined,
+        Ticket[] | undefined
+      ]
+    >([
+      ['outside an Autopilot project', {}, {}, undefined, undefined],
+      [
+        'with a pending check',
+        autopilot,
+        {},
+        [{ ...pr, checks: [{ name: 'test', state: 'pending' }], threads: [] }],
+        undefined
+      ],
+      [
+        'after its pull request merged',
+        autopilot,
+        { mergedAt: '2026-10-24T11:00:00Z' },
+        undefined,
+        undefined
+      ],
+      ['with its ticket in Done', autopilot, {}, undefined, [ticket({ status: 'Done' })]]
+    ])("doesn't stall %s", async (_, over, own, prs, tickets) => {
+      const t = await stalled(over, own, prs, tickets)
+      expect(t.orch.session('s1')!.stall?.reason).toBeUndefined()
+      expect(told(t)).toEqual([])
+    })
+
+    it('counts the 10 minutes from the end of a review round', async () => {
+      const t = await ready({ autopilot: true, autoReview: true }, undefined, { state: 'needsYou' })
+      const later = new Date('2026-10-24T12:09:00.000Z')
+      t.deps.claude.print.mockImplementation(async () => {
+        t.deps.now.mockReturnValue(later)
+        return reply()
+      })
+      await endTurn(t, 1)
+      expect(t.orch.session('s1')!.stall).toEqual({ since: later.toISOString() })
+    })
+
+    it('clears the stall when the session runs again', async () => {
+      const t = await stalled()
+      t.emit('s1', 'running')
+      expect(t.orch.session('s1')!.stall).toBeUndefined()
+      t.emit('s1', 'needsYou')
+      expect(t.orch.session('s1')!.stall).toEqual({ since: '2026-10-24T12:10:00.000Z' })
+    })
+  })
+
   describe('pull request gate', () => {
     const gated = async (
-      own: Partial<SessionRecord> = {}
-    ): Promise<{ t: ReturnType<typeof setup>; deny: () => void }> => {
+      own: Partial<SessionRecord> = {},
+      over: Partial<Project> = {}
+    ): Promise<{ t: ReturnType<typeof setup>; deny: (push?: boolean) => void }> => {
       const eventsFile = join(tempDir('st-gate-'), 'e.jsonl')
       writeFileSync(eventsFile, '')
-      const t = await ready({ autoReview: true }, undefined, { eventsFile, ...own })
-      t.deps.pullRequests.mockResolvedValue([])
+      const t = await ready({ autoReview: true, ...over }, undefined, { eventsFile, ...own }, [])
       t.deps.claude.print.mockResolvedValue(reply())
-      return { t, deny: () => appendFileSync(eventsFile, GATE_EVENT + '\n') }
+      return {
+        t,
+        deny: (push = false) =>
+          appendFileSync(eventsFile, GATE_EVENT + '\n' + (push ? GATE_PUSH_EVENT + '\n' : ''))
+      }
     }
     const gateOf = (t: ReturnType<typeof setup>): string | null => {
       const file = join(t.dataDir, 'settings', 's1.gate')
@@ -1830,6 +2280,22 @@ describe('automatic review', () => {
       (await t.orch.findings('s1')).gate
     const proposalIds = async (t: ReturnType<typeof setup>): Promise<string[]> =>
       (await t.orch.findings('s1')).findings.filter((f) => f.proposed).map((f) => f.id)
+    const nextBatch = async (t: ReturnType<typeof setup>): Promise<void> => {
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.orch.session('s1')?.reviewRounds?.[1]?.endedAt).toBeDefined())
+      await settle()
+      expect((await auto(t))?.rounds).toBe(1)
+    }
+
+    it("writes the current gate script before it fingerprints a session it didn't start", async () => {
+      const { t, deny } = await gated()
+      writeFileSync(join(t.dataDir, 'gate.sh'), 'old')
+      deny()
+      await endTurn(t, 1)
+      await vi.waitFor(() => expect(t.deps.fingerprint).toHaveBeenCalled())
+      expect(readFileSync(join(t.dataDir, 'gate.sh'), 'utf8')).toBe(GATE_SCRIPT)
+    })
 
     it('opens after a clean round', async () => {
       const { t, deny } = await gated()
@@ -1837,9 +2303,11 @@ describe('automatic review', () => {
       await endTurn(t, 1)
       await vi.waitFor(async () => expect(await gateState(t)).toBe('open'))
       expect(gateOf(t)).toBe('tree\n')
-      expect(t.deps.fingerprint).toHaveBeenCalledWith(join(t.dataDir, 'gate.sh'), [
-        ['', t.orch.session('s1')!.worktrees[0]]
-      ])
+      expect(t.deps.fingerprint).toHaveBeenCalledWith(
+        join(t.dataDir, 'gate.sh'),
+        [['', t.orch.session('s1')!.worktrees[0]]],
+        false
+      )
     })
 
     it("doesn't run a round or fingerprint without a gate event or a pull request", async () => {
@@ -1903,9 +2371,39 @@ describe('automatic review', () => {
       expect((await auto(t))?.stopped).toBe('clean')
       t.deps.fingerprint.mockResolvedValue('tree2\n')
       deny()
-      await endTurn(t, 2)
+      await nextBatch(t)
       expect(t.deps.claude.print).toHaveBeenCalledTimes(2)
       expect(gateOf(t)).toBe('tree2\n')
+    })
+
+    it('reviews the fix for a denied push whose round sent a High, without another push', async () => {
+      const { t, deny } = await gated()
+      t.deps.claude.print.mockResolvedValueOnce(reply('high'))
+      deny(true)
+      await endTurn(t, 1)
+      await vi.waitFor(async () =>
+        expect((await t.orch.findings('s1')).findings[0]?.sentAt).toBeDefined()
+      )
+      t.deps.fingerprint.mockResolvedValue('tree2\n')
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.orch.session('s1')?.reviewRounds?.[1]?.endedAt).toBeDefined())
+      expect((await auto(t))?.rounds).toBe(2)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+    })
+
+    it("doesn't review again after a High round when the files didn't change", async () => {
+      const { t, deny } = await gated()
+      t.deps.claude.print.mockResolvedValueOnce(reply('high'))
+      deny(true)
+      await endTurn(t, 1)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await settle()
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await settle()
+      expect(t.deps.claude.print).toHaveBeenCalledTimes(1)
     })
 
     it("doesn't run a round on a gate event for files it already reviewed", async () => {
@@ -1933,6 +2431,24 @@ describe('automatic review', () => {
       expect(gateOf(t)).toBeNull()
     })
 
+    it('tells you one time when a push is denied after the rounds stopped at the cap', async () => {
+      const { t, deny } = await gated({
+        autoReview: { on: true, rounds: 3, stopped: 'rounds', fingerprint: 'old\n' }
+      })
+      const told = (): unknown[][] =>
+        t.deps.notify.mock.calls.filter(
+          ([, body]) => body === 'The push waits for you: the review stopped after 3 rounds'
+        )
+      deny(true)
+      for (let turn = 0; turn < 2; turn++) {
+        t.emit('s1', 'running')
+        t.emit('s1', 'needsYou')
+        await settle()
+        await vi.waitFor(() => expect(told()).toHaveLength(1))
+      }
+      expect(told()[0][0]).toBe('Review: shop#147')
+    })
+
     it("says why it can't check the files, and runs no round, when the fingerprint fails", async () => {
       const { t, deny } = await gated()
       t.deps.fingerprint.mockResolvedValue('')
@@ -1955,16 +2471,89 @@ describe('automatic review', () => {
       await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
     })
 
-    it("doesn't clear a clean stop at the cap, and says how to open the gate", async () => {
-      const { t, deny } = await gated({
-        autoReview: { on: true, rounds: 3, stopped: 'clean', fingerprint: 'old\n' }
-      })
+    it('runs the round a draft skipped for a blocked push at the next sync after it clears', async () => {
+      const { t, deny } = await gated({}, { autopilot: true })
+      t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+      deny(true)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.deps.draft).toHaveBeenCalledWith(sessionDraft('s1')))
+      await settle()
+      expect(t.deps.claude.print).not.toHaveBeenCalled()
+      t.deps.draft.mockResolvedValue(null)
+      await syncOnce(t)
+      await vi.waitFor(async () => expect((await auto(t))?.rounds).toBe(1))
+    })
+
+    it('runs the round again at the next sync after a failed round for a blocked push', async () => {
+      const { t, deny } = await gated({}, { autopilot: true })
+      t.deps.claude.print.mockResolvedValueOnce({ stdout: '', stderr: 'limit', code: 1 })
+      deny(true)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.orch.session('s1')?.reviewRounds?.[0].endedAt).toBeDefined())
+      await settle()
+      await syncOnce(t)
+      await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalledTimes(2))
+    })
+
+    it("doesn't retry a skipped round at a sync outside an Autopilot project", async () => {
+      const { t, deny } = await gated()
+      t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
       deny()
       t.emit('s1', 'running')
       t.emit('s1', 'needsYou')
-      await vi.waitFor(async () => expect(await gateState(t)).toBe('capped'))
+      await vi.waitFor(() => expect(t.deps.draft).toHaveBeenCalledWith(sessionDraft('s1')))
+      t.deps.draft.mockResolvedValue(null)
+      await syncOnce(t)
+      await new Promise((r) => setTimeout(r, 100))
       expect(t.deps.claude.print).not.toHaveBeenCalled()
-      expect(gateOf(t)).toBeNull()
+    })
+
+    it('runs a round for a push blocked during the last round at the next sync after it', async () => {
+      const { t, deny } = await gated({}, { autopilot: true })
+      const release = held(t)
+      deny(true)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalledTimes(1))
+      t.deps.fingerprint.mockResolvedValue('tree2\n')
+      deny(true)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await settle()
+      release()
+      await vi.waitFor(async () => expect((await auto(t))?.rounds).toBe(1))
+      await settle()
+      expect(t.deps.claude.print).toHaveBeenCalledTimes(1)
+      await syncOnce(t)
+      await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalledTimes(2))
+    })
+
+    it('reads no pull requests and runs no round at a sync without a blocked push', async () => {
+      const { t } = await gated({ state: 'needsYou' }, { autopilot: true })
+      await syncOnce(t)
+      const reads = t.deps.pullRequests.mock.calls.length
+      await syncOnce(t)
+      await settle()
+      expect(t.deps.pullRequests).toHaveBeenCalledTimes(reads + 1)
+      expect(t.deps.claude.print).not.toHaveBeenCalled()
+    })
+
+    it('starts a new batch at round 1 for a push blocked after a clean stop at the cap', async () => {
+      const { t, deny } = await gated({
+        autoReview: { on: true, rounds: 3, stopped: 'clean', fingerprint: 'old\n' }
+      })
+      const release = held(t)
+      deny(true)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalled())
+      expect(await gateState(t)).toBe('held')
+      release()
+      await vi.waitFor(async () => expect(await gateState(t)).toBe('open'))
+      expect(t.orch.session('s1')?.reviewRounds?.map((r) => r.round)).toEqual([1])
+      expect(await auto(t)).toMatchObject({ rounds: 1, stopped: 'clean' })
     })
 
     it('stays closed after a failed round', async () => {
@@ -2012,6 +2601,525 @@ describe('automatic review', () => {
       expect(await gateState(t)).toBe('held')
     })
 
+    const asks = (t: ReturnType<typeof setup>): number =>
+      t.deps.tmux.pasteTmux.mock.calls.filter(([, text]) => text.includes(PR_ASK)).length
+    const autopilot = { autopilot: true as const }
+
+    it('asks Claude to open the pull request once in an Autopilot project after the gate opens', async () => {
+      const { t, deny } = await gated({}, autopilot)
+      deny()
+      await endTurn(t, 1)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+      await syncOnce(t)
+      expect(asks(t)).toBe(1)
+      await syncOnce(t)
+      expect(asks(t)).toBe(1)
+      await t.orch.flush()
+      expect(t.saved().sessions[0].autoReview?.prAsked).toBe(true)
+    })
+
+    it("doesn't ask again after the gate closes and opens again, or the switch turns off and on", async () => {
+      const { t, deny } = await gated({}, autopilot)
+      deny()
+      await endTurn(t, 1)
+      await syncOnce(t)
+      t.deps.fingerprint.mockResolvedValue('tree2\n')
+      deny()
+      await nextBatch(t)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+      await syncOnce(t)
+      await t.orch.setAutoReview('s1', false)
+      await t.orch.setAutoReview('s1', true)
+      expect(t.orch.session('s1')?.autoReview?.prAsked).toBe(true)
+      expect(asks(t)).toBe(1)
+    })
+
+    it('keeps Medium and Low proposals unchecked in an Autopilot project, so the gate opens', async () => {
+      const { t, deny } = await gated({}, autopilot)
+      t.deps.claude.print.mockResolvedValue(reply('medium', 'low'))
+      deny()
+      await endTurn(t, 1)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+      const kept = (await t.orch.findings('s1')).findings
+      expect(kept.map((f) => [f.severity, f.proposed, f.checked, f.sentAt])).toEqual([
+        ['medium', undefined, false, undefined],
+        ['low', undefined, false, undefined]
+      ])
+      await syncOnce(t)
+      expect(asks(t)).toBe(1)
+    })
+
+    it('asks at a later sync when the first one finds a draft in the composer', async () => {
+      const { t, deny } = await gated({}, autopilot)
+      deny()
+      await endTurn(t, 1)
+      t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+      await syncOnce(t)
+      expect(asks(t)).toBe(0)
+      t.deps.draft.mockResolvedValue(null)
+      await syncOnce(t)
+      expect(asks(t)).toBe(1)
+    })
+
+    it.each<[string, Partial<Project>, (t: ReturnType<typeof setup>) => void]>([
+      ['outside an Autopilot project', {}, () => undefined],
+      ['while the session is capped', autopilot, (t) => void (t.orch.session('s1')!.capped = true)],
+      [
+        'while the terminal prompt holds text',
+        autopilot,
+        (t) => t.deps.tmux.captureTmux.mockResolvedValue('────\n\x1b[39m❯ typed\n────')
+      ],
+      [
+        'when a pull request is already open',
+        autopilot,
+        (t) => t.deps.pullRequests.mockResolvedValue([{ ...pr, checks: [], threads: [] }])
+      ],
+      [
+        'while Claude asks',
+        autopilot,
+        (t) => void t.askingFiles.add(t.orch.session('s1')!.eventsFile)
+      ]
+    ])("doesn't ask Claude to open the pull request %s", async (_, over, arrange) => {
+      const { t, deny } = await gated({}, over)
+      deny()
+      await endTurn(t, 1)
+      arrange(t)
+      await syncOnce(t)
+      expect(asks(t)).toBe(0)
+    })
+
+    it("doesn't ask after the rounds stop at the cap, even with the gate open", async () => {
+      const { t } = await gated(
+        {
+          state: 'needsYou',
+          autoReview: { on: true, rounds: 3, stopped: 'rounds', fingerprint: 'tree\n' }
+        },
+        autopilot
+      )
+      await syncOnce(t)
+      expect(asks(t)).toBe(0)
+    })
+
+    it("doesn't ask after the session's pull request closes or merges", async () => {
+      const { t } = await gated({}, autopilot)
+      t.deps.pullRequests.mockResolvedValue([{ ...pr, checks: [], threads: [] }])
+      await endTurn(t, 1)
+      await syncOnce(t)
+      t.deps.pullRequests.mockResolvedValue([])
+      await syncOnce(t)
+      expect(gateOf(t)).toBe('tree\n')
+      expect(asks(t)).toBe(0)
+    })
+
+    const pushes = (t: ReturnType<typeof setup>): number =>
+      t.deps.tmux.pasteTmux.mock.calls.filter(([, text]) => text.includes(PUSH_ASK)).length
+    const pushGated = async (
+      own: Partial<SessionRecord> = {},
+      over: Partial<Project> = autopilot
+    ): Promise<{ t: ReturnType<typeof setup>; deny: () => void }> => {
+      const g = await gated(own, over)
+      g.t.deps.pullRequests.mockResolvedValue([{ ...pr, checks: [], threads: [] }])
+      return { t: g.t, deny: () => g.deny(true) }
+    }
+
+    it('asks Claude to push once per reviewed fingerprint after a clean gated round with an open pull request', async () => {
+      const { t, deny } = await pushGated()
+      deny()
+      await endTurn(t, 1)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+      await t.orch.flush()
+      expect(t.saved().sessions[0].autoReview?.pushWanted).toBe('tree\n')
+      await syncOnce(t)
+      expect(pushes(t)).toBe(1)
+      await syncOnce(t)
+      expect(pushes(t)).toBe(1)
+      expect(asks(t)).toBe(0)
+      await t.orch.flush()
+      expect(t.saved().sessions[0].autoReview?.pushWanted).toBeUndefined()
+      t.deps.fingerprint.mockResolvedValue('tree2\n')
+      deny()
+      await nextBatch(t)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+      await syncOnce(t)
+      expect(pushes(t)).toBe(2)
+    })
+
+    it("doesn't ask Claude to push after a clean round a denied pull request command started", async () => {
+      const { t, deny } = await gated({}, autopilot)
+      t.deps.pullRequests.mockResolvedValue([{ ...pr, checks: [], threads: [] }])
+      deny()
+      await endTurn(t, 1)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+      await t.orch.flush()
+      expect(t.saved().sessions[0].autoReview?.pushWanted).toBeUndefined()
+      await syncOnce(t)
+      expect(pushes(t)).toBe(0)
+    })
+
+    it("doesn't ask Claude to push after a round no push started", async () => {
+      const { t } = await pushGated()
+      await endTurn(t, 1)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+      await syncOnce(t)
+      expect(pushes(t)).toBe(0)
+    })
+
+    it("doesn't ask Claude to push after asking it to open the pull request", async () => {
+      const { t, deny } = await gated({}, autopilot)
+      deny()
+      await endTurn(t, 1)
+      await syncOnce(t)
+      expect(asks(t)).toBe(1)
+      t.deps.pullRequests.mockResolvedValue([{ ...pr, checks: [], threads: [] }])
+      await syncOnce(t)
+      expect(pushes(t)).toBe(0)
+    })
+
+    it.each<[string, Partial<Project>, (t: ReturnType<typeof setup>) => void]>([
+      ['outside an Autopilot project', {}, () => undefined],
+      [
+        'while the composer holds a draft',
+        autopilot,
+        (t) => t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+      ],
+      [
+        'while Claude asks',
+        autopilot,
+        (t) => void t.askingFiles.add(t.orch.session('s1')!.eventsFile)
+      ]
+    ])("doesn't ask Claude to push %s", async (_, over, arrange) => {
+      const { t, deny } = await pushGated({}, over)
+      deny()
+      await endTurn(t, 1)
+      arrange(t)
+      await syncOnce(t)
+      expect(pushes(t)).toBe(0)
+    })
+
+    describe('merging', () => {
+      const ready: PullRequestState = {
+        ...pr,
+        stage: 'readyToMerge',
+        checks: [{ name: 'test', state: 'passing' }],
+        threads: []
+      }
+      const reviewed = async (
+        over: Partial<Project> = autopilot,
+        prs: PullRequestState[] = [ready],
+        own: Partial<SessionRecord> = {},
+        tree = 'tree\n'
+      ): Promise<ReturnType<typeof setup>> => {
+        const { t } = await gated(own, over)
+        t.deps.fingerprint.mockResolvedValue(tree)
+        t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: false })
+        t.deps.pullRequests.mockResolvedValue(prs)
+        await endTurn(t, 1)
+        await vi.waitFor(() => expect(gateOf(t)).toBe(tree))
+        return t
+      }
+      const merges = (t: ReturnType<typeof setup>): unknown[][] =>
+        t.deps.mergePullRequest.mock.calls
+      const at = (t: ReturnType<typeof setup>, ms: number): void =>
+        void t.deps.now.mockReturnValue(new Date(Date.parse('2026-10-24T12:00:00.000Z') + ms))
+      const settled = async (t: ReturnType<typeof setup>, sync = syncOnce): Promise<void> => {
+        await sync(t)
+        at(t, 120_000)
+        await sync(t)
+      }
+
+      it('merges a ready pull request once per head, at a sync 2 minutes after it first looked ready', async () => {
+        const t = await reviewed()
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(0)
+        at(t, 119_000)
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(0)
+        at(t, 120_000)
+        await syncOnce(t)
+        expect(t.deps.autoMerge).toHaveBeenLastCalledWith('octo/shop')
+        expect(merges(t)).toEqual([['octo/shop', 12, 'rebase', 'c0ffee']])
+        await t.orch.flush()
+        expect(t.saved().sessions[0].autoReview?.mergeTried).toBe('c0ffee')
+        at(t, 600_000)
+        await syncOnce(t)
+        at(t, 720_000)
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(1)
+      })
+
+      it('waits again from the start when the head commit changes', async () => {
+        const t = await reviewed()
+        await syncOnce(t)
+        at(t, 120_000)
+        t.deps.pullRequests.mockResolvedValue([{ ...ready, head: 'f00d' }])
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(0)
+        at(t, 240_000)
+        await syncOnce(t)
+        expect(merges(t)).toEqual([['octo/shop', 12, 'rebase', 'f00d']])
+      })
+
+      it('waits again from the start after the pull request stops looking ready', async () => {
+        const t = await reviewed()
+        await syncOnce(t)
+        at(t, 60_000)
+        t.deps.pullRequests.mockResolvedValue([
+          { ...ready, checks: [{ name: 'test', state: 'pending' }] }
+        ])
+        await syncOnce(t)
+        at(t, 120_000)
+        t.deps.pullRequests.mockResolvedValue([ready])
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(0)
+        at(t, 240_000)
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(1)
+      })
+
+      it('merges a pull request with no checks', async () => {
+        const t = await reviewed(autopilot, [{ ...ready, checks: [] }])
+        await settled(t)
+        expect(merges(t)).toHaveLength(1)
+      })
+
+      it("matches the tree of the pull request's own worktree when it isn't the first", async () => {
+        const base = tempDir('st-two-')
+        const repos = [
+          { github: 'octo/api', path: join(base, 'api') },
+          { github: 'octo/shop', path: join(base, 'shop') }
+        ]
+        const worktrees = repos.map((r) => join(`${r.path}-wt.noindex`, '147-dark-mode-toggle'))
+        for (const w of worktrees) mkdirSync(w, { recursive: true })
+        const t = await reviewed({ ...autopilot, repos }, [ready], { worktrees }, 'other\ntree\n')
+        t.deps.pullRequests.mockImplementation(async (repo) =>
+          repo === 'octo/shop' ? [ready] : []
+        )
+        await settled(t, async () => {
+          await settle()
+          const reads = t.deps.pullRequests.mock.calls.length
+          await t.orch.sync('p1')
+          await vi.waitFor(() =>
+            expect(t.deps.pullRequests.mock.calls.length).toBeGreaterThanOrEqual(reads + 2)
+          )
+          await settle()
+        })
+        expect(merges(t)).toHaveLength(1)
+      })
+
+      it("logs a failed merge, tells you, and doesn't retry it at the same head", async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        const t = await reviewed()
+        t.deps.mergePullRequest.mockRejectedValue(new Error('head moved'))
+        await settled(t)
+        at(t, 600_000)
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(1)
+        expect(String(error.mock.calls.flat())).toContain('head moved')
+        expect(t.deps.notify).toHaveBeenCalledWith(
+          'Review: shop#147',
+          "Couldn't merge octo/shop#12: head moved",
+          expect.anything()
+        )
+        error.mockRestore()
+      })
+
+      it("merges when only files git doesn't track differ from the pull request", async () => {
+        const t = await reviewed(autopilot, [ready], {}, 'untracked\n')
+        t.deps.fingerprint.mockImplementation(async (_script, _trees, tracked) =>
+          tracked ? 'tree\n' : 'untracked\n'
+        )
+        await syncOnce(t)
+        await vi.waitFor(() => expect(t.orch.session('s1')!.autoReview?.mergeSeen).toBeDefined())
+        at(t, 120_000)
+        await syncOnce(t)
+        await vi.waitFor(() => expect(merges(t)).toHaveLength(1))
+      })
+
+      it("tells you one time when a ready pull request's files stay different from the reviewed ones", async () => {
+        const t = await reviewed(autopilot, [{ ...ready, tree: 'other' }])
+        const told = (): unknown[][] =>
+          t.deps.notify.mock.calls.filter(([, body]) => String(body).startsWith("Can't merge"))
+        await syncOnce(t)
+        expect(told()).toHaveLength(0)
+        at(t, 120_000)
+        await syncOnce(t)
+        at(t, 600_000)
+        await syncOnce(t)
+        expect(told()).toEqual([
+          [
+            'Review: shop#147',
+            "Can't merge octo/shop#12: the worktree's files differ from the pushed commit",
+            expect.anything()
+          ]
+        ])
+      })
+
+      it("doesn't stall a session while it waits for Sandtable's merge", async () => {
+        const t = await reviewed(autopilot, [{ ...ready, stage: 'open' }])
+        t.deps.pullRequests.mockResolvedValue([ready])
+        at(t, 590_000)
+        await syncOnce(t)
+        at(t, 650_000)
+        await syncOnce(t)
+        expect(merges(t)).toHaveLength(0)
+        expect(t.orch.session('s1')!.stall?.reason).toBeUndefined()
+      })
+
+      it("doesn't stall on files that differed after a check is pending again", async () => {
+        const other = { ...ready, tree: 'other' }
+        const t = await reviewed(autopilot, [other])
+        await settled(t)
+        t.deps.pullRequests.mockResolvedValue([
+          { ...other, stage: 'open', checks: [{ name: 'test', state: 'pending' }] }
+        ])
+        at(t, 600_000)
+        await syncOnce(t)
+        expect(t.orch.session('s1')!.stall?.reason).toBeUndefined()
+      })
+
+      it("doesn't merge after a round whose High finding was sent", async () => {
+        const { t } = await gated({}, autopilot)
+        t.deps.claude.print.mockResolvedValue(reply('high'))
+        t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: false })
+        t.deps.pullRequests.mockResolvedValue([ready])
+        await endTurn(t, 1)
+        await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+        await settled(t)
+        expect(merges(t)).toHaveLength(0)
+      })
+
+      it("doesn't merge when the rounds stopped at the cap", async () => {
+        const { t, deny } = await gated({}, autopilot)
+        t.deps.claude.print.mockResolvedValue(reply('high'))
+        t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: false })
+        t.deps.pullRequests.mockResolvedValue([ready])
+        for (const [round, tree] of ['a\n', 'b\n', 'tree\n'].entries()) {
+          t.deps.fingerprint.mockResolvedValue(tree)
+          deny()
+          await endTurn(t, round + 1)
+        }
+        await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+        expect((await auto(t))?.stopped).toBe('rounds')
+        await settled(t)
+        expect(merges(t)).toHaveLength(0)
+      })
+
+      it.each<[string, Partial<Project>, PullRequestState, (t: ReturnType<typeof setup>) => void]>([
+        ['outside an Autopilot project', {}, ready, () => undefined],
+        [
+          "when GitHub's auto-merge merges it",
+          autopilot,
+          ready,
+          (t) => t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: true })
+        ],
+        [
+          'when the repo check names a problem',
+          autopilot,
+          ready,
+          (t) => t.deps.autoMerge.mockResolvedValue({ problem: 'Needs push access' })
+        ],
+        ['before GitHub says ready to merge', autopilot, { ...ready, stage: 'open' }, () => {}],
+        [
+          'with a pending check',
+          autopilot,
+          { ...ready, checks: [{ name: 'test', state: 'pending' }] },
+          () => undefined
+        ],
+        ['with an unresolved thread', autopilot, { ...ready, threads: pr.threads }, () => {}],
+        [
+          "when the head commit's files aren't the reviewed ones",
+          autopilot,
+          { ...ready, tree: 'other' },
+          () => undefined
+        ],
+        ["in another repo than the ticket's", autopilot, { ...ready, repo: 'octo/api' }, () => {}],
+        [
+          "against another branch than the repo's default",
+          autopilot,
+          { ...ready, base: 'dev' },
+          () => {}
+        ],
+        [
+          'when the files changed after the review',
+          autopilot,
+          ready,
+          (t) => t.deps.fingerprint.mockResolvedValue('tree2\n')
+        ]
+      ])("doesn't merge %s", async (_, over, state, arrange) => {
+        const t = await reviewed(over, [state])
+        arrange(t)
+        await settled(t)
+        expect(merges(t)).toHaveLength(0)
+      })
+    })
+
+    it('keeps one unchecked finding for the same lines across rounds in an Autopilot project', async () => {
+      const { t, deny } = await gated({}, autopilot)
+      t.deps.claude.print.mockResolvedValue(reply('medium'))
+      deny()
+      await endTurn(t, 1)
+      t.deps.fingerprint.mockResolvedValue('tree2\n')
+      deny()
+      await nextBatch(t)
+      expect((await t.orch.findings('s1')).findings).toHaveLength(1)
+    })
+
+    const leftFrom = async (severity: 'high' | 'medium'): Promise<ReturnType<typeof setup>> => {
+      const { t, deny } = await gated({}, autopilot)
+      t.deps.claude.print.mockResolvedValue(reply(severity))
+      const release = held(t)
+      deny()
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalled())
+      await t.orch.setAutoReview('s1', false)
+      release()
+      await vi.waitFor(() => expect(t.orch.session('s1')?.reviewRounds?.[0].endedAt).toBeDefined())
+      await settle()
+      expect(await proposalIds(t)).toHaveLength(1)
+      await t.orch.setAutoReview('s1', true)
+      t.deps.claude.print.mockResolvedValue(reply())
+      deny()
+      await endTurn(t, 1)
+      return t
+    }
+
+    it("releases an earlier round's undecided proposal at the next clean round in an Autopilot project", async () => {
+      const t = await leftFrom('medium')
+      expect(await proposalIds(t)).toEqual([])
+      expect((await t.orch.findings('s1')).findings.map((f) => f.checked)).toEqual([false])
+      expect((await auto(t))?.stopped).toBe('clean')
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree\n'))
+    })
+
+    it("sends an earlier round's undecided High at the next round in an Autopilot project", async () => {
+      const t = await leftFrom('high')
+      expect(await proposalIds(t)).toEqual([])
+      expect((await t.orch.findings('s1')).findings[0].sentAt).toBeDefined()
+      expect((await auto(t))?.stopped).toBeUndefined()
+    })
+
+    it("sends a High unmet Done when criterion in an Autopilot project, so the round isn't clean", async () => {
+      const t = await ready({ autoReview: true, autopilot: true }, [
+        ticket({ body: 'Add a toggle.\n\n## Done when\n\n- A works' })
+      ])
+      await t.orch.sync('p1')
+      t.deps.claude.print.mockResolvedValue({
+        stdout: JSON.stringify({
+          is_error: false,
+          structured_output: {
+            findings: [],
+            unmet: [{ criterion: 'A works', severity: 'high', reason: 'Not done.' }]
+          }
+        }),
+        stderr: '',
+        code: 0
+      })
+      await endTurn(t, 1)
+      const [found] = (await t.orch.findings('s1')).findings
+      expect([found.title, !!found.proposed, !!found.sentAt]).toEqual(['A works', false, true])
+      expect((await auto(t))?.stopped).toBeUndefined()
+    })
+
     it('leaves a removed session alone when the project changes', async () => {
       const { t } = await gated({ removedAt: '2026-11-04T00:00:00.000Z' })
       const p = (await t.orch.listProjects()).find((x) => x.id === 'p1')!
@@ -2038,6 +3146,9 @@ describe('pull requests', () => {
     reviewDecision: null,
     stage: 'checksFailing',
     mergeable: 'MERGEABLE',
+    base: 'main',
+    head: 'c0ffee',
+    tree: 'tree',
     checks: [
       { name: 'test', state: 'failing', jobId: 501 },
       { name: 'lint', state: 'passing', jobId: 502 },

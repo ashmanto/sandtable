@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, watch } from 'node:fs'
-import { open, readFile } from 'node:fs/promises'
+import { open, readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { parseJson } from '../../shared/json'
 import { readAppended } from './appended'
@@ -36,6 +36,9 @@ const ASKING_NOTIFICATIONS = [
 
 const inFlight = (input: HookInput): ({ type?: unknown } | null)[] =>
   Array.isArray(input.background_tasks) ? input.background_tasks : []
+
+const agentsInFlight = (input: HookInput): boolean =>
+  inFlight(input).some((t) => t?.type === 'subagent' || t?.type === 'workflow')
 
 /** Maps a Claude Code hook input to the session state it implies, or null to keep the current one. */
 export function stateFromEvent(input: HookInput, agentInFlight = false): SessionState | null {
@@ -99,6 +102,7 @@ interface Memory {
   last: SessionState | null
   asking: boolean
   background?: boolean
+  gated?: boolean
 }
 
 function stateFromLine(line: string, memory: Memory): SessionState | null {
@@ -110,16 +114,22 @@ function stateFromLine(line: string, memory: Memory): SessionState | null {
   const ignored =
     (name === 'SandtableIdle' && memory.last !== 'needsYou' && !failed) ||
     (repeat && (memory.last === 'idle' || failed))
-  const state = ignored ? null : stateFromEvent(input, memory.agentInFlight)
+  const gatedStop = name === 'Stop' && memory.gated && !agentsInFlight(input)
+  const state = ignored
+    ? null
+    : gatedStop
+      ? 'needsYou'
+      : stateFromEvent(input, memory.agentInFlight)
   memory.asking = askingFromEvent(input) ?? memory.asking
   memory.background = Array.isArray((input as HookInput).background_tasks)
   if (state) memory.last = state
   else if (name === 'Stop' && memory.last === 'idle') memory.last = null
-  if (name === 'UserPromptSubmit') memory.agentInFlight = false
-  if (name === 'Stop')
-    memory.agentInFlight = inFlight(input).some(
-      (t) => t?.type === 'subagent' || t?.type === 'workflow'
-    )
+  if (name === 'SandtableGate') memory.gated = true
+  if (name === 'UserPromptSubmit') Object.assign(memory, { agentInFlight: false, gated: false })
+  if (name === 'Stop') {
+    memory.agentInFlight = agentsInFlight(input)
+    memory.gated &&= memory.agentInFlight
+  }
   return state
 }
 
@@ -149,6 +159,10 @@ export const readAsking = async (eventsFile: string): Promise<boolean> =>
 /** How many times an events file's session went to Needs you. */
 export const countNeedsYou = async (eventsFile: string): Promise<number> =>
   (await replay(eventsFile)).needsYou
+
+/** An events file's size in bytes, or 0 when it's missing. */
+export const eventsSize = async (eventsFile: string): Promise<number> =>
+  (await stat(eventsFile).catch(() => null))?.size ?? 0
 
 /** Whether an events file has a `name` event after byte `from`. */
 export async function hasEvent(eventsFile: string, name: string, from = 0): Promise<boolean> {
@@ -254,7 +268,8 @@ export function watchEvents(
           offset: 0,
           agentInFlight: false,
           last: null,
-          asking: false
+          asking: false,
+          gated: false
         })
       if (size === tail.offset) return
       await readAppended(handle, tail.offset, size, (text, end) => {

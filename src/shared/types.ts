@@ -79,6 +79,10 @@ export type Project = {
   tokenCap?: number
   readyCheck?: false
   autoReview?: true
+  autopilot?: true
+  allow?: string[]
+  autopilotLabel?: string
+  wipLimit?: number
   sandbox?: true
   sandboxDomains?: string[]
   instructions?: { all?: string; labels?: { label: string; text: string }[] }
@@ -147,6 +151,8 @@ export type Ticket = {
   mergedAt: string | null
   prStage: PrStage | null
   notPlanned?: true
+  /** Rank in the tracker's priority order, 0 first; absent when the ticket has none. */
+  priority?: number
 }
 
 /** A parent or sub-issue as a ticket names it, with `column` from its issue state. */
@@ -209,6 +215,20 @@ export type Triage = {
   reason: string
 }
 
+/** Claude's plan for an Autopilot project's labeled To do tickets, blockers first; `addArea` and `added` mark what Apply writes. */
+export type QueuePlan = {
+  tickets: {
+    key: string
+    number: number
+    title: string
+    area: string
+    addArea: boolean
+    after: { key: string; number: number; title: string; added: boolean }[]
+  }[]
+  newAreas: Area[]
+  reason: string
+}
+
 /** A Claude Code session, with or without a ticket; `sandbox` holds the domains its sandbox allowed at its last start or resume. */
 export type SessionRecord = {
   id: string
@@ -225,9 +245,12 @@ export type SessionRecord = {
   startedAt: string
   state: SessionState
   stop?: SessionStop
+  continuedFor?: number
   asking?: true
   removedAt?: string
   mergedAt?: string
+  /** Set while Autopilot means to end the session after its merge; `from` is the events-file size when it saw the merge. */
+  afterMerge?: { from?: number }
   noMerge?: true
   startWarning?: string
   unprompted?: true
@@ -246,7 +269,11 @@ export type SessionRecord = {
   autoReview?: AutoReview
   reviews?: ReviewCount
   reviewRounds?: ReviewRound[]
+  stall?: Stall
 }
+
+/** When a session entered Needs you and, once Autopilot calls it stalled, why and what you can do. */
+export type Stall = { since: string; reason?: string; next?: string }
 
 /** An automatic review round; `at` is the absolute conversation entry index it started at. */
 export type ReviewRound = {
@@ -267,7 +294,10 @@ type ReviewCount = { count: number; at: string }
 /** The most review rounds an automatic review runs. */
 export const AUTO_REVIEW_ROUNDS = 3
 
-/** A session's automatic review: its override of the project setting, the rounds run, the hash of the diff last reviewed, why it stopped, and the pull request checks, threads, and conflicts already added. */
+/** The most failing-check sends Autopilot types into one session. */
+export const AUTO_CHECK_SENDS = 3
+
+/** A session's automatic review: its override of the project setting, the rounds run, the hash of the diff last reviewed, why it stopped, the pull request checks, threads, and conflicts already added, and the clean fingerprint a held push waits to be asked for. */
 export type AutoReview = {
   on?: boolean
   rounds: number
@@ -277,6 +307,13 @@ export type AutoReview = {
   fingerprint?: string
   gateFrom?: number
   held?: true
+  checkSends?: number
+  prAsked?: true
+  pushWanted?: string
+  /** The head commit Sandtable last tried to merge the session's pull request at. */
+  mergeTried?: string
+  /** The head commit that first looked ready for Sandtable to merge, and when, in ms. */
+  mergeSeen?: { head: string; at: number }
 }
 
 /** When a routine runs: days as `Date.getDay()` and a 24-hour "HH:MM" local time. */
@@ -361,7 +398,7 @@ export type SkippedRun = {
   trigger?: RunTrigger
 }
 
-/** A ticket's last failed Start, kept until it starts, leaves the board, or its folder passes the check; `repo` is the repo whose folder failed it, `lines` a failed setup's last lines. */
+/** A ticket's last failed Start, kept until it starts, leaves the board, or its folder passes the check; `repo` is the repo whose folder failed it, `lines` a failed setup's last lines, and `seen` the ticket's state when Autopilot recorded it. */
 export type StartFailure = {
   projectId: string
   ticketKey: string
@@ -369,6 +406,7 @@ export type StartFailure = {
   reason: string
   repo: string | null
   lines?: string[]
+  seen?: string
 }
 
 /** One run in a routine's history: a skipped time or a session, where `place` is its branch or "main checkout", `waitingFor` the tool it stopped to ask permission for, and `warning` its start warning. */
@@ -621,7 +659,7 @@ export type FindingsState = {
   gate?: 'held' | 'capped' | 'open'
 }
 
-/** An open pull request for a session's branch, with its review decision, checks, and unresolved threads. */
+/** An open pull request for a session's branch, with its review decision, base branch, head commit and its tree hash, checks, and unresolved threads. */
 export type PullRequestState = {
   repo: string
   number: number
@@ -630,6 +668,9 @@ export type PullRequestState = {
   reviewDecision: 'approved' | 'changesRequested' | 'reviewRequired' | null
   stage: PrStage
   mergeable: string
+  base: string
+  head: string
+  tree: string
   checks: { name: string; state: 'passing' | 'failing' | 'pending'; jobId?: number; url?: string }[]
   threads: {
     id: string

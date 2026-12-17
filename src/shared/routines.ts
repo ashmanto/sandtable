@@ -53,7 +53,15 @@ const anyCommand = (rule: string): boolean => {
     .replace(/:\s*$/, '')
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => w.toLowerCase().split('/').pop() ?? '')
+    .map(
+      (w) =>
+        w
+          .toLowerCase()
+          .replace(/['"\\]/g, '')
+          .split('/')
+          .pop() ?? ''
+    )
+    .map((w) => w.replace(/^python[\d.]*$/, 'python'))
   // Bash(x*) has no word boundary, so a partial last word also matches any runner it starts.
   const partial = /[\s:]$/.test(prefix) ? undefined : words.pop()
   const runsAny = (): boolean =>
@@ -79,6 +87,13 @@ const ruleProblem = (rule: unknown): string | null => {
     ? `${r} lets the session run any command. Name the commands, such as Bash(npm outdated)`
     : null
 }
+
+/** The non-empty lines of an allowed rules field. */
+export const rulesOf = (text: string): string[] =>
+  text
+    .split('\n')
+    .map((rule) => rule.trim())
+    .filter(Boolean)
 
 /** The first allowed rule's problem, or null when every rule is usable. */
 export function rulesProblem(rules: unknown[]): string | null {

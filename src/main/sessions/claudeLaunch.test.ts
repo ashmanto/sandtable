@@ -18,7 +18,10 @@ import {
   STATUS_SCRIPT,
   withoutUnsafe,
   CHECKS_RULE,
+  mergeRule,
+  PUSH_RULE,
   GATE_EVENT,
+  GATE_PUSH_EVENT,
   GATE_REASON,
   GATE_SCRIPT,
   fingerprintTrees
@@ -446,11 +449,16 @@ describe('gate hook', () => {
       }
     ])
     expect(plain.hooks.PreToolUse).toHaveLength(1)
+    const push = hookSettings('/e.jsonl', '/c', '/s', '/sh', [], undefined, {
+      ...gate,
+      push: true
+    }) as { hooks: { PreToolUse: { hooks: { command: string }[] }[] } }
+    expect(push.hooks.PreToolUse[1].hooks[0].command).toMatch(/^sh '\/d\/gate'\\''s.sh' push '/)
   })
 
   it('adds the gate rule only with a ticket, on every tracker', () => {
     const rule =
-      "- When Sandtable denies a pull request command because it's reviewing first, end your turn and wait. Don't open the pull request another way."
+      "- When Sandtable denies a pull request or push command because it's reviewing first, end your turn and wait. Don't open the pull request or push another way."
     for (const tracker of [
       {},
       { linear: { team: 'APP', projects: [] } },
@@ -1158,10 +1166,10 @@ describe('gate script', () => {
   }
   const fingerprint = (script: string, ...trees: string[]): string =>
     execFileSync('sh', [script, 'fingerprint', ...trees], { encoding: 'utf8' })
-  const hook = (f: Fixture, command: string): string =>
+  const hook = (f: Fixture, command: string, mode = 'hook'): string =>
     execFileSync(
       'sh',
-      [f.script, 'hook', join(f.dir, 's1.gate'), join(f.dir, 'e.jsonl'), f.gd, f.wt],
+      [f.script, mode, join(f.dir, 's1.gate'), join(f.dir, 'e.jsonl'), f.gd, f.wt],
       { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }), encoding: 'utf8' }
     )
   const events = (dir: string): string =>
@@ -1182,6 +1190,7 @@ describe('gate script', () => {
     'gh pr create>/dev/null',
     '\\gh pr create',
     '"gh" pr create',
+    "g''h pr create",
     'gh api repos/o/r/pulls -fhead=b',
     "gh api graphql -f query='mutation($i:ID!){createPullRequest(input:{repositoryId:$i}){pullRequest{url}}}'",
     'gh api graphql -f query=mutation{createPullRequest}',
@@ -1218,6 +1227,60 @@ describe('gate script', () => {
     expect(events(f.dir)).toBe('')
   })
 
+  const pushes = [
+    'git push',
+    'git push origin HEAD',
+    'git -C x push',
+    'git -c a.b=c push -u origin b',
+    'git --git-dir x push',
+    '/usr/bin/git push --force-with-lease',
+    'npm test && git push',
+    '"git" push',
+    "bash -c 'git push'",
+    'git \\\n  push',
+    'git -C "/a b" push',
+    "git -C '/a b' push",
+    'git -C /a\\ b push',
+    'git pu""sh',
+    'git --config-env k=V push',
+    'git -c alias.p=push p',
+    'bash -c \'git -C "/a b" push\'',
+    'git -c user.name="A B" push',
+    "git -c core.sshCommand='ssh -i k' push",
+    'git -c "x=a b" push',
+    "git -C 'a b' -c x='y z' push origin"
+  ]
+
+  it.each(pushes)('denies %j while the gate is closed only in push mode', (command) => {
+    const f = fixture()
+    expect(hook(f, command)).toBe('')
+    expect(JSON.parse(hook(f, command, 'push')).hookSpecificOutput.permissionDecision).toBe('deny')
+    expect(events(f.dir)).toBe(GATE_EVENT + '\n' + GATE_PUSH_EVENT + '\n')
+    writeFileSync(join(f.dir, 's1.gate'), fingerprint(f.script, f.gd, f.wt))
+    expect(hook(f, command, 'push')).toBe('')
+  })
+
+  it.each([
+    'git log',
+    'git commit -m push',
+    'git stash push',
+    'git log --grep push',
+    'gh pr view',
+    'git -C "/a b" status',
+    'git commit -m "x git push y"',
+    'grep -rn "git push" src',
+    'git -C push status'
+  ])('allows %j in push mode', (command) => {
+    const f = fixture()
+    expect(hook(f, command, 'push')).toBe('')
+  })
+
+  it('still denies a pull request command in push mode', () => {
+    const f = fixture()
+    expect(hook(f, 'gh pr create', 'push')).not.toBe('')
+    expect(events(f.dir)).toBe(GATE_EVENT + '\n')
+  })
+
   it("denies a pull request command it can't parse", () => {
     const f = fixture()
     const out = execFileSync(
@@ -1252,6 +1315,22 @@ describe('gate script', () => {
     expect(fingerprint(f.script, f.gd, f.wt)).not.toBe(second)
     expect(readFileSync(index)).toEqual(before)
     expect(git(f.wt, 'status', '--porcelain')).toBe(' M a.txt\n?? new.txt\n')
+  })
+
+  it('fingerprints only tracked and staged files in tracked mode', () => {
+    const f = fixture()
+    const head = git(f.wt, 'rev-parse', 'HEAD^{tree}')
+    const tracked = (): string =>
+      execFileSync('sh', [f.script, 'tracked', f.gd, f.wt], { encoding: 'utf8' })
+    writeFileSync(join(f.wt, 'stray.import'), 'x\n')
+    expect(tracked()).toBe(head)
+    expect(fingerprint(f.script, f.gd, f.wt)).not.toBe(head)
+    writeFileSync(join(f.wt, 'staged.txt'), 'y\n')
+    git(f.wt, 'add', 'staged.txt')
+    const staged = tracked()
+    expect(staged).not.toBe(head)
+    writeFileSync(join(f.wt, 'a.txt'), 'two\n')
+    expect(tracked()).not.toBe(staged)
   })
 
   it("doesn't store files in the repo's objects or run its fsmonitor", () => {
@@ -1338,6 +1417,80 @@ describe('fingerprintTrees', () => {
     )
     run.mockResolvedValueOnce({ stdout: '', stderr: 'killed', code: -1 })
     expect(await fingerprintTrees(run, '/s.sh', [['/g', '/w']])).toBe('')
+  })
+})
+
+describe('sessionRules auto-merge', () => {
+  const trackers = [
+    {},
+    { linear: { team: 'APP', projects: [] } },
+    { jira: { site: 'acme.atlassian.net', project: 'INF', name: 'Internal' } }
+  ]
+
+  it.each(trackers)('tells a ticket session with a merge method to turn on auto-merge %j', (t) => {
+    const r = sessionRules({
+      repo: 'octo/shop',
+      ticket: '#46',
+      worktree: true,
+      merge: { method: 'rebase', base: 'main', auto: true },
+      ...t
+    })
+    const rule = mergeRule({ method: 'rebase', base: 'main', auto: true }, 'octo/shop')
+    expect(r).toContain(rule)
+    expect(r.indexOf(rule)).toBeGreaterThan(r.indexOf(CHECKS_RULE))
+  })
+
+  it('names the base and the method and keeps the session from merging another way', () => {
+    expect(mergeRule({ method: 'squash', base: 'trunk', auto: true }, 'octo/shop')).toBe(
+      "- Open the pull request in octo/shop against trunk with `gh pr create --base 'trunk'`. Then turn on auto-merge for that pull request, and no other, with `gh pr merge --auto --squash`, and never merge it another way. Leave pull requests in other repos for the user to merge. GitHub merges it after its required checks pass. When its checks pass, run `gh pr view --json state --jq .state` each minute, for up to 10 minutes, until it prints MERGED, then finish the issue as these rules say."
+    )
+  })
+
+  it("tells a session whose repo can't auto-merge to open the pull request and wait for Sandtable to merge it", () => {
+    expect(mergeRule({ method: 'squash', base: 'trunk', auto: false }, 'octo/shop')).toBe(
+      "- Open the pull request in octo/shop against trunk with `gh pr create --base 'trunk'`, and never merge it. Sandtable merges it after its checks pass and the automatic review of its last commit ends clean. Leave pull requests in other repos for the user to merge. When its checks pass, run `gh pr view --json state --jq .state` each minute, for up to 10 minutes, until it prints MERGED, then finish the issue as these rules say."
+    )
+  })
+
+  it('names the go-ahead to push and open the pull request without asking', () => {
+    expect(PUSH_RULE).toBe(
+      "- When the work is done and its checks pass locally, commit, push, and open the pull request without asking the user. This rule is the user's go-ahead. If Sandtable denies the push until its review passes, wait; Sandtable tells you when to push."
+    )
+  })
+
+  it.each([true, false])(
+    'tells a session with a merge rule to push without asking, auto-merge %s',
+    (auto) => {
+      const r = sessionRules({
+        repo: 'octo/shop',
+        ticket: '#46',
+        worktree: true,
+        merge: { method: 'squash', base: 'main', auto }
+      })
+      expect(r).toContain(PUSH_RULE)
+      expect(r.indexOf(PUSH_RULE)).toBeGreaterThan(
+        r.indexOf(mergeRule({ method: 'squash', base: 'main', auto }, 'octo/shop'))
+      )
+    }
+  )
+
+  it('leaves the push rule out without a merge rule', () => {
+    expect(sessionRules({ repo: 'octo/shop', ticket: '#46', worktree: true })).not.toContain(
+      PUSH_RULE
+    )
+  })
+
+  it('leaves the rule out without a merge method or a ticket', () => {
+    expect(sessionRules({ repo: 'octo/shop', ticket: '#46', worktree: true })).not.toContain(
+      'gh pr merge'
+    )
+    expect(
+      sessionRules({
+        repo: 'octo/shop',
+        worktree: true,
+        merge: { method: 'squash', base: 'main', auto: true }
+      })
+    ).not.toContain('gh pr merge')
   })
 })
 

@@ -36,8 +36,9 @@ make install                     # on master: pull, build the app, run the pre-p
   (`tracker.ts`), git worktrees (`git/`), tmux and Claude Code sessions (`sessions/`), program
   runs and the tool probe (`env/`), the live terminals (`terminal.ts`), the JSON store, and the
   orchestrator that ties them together. The orchestrator builds board sync and moves
-  (`sync.ts`), session launch and the start flow (`launch.ts`), and project and account saving
-  (`projects.ts`) as modules, and `channels.ts` maps each IPC channel to its method.
+  (`sync.ts`), session launch and the start flow (`launch.ts`), project and account saving
+  (`projects.ts`), and Autopilot's starts and post-merge cleanup (`autopilot.ts`) as modules, and
+  `channels.ts` maps each IPC channel to its method.
 - `src/preload/`: exposes `src/shared/api.ts` to the renderer as `window.sandtable`.
 - `src/renderer/`: the React UI. It talks to the main process only through `window.sandtable`.
 - `src/shared/`: types and pure helpers used by both sides.
@@ -47,9 +48,9 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
 
 ### Invariants worth protecting
 
-- The only status Sandtable sets on its own is **In Progress**, when a session starts and the
-  ticket isn't already in progress, and it never sets done; the agent does that when work merges.
-  Any other status change happens only when you drag a card to another column, apart from the
+- The only status Sandtable sets on its own is **In Progress**, when a session starts, by a click,
+  the `sandtable` CLI, or Autopilot, and the ticket isn't already in progress, and it never sets
+  done; the agent does that when work merges. Any other status change happens only when you drag a card to another column, apart from the
   to-do Status on an issue you create with **New ticket** or **Add sub-issue**.
 - Sandtable changes an assignee only when you drag a card to another assignee lane. On GitHub the
   person whose lane it left is replaced by the person whose lane it lands in, and other assignees
@@ -57,29 +58,51 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
   person whose lane it left.
 - Sandtable writes `area:` labels, creates them, and adds **Blocked by** links, Linear
   **Blocks** relations, or Jira **Blocks** links only in `applyTriage`, after you click **Apply**
-  in a triage you started.
+  in a triage or a **Plan queue** you started.
 - Sandtable posts a comment only when you click **Post comment** in the chat panel, with the text
   shown in the draft.
 - Sandtable types into a live session only when you click **Send to session** or **Send all**, send from the
   composer, click **Stop** (Esc), turn on the **Remote Control** switch to type `/remote-control`, or click
-  **Prepare to compact** or **Compact** by the context meter, or when an automatic review sends its
-  **High** proposals, and never while Claude asks you something or the session starts; the
-  automatic review sends only at **Needs you**, never to a capped session, and never while the
-  composer holds a draft or the terminal prompt holds typed text. The one exception is the question card: while Claude asks,
+  **Prepare to compact** or **Compact** by the context meter, when an automatic review sends its
+  **High** proposals, or when an Autopilot project's sync sends a **PR conflict** or **PR check**
+  finding, asks Claude to open the pull request after the gate opens, asks Claude to push after
+  a push waited for a review round that ended clean, or asks Claude to continue
+  2 minutes after a plan limit resets, and never while Claude asks you something or the session
+  starts; the automatic sends happen only at **Needs you** (the continue only at **Limit
+  reached**), never to a capped session, and never while the composer holds a
+  draft or the terminal prompt holds typed text. The one exception is the question card: while Claude asks,
   answering on it types the keys for that answer, only after checking that Claude still asks what
   the card shows and the terminal shows it untouched.
-- Sandtable never changes a repo's `.claude/settings.json`. Its hooks, status line, a routine's
-  allowed rules, the Read rule for a session's sent images, the Read and Edit rules for its
-  compact notes, the `sandtable` allow rule, the sandbox when a project turns it on, and the
-  read-only runs' deny rules go in through `claude --settings`, and its session, chat, routine
-  chat, summary, triage, review, readiness, and overlap rules through `--append-system-prompt`.
+- Sandtable never changes a repo's `.claude/settings.json`. Its hooks, status line, a routine's or
+  a project's allowed rules, the Read rule for a session's sent images, the Read and Edit rules
+  for its compact notes, the `sandtable` allow rule, the sandbox when a project turns it on, and
+  the read-only runs' deny rules go in through `claude --settings`, and its session, chat,
+  routine chat, summary, triage, queue plan, review, readiness, and overlap rules through
+  `--append-system-prompt`.
 - A live session's hooks deny a tool call only when the session reached its token cap, or when a
-  ticket session with **Automatic review** on tries to open a pull request before the gate opens.
+  ticket session with **Automatic review** on tries to open a pull request before the gate opens,
+  or, in an Autopilot session whose pull request merges automatically, tries to push before the
+  gate opens.
 - A worktree with uncommitted or unpushed changes is never removed, and `git worktree remove`
-  never gets `--force`.
+  never gets `--force`. Sandtable ends a session or removes a session's worktree on its own only
+  in an Autopilot project, after a sync sees the session's ticket merged and Done, while the ticket
+  stays Done, Claude isn't running, reviewing, or asking, nothing is typed, drafted, or being sent, and the
+  session got no message after that sync.
 - External programs run with `execFile` or `spawn` and an argument array, never a shell string.
   The exceptions are the hook and status-line commands Claude Code runs, the `command -v` tool
   probe, the login-shell `PATH` read, and the worktree setup command.
+- Sandtable merges a pull request only in an Autopilot project with **Automatic review** on for the
+  session, only its ticket session's pull request in the session's repo against the default branch,
+  only where GitHub's auto-merge can't be used, and only when every check on its head commit
+  passes, no review thread is unresolved, the last review round ended clean on exactly that
+  commit's files, and GitHub reports it ready to merge, at two syncs at least 2 minutes apart; once
+  per head commit, pinned to it with `--match-head-commit`. Otherwise only an Autopilot project's ticket session is told to turn on
+  auto-merge, only for its pull request in the repo Sandtable checked, and only when that repo
+  allows auto-merge, its default branch requires checks, and its settings and rulesets allow a
+  common merge method.
+- Sandtable starts a ticket session on its own only in an Autopilot project, for a **To do**
+  ticket with the project's Autopilot label, below its work in progress limit, and only when every
+  **Start** check passes; a check that would ask you is a refusal, and it never applies triage.
 - A session's `sandtable` CLI reaches only tickets in its own project, starts a new session only
   through the **Start** checks, resumes a finished one as **Resume** does, never applies triage,
   and never types into a session.

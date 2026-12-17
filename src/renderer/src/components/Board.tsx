@@ -18,6 +18,7 @@ import {
   CircleUserRound,
   List,
   ListFilter,
+  ListOrdered,
   Plus,
   RefreshCw,
   SquareKanban,
@@ -64,12 +65,14 @@ import {
   whereOf,
   type Drop
 } from '@/lib/lanes'
+import { badgeClass } from '@/components/ui/badge'
 import { cn, errorMessage, flip, motion, overRing, plural, ringFade } from '@/lib/utils'
 import {
   currentSession,
   elsewhereOf,
   isLive,
   listedSessions,
+  shownStateOf,
   tokenCapOf
 } from '../../../shared/sessions'
 import type { BoardView } from '../../../shared/api'
@@ -83,6 +86,7 @@ import { NewTicketComposer } from './NewTicketComposer'
 import type { OpenRoutine } from './RoutineEditor'
 import { Routines } from './Routines'
 import { LeftoverList } from './LeftoverList'
+import { QueuePlanDialog } from './QueuePlanDialog'
 import { SessionCard } from './SessionCard'
 import { LabelDot, PersonAvatar, TicketCard } from './TicketCard'
 import type { CardState } from './SessionBadge'
@@ -195,6 +199,7 @@ export function Board({
   const { leftovers: left, load: loadLeftovers } = useLeftovers()
   const leftovers = left?.length ?? 0
   const [reviewing, setReviewing] = useState(false)
+  const [planning, setPlanning] = useState(false)
   const [cleaning, setCleaning] = useState(false)
   const [allSlot, setAllSlot] = useState<HTMLElement | null>(null)
   const viewError = view?.error ?? null
@@ -350,7 +355,7 @@ export function Board({
       ? 'doneOpen'
       : done && session?.state === 'finished'
         ? undefined
-        : session?.state
+        : session && shownStateOf(session)
   }
   const cardProps = (t: (typeof tickets)[number]): ComponentProps<typeof TicketCard> => {
     const session = currentSession(view?.sessions ?? [], t.key)
@@ -471,6 +476,9 @@ export function Board({
                 ? `Jira project ${project.jira.project} (${project.jira.name})`
                 : `Issues from ${project.repos.map((r) => r.github.split('/')[1]).join(', ')}`}
         </span>
+        {project.autopilot && (
+          <span className={cn(badgeClass, 'shrink-0 bg-neutral-soft text-fg-2')}>Autopilot</span>
+        )}
         <span className="ml-auto text-xs text-muted-foreground">
           {view?.syncedAt
             ? `Synced ${new Date(view.syncedAt).toLocaleTimeString()}`
@@ -489,6 +497,12 @@ export function Board({
               </span>
             </Button>
           </Tip>
+        )}
+        {project.autopilot && (
+          <Button variant="outline" onClick={() => setPlanning(true)}>
+            <ListOrdered />
+            Plan queue
+          </Button>
         )}
         <Tip label="Sync">
           <Button
@@ -515,6 +529,7 @@ export function Board({
           </Button>
         </div>
       )}
+      {planning && <QueuePlanDialog project={project} onClose={() => setPlanning(false)} />}
       <Sheet
         open={reviewing}
         onOpenChange={(open) => {

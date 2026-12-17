@@ -46,7 +46,8 @@ import type {
   TicketDraft,
   TicketUsage,
   ToolCheck,
-  Triage
+  Triage,
+  QueuePlan
 } from './types'
 import type { PromptAnswer, SessionPrompt } from './prompt'
 import type { SessionStatus } from './sessionStatus'
@@ -106,6 +107,8 @@ export type SandtableApi = {
     arrange(groups: ProjectGroup[], order: { id: string; group?: string }[]): Promise<void>
     statusOptions(url: string): Promise<string[]>
     boardRepos(url: string): Promise<string[]>
+    /** Why Autopilot can't merge an Autopilot session's pull requests in repo, or '' when it can. */
+    autoMerge(repo: string): Promise<string>
     /** The signed-in login on the project's ticket source: GitHub, the Linear workspace, or the Jira site. */
     me(projectId: string): Promise<string>
     linearTeams(workspace?: string): Promise<LinearTeam[]>
@@ -151,6 +154,9 @@ export type SandtableApi = {
     checkReady(projectId: string, ticketKey: string): Promise<string[]>
     triage(projectId: string, ticketKey: string): Promise<Triage>
     applyTriage(projectId: string, ticketKey: string, t: Triage): Promise<void>
+    /** Asks Claude to plan an Autopilot project's labeled To do tickets in one run; writes nothing. */
+    planQueue(projectId: string): Promise<QueuePlan>
+    applyQueuePlan(projectId: string, plan: QueuePlan): Promise<void>
     chat(projectId: string, ticketKey: string): Promise<ChatState>
     sendChat(projectId: string, ticketKey: string, text: string): Promise<Chat>
     /** Drafts a comment from the chat, or rewrites `mine`, your draft, using the ticket and the chat. */

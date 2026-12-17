@@ -334,6 +334,50 @@ describe('createJiraClient tickets', () => {
     })
   })
 
+  it("ranks issues by the site's priority order, reading it only when an issue has one", async () => {
+    const { calls, rest } = fake((_m, path) =>
+      path === '/rest/api/2/priority'
+        ? [{ id: '1' }, { id: '10000' }, { id: '3' }]
+        : searchPage([
+            issue(1, { priority: { id: '3' } }),
+            issue(2, { priority: null }),
+            issue(3, { priority: { id: '10000' } }),
+            issue(4, { priority: { id: '99' } })
+          ])
+    )
+    const tickets = await createJiraClient(rest).tickets('INF', [], '2026-10-22T12:00:00Z', [])
+    expect(tickets.map((t) => t.priority)).toEqual([2, undefined, 1, undefined])
+    expect(calls[0].body).toMatchObject({ fields: expect.arrayContaining(['priority']) })
+
+    const bare = fake(() => searchPage([issue(1)]))
+    await createJiraClient(bare.rest).tickets('INF', [], '2026-10-22T12:00:00Z', [])
+    expect(bare.calls.map((c) => c.path)).toEqual(['/rest/api/2/search/jql'])
+  })
+
+  it('leaves issues unranked when the priority list fails', async () => {
+    const { rest } = fake((_m, path) => {
+      if (path === '/rest/api/2/priority') throw new Error('nope')
+      return searchPage([issue(1, { priority: { id: '1' } })])
+    })
+    const [t] = await createJiraClient(rest).tickets('INF', [], '2026-10-22T12:00:00Z', [])
+    expect(t.priority).toBeUndefined()
+  })
+
+  it('reads the priority order once, and again after a failed read or a non-list answer', async () => {
+    let answer: unknown = { errorMessages: ['nope'] }
+    const { calls, rest } = fake((_m, path) =>
+      path === '/rest/api/2/priority' ? answer : searchPage([issue(1, { priority: { id: '1' } })])
+    )
+    const client = createJiraClient(rest)
+    const priority = async (): Promise<number | undefined> =>
+      (await client.tickets('INF', [], '2026-10-22T12:00:00Z', []))[0].priority
+    expect(await priority()).toBeUndefined()
+    answer = [{ id: '1' }]
+    expect(await priority()).toBe(0)
+    expect(await priority()).toBe(0)
+    expect(calls.filter((c) => c.path === '/rest/api/2/priority')).toHaveLength(2)
+  })
+
   it('refuses a project key that is not a Jira key', async () => {
     const { rest } = fake(() => searchPage([]))
     await expect(
@@ -827,6 +871,18 @@ describe('createJiraClient applyTriage', () => {
     ])
   })
 
+  it('adds only the blocker links to an issue that already has the same area', async () => {
+    const { calls, rest } = site(['area:ui'])
+    await createJiraClient(rest).applyTriage('INF', 'INF-1', triage)
+    expect(calls.filter(writes).map((c) => c.body)).toEqual([
+      {
+        update: {
+          issuelinks: [{ add: { type: { name: 'Block' }, inwardIssue: { key: 'INF-4' } } }]
+        }
+      }
+    ])
+  })
+
   it('adds a new area while the site has none', async () => {
     const { calls, rest } = site([], 'INF', [])
     await createJiraClient(rest).applyTriage('INF', 'INF-1', {
@@ -864,7 +920,7 @@ describe('createJiraClient applyTriage', () => {
       'Jira labels cannot contain spaces: "area:big ui"'
     ],
     ['an issue in another project', site([], 'OPS'), triage, 'INF-1 is not in Jira project INF'],
-    ['an issue that has an area', site(['area:sync']), triage, 'INF-1 already has area:sync'],
+    ['an issue that has another area', site(['area:sync']), triage, 'INF-1 already has area:sync'],
     [
       'an area the site lacks',
       site(),

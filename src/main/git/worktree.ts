@@ -84,12 +84,17 @@ async function existingWorktree(repoPath: string, branch: string): Promise<strin
 }
 
 const fetches = new Map<string, Promise<unknown>>()
+const MOVED_FIRST = /cannot lock ref '[^']+': is at [0-9a-f]+ but expected [0-9a-f]+/
 
 async function fetchDefault(repoPath: string, base: string): Promise<string | undefined> {
   const name = base.slice('origin/'.length)
   const refspec = `+refs/heads/${name}:refs/remotes/origin/${name}`
-  const fetch = (): Promise<string | undefined> =>
+  const once = (): Promise<string | undefined> =>
     gitNetwork(repoPath, 'git fetch', 'fetch', 'origin', refspec)
+  const fetch = async (): Promise<string | undefined> => {
+    const error = await once()
+    return error && MOVED_FIRST.test(error) ? once() : error
+  }
   const mine = (fetches.get(repoPath) ?? Promise.resolve()).then(fetch, fetch)
   fetches.set(repoPath, mine)
   try {

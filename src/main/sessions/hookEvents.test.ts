@@ -303,6 +303,31 @@ describe('readLastState', () => {
     ).toBe('needsYou')
   })
 
+  it('needs you at a Stop with only background commands after the gate denied a push', async () => {
+    const start = line('UserPromptSubmit') + line('SandtableGate')
+    expect(await last(start + stopWith(task('shell')))).toBe('needsYou')
+  })
+
+  it('stays running at a Stop with only background commands and no gate denial', async () => {
+    expect(await last(line('UserPromptSubmit') + stopWith(task('shell')))).toBe('running')
+  })
+
+  it('stays running after a gate denial while a subagent or workflow is in flight', async () => {
+    const start = line('UserPromptSubmit') + line('SandtableGate')
+    expect(await last(start + stopWith(task('shell'), task('subagent')))).toBe('running')
+    expect(await last(start + stopWith(task('workflow')))).toBe('running')
+  })
+
+  it('forgets a gate denial after the turn it ended, when Claude wakes on its own', async () => {
+    const turn = line('UserPromptSubmit') + line('SandtableGate') + stopWith(task('shell'))
+    expect(await last(turn + line('PostToolUse') + stopWith(task('shell')))).toBe('running')
+  })
+
+  it('forgets a gate denial at the next prompt', async () => {
+    const turn = line('UserPromptSubmit') + line('SandtableGate') + line('UserPromptSubmit')
+    expect(await last(turn + stopWith(task('shell')))).toBe('running')
+  })
+
   it('returns null for a missing file', async () => {
     expect(await readLastState(join(dir, 'missing.jsonl'))).toBeNull()
   })

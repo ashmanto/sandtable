@@ -13,11 +13,14 @@ const answer = {
           reviewDecision: 'CHANGES_REQUESTED',
           mergeable: 'MERGEABLE',
           isDraft: false,
+          baseRefName: 'main',
           headRepository: { nameWithOwner: 'o/r' },
           commits: {
             nodes: [
               {
                 commit: {
+                  oid: 'c0ffee',
+                  tree: { oid: 'beef' },
                   statusCheckRollup: {
                     state: 'FAILURE',
                     contexts: {
@@ -153,6 +156,9 @@ describe('fetchPullRequests', () => {
         reviewDecision: 'changesRequested',
         stage: 'checksFailing',
         mergeable: 'MERGEABLE',
+        base: 'main',
+        head: 'c0ffee',
+        tree: 'beef',
         checks: [
           {
             name: 'test',
@@ -241,7 +247,15 @@ describe('fetchPullRequests', () => {
     }
     const gql = vi.fn(async () => ({ repository: { pullRequests: { nodes: [pr] } } }))
     expect(await fetchPullRequests(gql, 'o/r', 'b')).toMatchObject([
-      { number: 13, reviewDecision: null, stage: 'conflicts', checks: [], threads: [] }
+      {
+        number: 13,
+        reviewDecision: null,
+        stage: 'conflicts',
+        head: '',
+        tree: '',
+        checks: [],
+        threads: []
+      }
     ])
   })
 
@@ -258,6 +272,19 @@ describe('fetchPullRequests', () => {
     }
     const gql = vi.fn(async () => ({ repository: { pullRequests: { nodes: [pr] } } }))
     expect(await fetchPullRequests(gql, 'o/r', 'b')).toMatchObject([{ stage: 'readyToMerge' }])
+  })
+
+  it('asks for 3 pull requests, so that each read costs 1 rate limit point and not 10', async () => {
+    let asked = ''
+    await fetchPullRequests(
+      async (query) => {
+        asked = query
+        return { repository: { pullRequests: { nodes: [] } } }
+      },
+      'o/r',
+      'b'
+    )
+    expect(asked).toContain('pullRequests(headRefName: $branch, states: OPEN, first: 3)')
   })
 })
 

@@ -33,7 +33,8 @@ const FIELDS = [
   'statuscategorychangedate',
   'parent',
   'subtasks',
-  'issuelinks'
+  'issuelinks',
+  'priority'
 ]
 
 const TITLES = Object.fromEntries(COLUMNS.map((c) => [c.id, c.title])) as Record<
@@ -55,7 +56,7 @@ const gone = (err: any): undefined => {
   throw err
 }
 
-const toTicket = (i: any): Ticket => {
+const toTicket = (i: any, ranks: string[]): Ticket => {
   const f = i.fields
   const done = categoryOf(i) === JIRA_STATUS.done
   const origin = new URL(i.self).origin
@@ -83,6 +84,7 @@ const toTicket = (i: any): Ticket => {
       : [],
     createdAt: iso(f.created),
     updatedAt: iso(f.updated),
+    ...(ranks.includes(f.priority?.id) && { priority: ranks.indexOf(f.priority.id) }),
     parent: f.parent ? ref(f.parent) : null,
     subIssues: {
       completed: (f.subtasks ?? []).filter((s: any) => categoryOf(s) === JIRA_STATUS.done).length,
@@ -203,6 +205,8 @@ export function createJiraClient(rest: JiraFn): JiraClient {
       notPlaced
     )
   }
+  // shortcut: reads the site's priority order once per client; a reorder shows after a restart.
+  let priorityIds: string[] | undefined
   const written = new Map<string, number>()
   const wrote = (key: string): void => void written.set(key, Date.now())
   const ticketsOn = async (
@@ -240,15 +244,21 @@ export function createJiraClient(rest: JiraFn): JiraClient {
       if (at >= 0) issues[at] = i
       else issues.push(i)
     }
+    if (issues.some((i) => i.fields.priority))
+      priorityIds ??= await rest('GET', '/rest/api/2/priority')
+        .then((list: any[]) => list.map((p) => p.id))
+        .catch(() => undefined)
+    const ranks = priorityIds ?? []
+    const mapped = (list: any[]): Ticket[] => list.map((i) => toTicket(i, ranks))
     if (sprints === 'gone') truncated?.(goneBoard(board!))
-    if (!board || sprints !== 'no sprints') return issues.map(toTicket)
+    if (!board || sprints !== 'no sprints') return mapped(issues)
     const backlog = await backlogKeys(board, truncated)
     if (backlog === 'gone') {
       truncated?.(goneBoard(board))
-      return issues.map(toTicket)
+      return mapped(issues)
     }
     const keep = new Set([...written.keys(), ...alsoNumbers.map((n) => `${team}-${n}`)])
-    return issues.filter((i) => !backlog.has(i.key) || keep.has(i.key)).map(toTicket)
+    return mapped(issues.filter((i) => !backlog.has(i.key) || keep.has(i.key)))
   }
   const createOn = async (
     board: JiraBoard | undefined,
@@ -328,7 +338,7 @@ export function createJiraClient(rest: JiraFn): JiraClient {
       const { fields: f } = await rest('GET', issuePath(key, '?fields=labels,project'))
       if (f.project.key !== team) throw new Error(`${key} is not in Jira project ${team}`)
       const has = areaOf((f.labels ?? []).map((name: string) => ({ name })))
-      if (has) throw new Error(`${key} already has ${has}`)
+      if (has && has !== t.area) throw new Error(`${key} already has ${has}`)
       const existing = await areaNames(team)
       const unfinished = existing.every((l) => t.newAreas.some((a) => a.name === l))
       const known = [...existing, ...(unfinished ? t.newAreas.map((a) => a.name) : [])]
@@ -344,7 +354,7 @@ export function createJiraClient(rest: JiraFn): JiraClient {
             }
           })
       }
-      await rest('PUT', issuePath(key), { update: { labels: [{ add: t.area }] } })
+      if (!has) await rest('PUT', issuePath(key), { update: { labels: [{ add: t.area }] } })
       wrote(key)
     }
   }

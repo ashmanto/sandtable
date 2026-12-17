@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type {
@@ -17,11 +17,20 @@ import type {
   TicketDraft
 } from '../shared/types'
 import { EFFORTS, MODELS } from '../shared/types'
+import type { AutoMerge } from './github/autoMerge'
 import { sandboxDomains } from '../shared/sandbox'
 import { branchName } from './git/branchName'
 import { ownGitDir, worktreePath } from './git/worktree'
 import { linearProjectIn, repoOf } from './tracker'
-import { currentSession, isLive, sessionDir, sessionRepos, tooLong } from '../shared/sessions'
+import {
+  AUTOPILOT,
+  currentSession,
+  isLive,
+  sessionDir,
+  autoReviewOn,
+  sessionRepo,
+  tooLong
+} from '../shared/sessions'
 import { columnFor, statusMapOf } from '../shared/columns'
 import {
   folderErrorRepo,
@@ -45,13 +54,18 @@ import {
   fitBytes,
   MAX_NOTE_BYTES
 } from './sessions/claudeLaunch'
-import { hasStarted } from './sessions/hookEvents'
+import { eventsSize, hasStarted } from './sessions/hookEvents'
 import type { createSetupRuns } from './sessions/setupRuns'
 import { tmuxName } from './sessions/tmux'
 import { SETUP_CANCELLED, SETUP_FAILED } from '../shared/worktreeSetup'
 import { messageOf } from '../shared/errors'
 import type { Orchestrator, OrchestratorDeps } from './orchestrator'
 import type { SyncApi } from './sync'
+
+const ticketAllow = (project: Project, startedBy: string | undefined): string[] | undefined =>
+  (startedBy === AUTOPILOT || (startedBy && project.autopilot)) && !project.sandbox
+    ? undefined
+    : project.allow
 
 const POLL_MS = 3_000
 const SCHEDULE_MS = 30_000
@@ -87,9 +101,6 @@ export const labelOf = (ticketKey: string): string =>
 /** A ticket key's last path part. */
 export const shortName = (ticketKey: string): string => ticketKey.split('/').pop() ?? ticketKey
 
-const checkoutRepo = (repos: ProjectRepo[], s: SessionRecord): string =>
-  (sessionRepos(repos, s)[0] ?? repos[0])?.github ?? ''
-
 const fetchWarning = (github: string, fetchError?: string): string | undefined =>
   fetchError &&
   `Couldn't update ${github} from GitHub, so this branch starts from your local copy: ${fetchError}`
@@ -108,6 +119,7 @@ export type LaunchContext = {
     | 'tmux'
     | 'events'
     | 'git'
+    | 'autoMerge'
   >
   now: () => Date
   sessions: () => SessionRecord[]
@@ -199,6 +211,7 @@ export type LaunchApi = Pick<Orchestrator, 'create'> & {
   settingsDir: string
   eventsDir: string
   gateScript: string
+  writeScripts(): Promise<void>
   draftsDir: string
   capFile(id: string): string
   gateFile(id: string): string
@@ -257,12 +270,39 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     assertNoSetup,
     setupProgress
   } = ctx.setupRuns
+
+  const mergeOf = async (
+    project: Project,
+    repo: string,
+    s?: SessionRecord
+  ): Promise<AutoMerge | undefined> => {
+    if (!project.autopilot) return undefined
+    const found = await deps.autoMerge(repo).catch(() => undefined)
+    if (!found || !('method' in found)) return undefined
+    return found.auto || autoReviewOn(project, s) ? found : undefined
+  }
   const { writing, moveTicket } = ctx.sync
   const settingsDir = join(deps.dataDir, 'settings')
   const eventsDir = join(deps.dataDir, 'events')
   const statusScript = join(deps.dataDir, 'statusline.sh')
   const gateScript = join(deps.dataDir, 'gate.sh')
   const gateFile = (id: string): string => join(settingsDir, `${id}.gate`)
+  let scriptsWritten: Promise<void> | undefined
+  const writeScripts = (): Promise<void> =>
+    (scriptsWritten ??= (async () => {
+      await mkdir(deps.dataDir, { recursive: true })
+      for (const [file, text] of [
+        [statusScript, STATUS_SCRIPT],
+        [gateScript, GATE_SCRIPT]
+      ]) {
+        const temp = `${file}.${randomUUID()}`
+        await writeFile(temp, text)
+        await rename(temp, file)
+      }
+    })().catch((err) => {
+      scriptsWritten = undefined
+      throw err
+    }))
   const treesOf = (worktrees: string[], repoPaths: string[]): Promise<[string, string][]> =>
     Promise.all(worktrees.map(async (w) => [(await ownGitDir(w, repoPaths)) ?? '', w]))
   const statusFile = (id: string): string => join(deps.dataDir, 'status', `${id}.json`)
@@ -336,14 +376,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     await mkdir(eventsDir, { recursive: true })
     await mkdir(settingsDir, { recursive: true })
     await mkdir(join(deps.dataDir, 'status'), { recursive: true })
-    for (const [file, text] of [
-      [statusScript, STATUS_SCRIPT],
-      [gateScript, GATE_SCRIPT]
-    ]) {
-      const temp = `${file}.${randomUUID()}`
-      await writeFile(temp, text)
-      await rename(temp, file)
-    }
+    await writeScripts()
     await writeFile(
       settingsFile,
       JSON.stringify(
@@ -370,6 +403,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
             ? {
                 script: gateScript,
                 file: gateFile(id),
+                push: !!rules.merge,
                 trees: await treesOf([cwd, ...opts.addDirs], opts.repoPaths ?? [])
               }
             : undefined
@@ -382,7 +416,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
       rules: sessionRules({ ...rules, cli: !!cliSocket })
     })
     const inherit = dir === deps.claudeDir && !deps.claudeDirSet
-    startFrom.set(id, (await stat(eventsFile).catch(() => null))?.size ?? 0)
+    startFrom.set(id, await eventsSize(eventsFile))
     await deps.tmux.startTmux(
       tmux,
       cwd,
@@ -461,27 +495,29 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
   const relaunch = async (s: SessionRecord, dir: string): Promise<void> => {
     try {
       launches.set(s.id, (launches.get(s.id) ?? 0) + 1)
-      launchedAt.set(s.id, now().getTime())
       delete s.startWarning
+      delete s.afterMerge
       assertModel(s.model)
       assertEffort(s.effort)
       const project = projectById(s.projectId)
       const conversationId = (await conversationFiles(s)).pop()?.id ?? s.id
       const sandbox = s.routineId ? undefined : sandboxOf(project)
-      const ticket =
-        s.ticketKey && !isTrackerKey(s.ticketKey) ? parseTicketKey(s.ticketKey) : undefined
+      const repo = sessionRepo(project.repos, s)
+      const merge = s.ticketKey ? await mergeOf(project, repo, s) : undefined
+      launchedAt.set(s.id, now().getTime())
       await launch(
         s.id,
         s.tmuxName,
         dir,
         {
-          repo: ticket?.repo ?? checkoutRepo(project.repos, s),
+          repo,
           ticket: s.ticketKey && labelOf(s.ticketKey),
           worktree: s.worktrees.length > 0,
           routine: !!s.routineId,
           board: project.board,
           linear: project.linear,
           jira: project.jira,
+          merge,
           yours: s.ticketKey
             ? instructionsFor(
                 project,
@@ -497,7 +533,11 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
           remoteControl: s.remoteControl,
           model: s.model,
           effort: s.effort,
-          allow: s.trigger ? undefined : ctx.routines().find((r) => r.id === s.routineId)?.allow,
+          allow: s.ticketKey
+            ? ticketAllow(project, s.startedBy)
+            : s.trigger
+              ? undefined
+              : ctx.routines().find((r) => r.id === s.routineId)?.allow,
           sandbox,
           repoPaths: repoPathsOf(s)
         },
@@ -512,6 +552,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     missedConversations.delete(s.id)
     setAsking(s, false)
     s.state = shownState(s, 'needsYou')
+    delete s.stall
     await persist()
     changed(s.projectId)
   }
@@ -678,6 +719,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     settingsDir,
     eventsDir,
     gateScript,
+    writeScripts,
     draftsDir,
     capFile,
     gateFile,
@@ -714,6 +756,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
       try {
         if (!ticket.repo && !mainRepo) throw new Error('Choose the repo for this ticket')
         const main = repoOf(project, mainRepo || ticket.repo)
+        const merging = mergeOf(project, main.github)
         const extras = extraRepos.map((r) => repoOf(project, r))
         if (extras.includes(main)) throw new Error('Extra repo is the main repo')
         const repos = [...new Set([main, ...extras])]
@@ -793,12 +836,14 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
               board: project.board,
               linear: project.linear,
               jira: project.jira,
+              merge: await merging,
               yours: instructionsFor(project, ticket.labels)
             },
             {
               sessionId: id,
               name: shortName(ticketKey),
               addDirs: worktrees.slice(1),
+              allow: ticketAllow(project, startedBy),
               prompt: openingPrompt(ticket, serviceOf(project), note),
               ...(plan && { permissionMode: 'plan' as const })
             },

@@ -40,8 +40,8 @@ them through Tailwind classes and never name a raw color.
   Electron's `nativeTheme.themeSource`. Every color token has a value in both.
 - A diff's added and removed lines have their own tokens, `added` (green) and `removed` (red), each
   with a `-soft` tint for the line's row. Outside the diff they mark only the **Ready to merge**
-  chip, a passing check's dot in the Findings rail, and, `added` alone, the **Done** session state:
-  its chip, count, and routine pill. The `+` or `−` before the line says which it
+  chip, a passing check's dot in the Findings rail, what **Apply** adds in the Plan queue dialog,
+  with "(new)", and, `added` alone, the **Done** session state: its chip, count, and routine pill. The `+` or `−` before the line says which it
   is; the color only backs it up.
 - Status colors mark state only, never decoration. Every colored text keeps WCAG AA (4.5:1) on
   its background in both schemes.
@@ -86,7 +86,7 @@ them through Tailwind classes and never name a raw color.
   heading and follows the chevron in its list group header, always beside the status's name. `yellow` is only for **In
   progress** and a pending check's dot in the Findings rail; `amber` is **Needs you**'s, and otherwise only marks a warning: the readiness check's
   **Not ready** chip, the overlap check's **Overlaps** chip, the setup guide's warning rows, the **Changes requested** chip, a
-  **Medium** finding's severity, and a Run history run's **Waiting on** line, and the routine editor's **Written for** note.
+  **Medium** finding's severity, and a Run history run's **Waiting on** line, the routine editor's **Written for** note, and the **Autopilot** switch's merge lines on the **Review** step.
 - No gradients anywhere; tints are flat.
 - Errors use `danger` (Linear's red) text on `danger-soft`.
 - Label colors come from the ticket source's data, GitHub's or Linear's, and only fill a label's dot, on cards, list rows, in
@@ -381,8 +381,10 @@ them through Tailwind classes and never name a raw color.
   for the next launch.
 - The board has a header with the project's emoji, when it has one, 6 px before the project name, then where its tickets come from in `fg-3` ("Issues from
   <repo>, <repo>", "GitHub Projects board", "Linear team <team>" followed by ", " and the
-  chosen Linear projects' names, or "Jira project <key> (<name>)"), the last sync time, **To clean up** while any
-  session in any project is left over (see **Leftover sessions** under Settings), an outline 28 px
+  chosen Linear projects' names, or "Jira project <key> (<name>)"), an **Autopilot** badge
+  (`neutral-soft`, `fg-2`) when the project has Autopilot on, the last sync time, **To clean up** while any
+  session in any project is left over (see **Leftover sessions** under Settings), **Plan queue**, an outline 28 px button with
+  `ListOrdered` and the words, when the project has Autopilot on, an outline 28 px
   icon button labeled **Sync** (`RefreshCw`, turning while it syncs). **Edit project** is in the project's **More** menu in the sidebar. The toolbar
   under the **Sessions** strip is a bar 12 px in from the panel's sides, with a 1 px `line` border,
   `radius-card` corners, and 6 px of padding, and holds the view switcher, **Display**, **Filters**, and **Assignees**, 6 px apart. The
@@ -617,6 +619,13 @@ them through Tailwind classes and never name a raw color.
 - **Done, session open** replaces **Running**, **Needs you**, **Reviewing**, and **Idle** on any card in **Done**
   whose session is still open. The sidebar's **Needs you** count leaves it out; the sidebar's
   session rows list it after the live ones.
+- **Stalled:** an Autopilot session that stays at **Needs you** for 10 minutes swaps its state
+  chip for **Stalled** with the wait, as "Stalled · 34m" and then "Stalled · 2h", in `danger`
+  on `danger-soft` with `OctagonPause`. Its card's hairline turns `danger`, and above the card's
+  message line a callout with an 8 px radius, 8 px padding, and a `danger-soft` fill stacks the
+  reason in `fg` medium, the next step in `fg-2`, and an outline **Open session** button, all at
+  12 px with 6 px gaps. The ticket view's badge and the sidebar row read the same chip, and the
+  sidebar still counts the session under **Needs you**.
 - **Can't start:** when **Start** finds the folder gone or its remote changed, the card shows
   **Can't start**, the line "Couldn't start: <reason>. Nothing was created."
   in `danger`, and **Choose folder…**, which opens the macOS folder dialog. The ticket view shows
@@ -627,7 +636,9 @@ them through Tailwind classes and never name a raw color.
 - Results show as an 11 px line above the action row. "Session ended and worktree removed" and
   "Worktree removed" are `fg-2` and clear after 3.5 s. "Session ended. Kept the worktree:
   <reason>" and "Couldn't remove the worktree: <reason>" are `danger` and stay; after the first,
-  the card loses its chip and shows **Remove worktree**.
+  the card loses its chip and shows **Remove worktree**. When Autopilot's post-merge cleanup can't
+  remove the worktree, "Autopilot couldn't remove the worktree: <reason>" shows in `danger` in the
+  same line on the card, the ticket view, and the session view of the finished session.
 - While a session is live, a fetch that failed at **Start** shows as "Couldn't update <repo> from
   GitHub, so this branch starts from your local copy: <reason>" in `danger` in the same line. A
   session whose `claude` exited within 10 s of its launch shows "Claude exited right after it
@@ -675,6 +686,26 @@ them through Tailwind classes and never name a raw color.
     keeps those problems, including a failed **Apply** and a failed check after it.
   - The title and body sit in a `status` region, so a screen reader announces each step.
   - "Start #<n> anyway?", with each problem as a bullet and **Start anyway**.
+
+### Plan queue dialog
+
+- **Plan queue** opens a dialog with the Start check dialog's layout, a `status` region, and
+  **Cancel** (outline) on the left of the footer:
+  - "Asking Claude to plan the queue…", saying that Claude reads the repo but can't change it, and
+    that it can take up to 5 minutes. **Cancel** closes the dialog, and the result is dropped.
+  - "Claude's plan for <n> Autopilot tickets": the line "Apply writes these to GitHub. Until then,
+    nothing on GitHub changes." (naming Linear or Jira there), or "Nothing to apply. Every ticket
+    already has its area and links." with **Apply** off. Then **Build order**, a numbered list in
+    start order: each row has its step number right-aligned in `fg-3` with tabular figures,
+    "#<n>" in `fg-3`, the title truncated, and the area in 11 px monospace on `neutral-soft` in
+    `fg-2`, or on `added-soft` in `added` with "(new)" when **Apply** adds it. Under the title,
+    "After #<n>, #<n>" in 11 px `fg-3` lists its open blockers, a new one in `added` with "(new)".
+    Rows have 8 px of padding above and below, with a 1 px `line` rule between them. **New area labels** and
+    Claude's reason in `fg-2` follow, and **Apply** ("Applying" while it works) writes the plan and
+    closes the dialog. While it works, **Cancel** is off and Escape doesn't close the dialog.
+  - "Couldn't plan the queue", "Couldn't apply the plan", or "Couldn't refresh the board" when
+    the plan was written but the sync after it failed, with the error in `danger` and **Try
+    again**, which plans again. A failed write names the tickets already written.
 
 ### Readiness check
 
@@ -1649,7 +1680,8 @@ them through Tailwind classes and never name a raw color.
   **Where**, whose values wrap anywhere so a long branch reads in full.
   - **This session**: the tokens, price, and elapsed time, such as "8.4M · $12.30 · 42m". It
     opens to the card's usage row with the token cap, then "Price" with Claude Code's own estimate
-    when no model in the transcript has a price, **Elapsed**, **API time** (the time Claude
+    when no model in the transcript has a price, **Started by** "Autopilot" on a session
+    Autopilot started, **Elapsed**, **API time** (the time Claude
     spent on API calls), and **Compactions**, "1 · last at 14:05" or "None yet".
   - **Model**: the model, then the permission mode on a live session. The model is the one Claude
     Code reports, or the session's picked **Fable**, **Opus**, **Sonnet**, or **Haiku** until it
@@ -2278,8 +2310,30 @@ them through Tailwind classes and never name a raw color.
   it's done." in 11 px `fg-2`, its description. An **Automatic review** row follows, also with no
   **Edit**: a switch named "Automatic review", off unless the project saved it on, beside "When
   Claude ends its turn with an open pull request, Claude reviews the changes, Sandtable sends the
-  High proposals to the session, and the rest wait for you. Up to 3 rounds. You can turn it on or
-  off for each session in its side panel." in 11 px `fg-2`, its description. A **Sandbox commands** row follows, also with no
+  High proposals to the session, and the rest wait for you. Up to 3 rounds at a time. You can turn it on or
+  off for each session in its side panel." in 11 px `fg-2`, its description. An **Autopilot** row
+  follows, also with no **Edit**: a switch named "Autopilot", off unless the project saved it on,
+  beside "Starts To do tickets that have its label, after the Start checks pass, asks their
+  sessions to open the pull request or push after review, sends them pull request conflicts and failing
+  checks, continues them after a plan limit resets, and ends them and removes their clean
+  worktrees after the merge. It merges their pull requests through GitHub's auto-merge when the
+  repo allows it and requires checks, or otherwise, with Automatic review on, merges them itself
+  after the checks pass and its last round ends clean. Without a required review, nobody reads the
+  code before it merges. Turn on Automatic review and Sandbox commands with it. Works only while
+  Sandtable is open and the Mac is awake. Keep your Mac awake while sessions run, in Settings,
+  holds it awake only while a session runs." in 11 px `fg-2`,
+  its description. While the switch is on, each included repo that fails the merge check adds
+  a line under the description in 11 px `amber`: the reason, then ", so its pull requests wait for
+  you to merge.", and two rows with no **Edit** follow: **Autopilot label**, a 160 px input with the placeholder
+  "autopilot", and **Work in progress**, a 128 px select of 1 to 10 sessions, 2 by default, beside
+  "The most live ticket sessions Autopilot keeps. A session at Needs you counts." in 11 px `fg-2`,
+  its description. An **Allowed without asking** row follows, also with no
+  **Edit**: the routine editor's monospace textarea, named "Allowed without asking", with "One
+  permission rule per line, such as Bash(npm test). This project's ticket sessions use them
+  without asking. In an Autopilot project, sessions that Autopilot or a session's sandtable
+  command starts use them only with Sandbox commands on, which covers only Bash: rules for Read, Edit, WebFetch, or MCP tools still apply
+  outside it. Resume gives such a session the rules." in 11 px `fg-2` under it, which a refusal replaces in `danger`. A **Sandbox
+  commands** row follows, also with no
   **Edit**: a switch named "Sandbox commands", off unless the project saved it on, beside a
   description in 11 px `fg-2` that says what a sandboxed command can't do, that SSH remotes, Docker,
   and tmux don't work there, and that routines aren't sandboxed. While it's on, an **Allowed

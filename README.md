@@ -44,16 +44,22 @@ The following list is an overview. For the full list, see [What works today](doc
   open review threads, collected as findings you send to the session. With **Automatic review** on
   for a project or a session, the review runs when Claude ends its turn with an open pull request,
   sends the **High** line proposals to the session, and leaves the rest for you, for up to 3
-  rounds. It also holds back the pull request until the rounds end and you've decided every
+  rounds at a time. It also holds back the pull request until the rounds end and you've decided every
   proposal, and runs a round when Claude tries to open it. The session shows **Reviewing**
   while a round runs, and the conversation records each round and how it went.
 - Answer Claude's questions and permission prompts on a card in the conversation.
 - A ticket chat that drafts comments, triage that suggests areas and blockers, and a summary draft
   when a session finishes. Sandtable posts or applies nothing until you click.
+- Autopilot: a project can plan its labeled **To do** tickets' areas and blockers in one triage
+  run, start them on its own in priority order, through the **Start** checks, up to a work in progress limit, ask the session to open its pull request after review,
+  send it the pull request's conflicts and failing checks, continue it after a plan limit
+  resets, merge its pull request through GitHub auto-merge when the repo allows it and requires
+  checks, or, with automatic review on, merge it itself after the checks pass and the last review
+  round ends clean, and end it and remove its clean worktree after the merge.
 - Sessions without a ticket, and routines: saved session starts you can run by hand, on a
   schedule, or when a ticket gets a label or its pull request checks fail.
 - Per-project settings for the Claude Code account, model, effort, token cap, automatic review,
-  sandboxed commands, worktree setup, and instructions for ticket sessions.
+  Autopilot, allowed permission rules, sandboxed commands, worktree setup, and instructions for ticket sessions.
 - A **Usage** page with token use, estimated API cost, and ticket throughput by week, and live
   token use for running sessions.
 - Remote Control, so you can use a session from claude.ai or the Claude app.
@@ -171,7 +177,11 @@ Click **Add project**, the plus beside the sidebar's **Projects** heading, then 
    Sandtable stops its tool calls (**Token cap**: 10M, 25M, 50M, 100M, or 250M, off by default), whether **Start** first checks that a
    ticket is ready (**Readiness check**, on by default), whether Claude reviews a ticket
    session's changes when it ends its turn with an open pull request (**Automatic review**, off by
-   default), whether its sessions run Bash in Claude
+   default), whether Sandtable starts its **To do** tickets that have a label on its own, asks
+   their sessions to open the pull request or push after review, sends them pull request conflicts and
+   failing checks, continues them after a plan limit resets, merges their pull requests through GitHub auto-merge when the repo allows it and requires checks, or, with automatic review on, itself after the checks pass and the last review round ends clean, and ends them and removes their clean worktrees after the merge (**Autopilot**, off by default, with **Autopilot label** and **Work in progress**), which permission
+   rules its ticket sessions use without asking (**Allowed without asking**; in an Autopilot project,
+   sessions that Autopilot or a session's `sandtable` command starts use them only with the sandbox on, which covers only Bash commands), whether its sessions run Bash in Claude
    Code's sandbox (**Sandbox commands**, off by default, with optional **Allowed domains**), optionally write **Instructions** that
    ticket sessions get after Sandtable's rules, for every ticket and for tickets with a given
    label, and click **Save**. Add an account on the **Settings** screen

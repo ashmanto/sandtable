@@ -34,6 +34,7 @@ import {
   elsewhereOf,
   isDoneOpen,
   isLive,
+  shownStateOf,
   ticketActions,
   ticketSessions,
   type TicketAction
@@ -740,7 +741,9 @@ export function TicketView({
         (session?.state === 'needsYou' ||
           session?.state === 'reviewing' ||
           session?.state === 'apiError') &&
-        !doneOpen && <SessionBadge state={session.state} stop={session.stop} />,
+        !doneOpen && (
+          <SessionBadge state={shownStateOf(session)} stop={session.stop} stall={session.stall} />
+        ),
       className: 'flex flex-col',
       content: gauges && (
         <SessionConversation
@@ -866,7 +869,11 @@ export function TicketView({
         {session && (
           <>
             {!blocked && (
-              <SessionBadge state={doneOpen ? 'doneOpen' : session.state} stop={session.stop} />
+              <SessionBadge
+                state={doneOpen ? 'doneOpen' : shownStateOf(session)}
+                stop={session.stop}
+                stall={session.stall}
+              />
             )}
             {!doneOpen && (
               <ClearNeedsYou session={session} run={run} disabled={pending} icon={narrow} />

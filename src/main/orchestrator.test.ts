@@ -16,6 +16,7 @@ import type {
   Effort,
   Model,
   Project,
+  QueuePlan,
   ProjectGroup,
   RoutineChatTurn,
   RoutineProposal,
@@ -56,13 +57,16 @@ import {
   schemaArgs,
   STATUS_SCRIPT,
   GATE_SCRIPT,
-  CHECKS_RULE
+  CHECKS_RULE,
+  mergeRule,
+  PUSH_RULE
 } from './sessions/claudeLaunch'
 import { compactText, prepareText } from '../shared/compact'
 import { ANSWERED_EVENT, IDLE_EVENT, stateFromEvent, STOPPED_EVENT } from './sessions/hookEvents'
 import { OVERLAP_SCHEMA, overlapPrompt } from './sessions/overlap'
 import { READINESS_QUESTION, READINESS_SCHEMA } from './sessions/readiness'
 import { TRIAGE_SCHEMA, triagePrompt } from './sessions/triage'
+import { QUEUE_SCHEMA, queuePrompt } from './sessions/queuePlan'
 import { CHAT_RULES, chatArgs, chatPrompt } from './sessions/chat'
 import { routineChatArgs, routineChatPrompt } from './sessions/routineChat'
 import { emptyStore } from './store'
@@ -470,6 +474,83 @@ describe('start', () => {
     await t.orch.sync('p1')
     await expect(t.orch.start('p1', 'octo/other#1')).rejects.toThrow('Repo not in this project')
     await expect(t.orch.start('p1', 'octo/shop#9')).rejects.toThrow('Unknown ticket')
+  })
+})
+
+describe('auto-merge rule', () => {
+  const rulesOf = (cmd: string[]): string => cmd[cmd.indexOf('--append-system-prompt') + 1]
+  const started = async (
+    over: Partial<Project>
+  ): Promise<{ rules: string; t: ReturnType<typeof setup> }> => {
+    const t = setup({ projects: [{ ...project, ...over }] })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await t.orch.start('p1', 'octo/shop#147')
+    return { rules: rulesOf(t.deps.tmux.startTmux.mock.calls[0][2]), t }
+  }
+
+  const gateCommand = (t: ReturnType<typeof setup>): string => {
+    const [id] = t.saved().sessions.map((s) => s.id)
+    const file = join(t.dataDir, 'settings', `${id}.json`)
+    return JSON.parse(readFileSync(file, 'utf8')).hooks.PreToolUse[1].hooks[0].command
+  }
+
+  it("gives an Autopilot project's ticket session the repo's merge method", async () => {
+    const { rules, t } = await started({ autopilot: true })
+    expect(t.deps.autoMerge).toHaveBeenCalledWith('octo/shop')
+    expect(rules).toContain(mergeRule({ method: 'squash', base: 'main', auto: true }, 'octo/shop'))
+    expect(rules).toContain(PUSH_RULE)
+    expect(gateCommand(t)).toContain(' push ')
+  })
+
+  it("leaves the rule out when the repo can't auto-merge and Automatic review is off", async () => {
+    const t = setup({ projects: [{ ...project, autopilot: true }] })
+    t.deps.autoMerge.mockResolvedValue({ method: 'squash', base: 'main', auto: false })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await t.orch.start('p1', 'octo/shop#147')
+    expect(rulesOf(t.deps.tmux.startTmux.mock.calls[0][2])).not.toContain('octo/shop against')
+  })
+
+  it("tells a session whose repo can't auto-merge that Sandtable merges, and still gates its pushes", async () => {
+    const t = setup({ projects: [{ ...project, autopilot: true, autoReview: true }] })
+    t.deps.autoMerge.mockResolvedValue({ method: 'squash', base: 'main', auto: false })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await t.orch.start('p1', 'octo/shop#147')
+    expect(rulesOf(t.deps.tmux.startTmux.mock.calls[0][2])).toContain(
+      mergeRule({ method: 'squash', base: 'main', auto: false }, 'octo/shop')
+    )
+    expect(gateCommand(t)).toContain(' push ')
+  })
+
+  it('leaves the rule out when the repo check names a problem', async () => {
+    const t = setup({ projects: [{ ...project, autopilot: true }] })
+    t.deps.autoMerge.mockResolvedValue({ problem: 'Needs push access' })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await t.orch.start('p1', 'octo/shop#147')
+    expect(rulesOf(t.deps.tmux.startTmux.mock.calls[0][2])).not.toContain('gh pr merge')
+  })
+
+  it('checks no repo outside Autopilot', async () => {
+    const { rules, t } = await started({})
+    expect(t.deps.autoMerge).not.toHaveBeenCalled()
+    expect(rules).not.toContain('gh pr merge')
+    expect(gateCommand(t)).toContain(' hook ')
+  })
+
+  it('checks again on Resume', async () => {
+    const t = setup({
+      projects: [{ ...project, autopilot: true }],
+      sessions: [session({ state: 'finished', worktrees: [tempDir('st-wt-')] })]
+    })
+    t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: true })
+    await t.orch.reconnect()
+    await t.orch.resume('s1')
+    expect(rulesOf(t.deps.tmux.startTmux.mock.calls[0][2])).toContain(
+      mergeRule({ method: 'rebase', base: 'main', auto: true }, 'octo/shop')
+    )
   })
 })
 
@@ -1357,6 +1438,25 @@ describe('sync', () => {
       t.orch.watch('p2', true)
       await settle()
       expect(synced(t).sort()).toEqual([2, 3])
+      t.orch.stop()
+    })
+
+    it('keeps syncing an Autopilot project each minute while the window is hidden', async () => {
+      const projects = three.map((p) => (p.id === 'p2' ? { ...p, autopilot: true } : p))
+      const t = setup({ projects, sessions: [session({ projectId: 'p3' })] })
+      t.live.add(session().tmuxName)
+      await t.orch.reconnect()
+      t.orch.watch('p1', false)
+      await settle()
+      t.deps.board.tickets.mockClear()
+      t.deps.githubStamp.mockClear()
+      let n = 0
+      t.deps.githubStamp.mockImplementation(async () => String(n++))
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(synced(t)).toEqual([2, 2])
+      expect(t.deps.githubStamp.mock.invocationCallOrder[0]).toBeLessThan(
+        t.deps.board.tickets.mock.invocationCallOrder[0]
+      )
       t.orch.stop()
     })
 
@@ -7736,6 +7836,149 @@ describe('Sandbox commands', () => {
   })
 })
 
+describe('Autopilot', () => {
+  const labeled = (): Ticket =>
+    ticket({
+      labels: [
+        { name: 'autopilot', color: 'fff' },
+        { name: 'area: shop', color: 'fff' }
+      ]
+    })
+  const pilot: Project = {
+    ...project,
+    autopilot: true,
+    readyCheck: false,
+    allow: ['Bash(npm test)']
+  }
+  const allowOf = (t: ReturnType<typeof setup>, id: string): string[] =>
+    JSON.parse(readFileSync(join(t.dataDir, 'settings', `${id}.json`), 'utf8')).permissions
+      ?.allow ?? []
+  const startedBySync = async (p: Project): Promise<ReturnType<typeof setup>> => {
+    const t = setup({ projects: [p], tickets: [labeled()] })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await vi.waitFor(async () => {
+      const b = await t.orch.getBoard('p1')
+      expect([b.sessions.length, b.couldntStart]).toEqual([1, {}])
+    })
+    await t.orch.flush()
+    return t
+  }
+
+  it('starts a labeled To do ticket at sync, marked as started by Autopilot', async () => {
+    const t = await startedBySync(pilot)
+    const [s] = (await t.orch.getBoard('p1')).sessions
+    expect(s).toMatchObject({ ticketKey: 'octo/shop#147', startedBy: 'autopilot' })
+    expect(allowOf(t, s.id)).not.toContain('Bash(npm test)')
+  })
+
+  it("gives its sessions the project's allowed rules only while the sandbox is on, until you resume one", async () => {
+    const t = await startedBySync({ ...pilot, sandbox: true })
+    const [s] = (await t.orch.getBoard('p1')).sessions
+    expect(allowOf(t, s.id)).toContain('Bash(npm test)')
+    const r = setup({
+      projects: [pilot],
+      sessions: [
+        session({ state: 'finished', worktrees: [tempWorktree()], startedBy: 'autopilot' })
+      ]
+    })
+    await r.orch.reconnect()
+    await r.orch.resume('s1')
+    expect(allowOf(r, 's1')).toContain('Bash(npm test)')
+    expect(r.orch.session('s1')).not.toHaveProperty('startedBy')
+  })
+
+  it('saves the label trimmed, and refuses a limit outside 1 to 10', async () => {
+    const t = setup()
+    await t.orch.reconnect()
+    await t.orch.saveProject({ ...project, autopilotLabel: ' ship-it ', wipLimit: 3 })
+    expect((await t.orch.listProjects())[0]).toMatchObject({
+      autopilotLabel: 'ship-it',
+      wipLimit: 3
+    })
+    await t.orch.saveProject({ ...project, autopilotLabel: ' ' })
+    expect((await t.orch.listProjects())[0]).not.toHaveProperty('autopilotLabel')
+    await expect(t.orch.saveProject({ ...project, autopilotLabel: 7 as never })).rejects.toThrow(
+      'Not a label'
+    )
+    await expect(t.orch.saveProject({ ...project, autopilot: 1 as never })).rejects.toThrow(
+      'Not an Autopilot choice'
+    )
+    for (const wipLimit of [0, 11, 1.5])
+      await expect(t.orch.saveProject({ ...project, wipLimit })).rejects.toThrow(
+        'Not a work in progress limit'
+      )
+  })
+
+  it('starts nothing in a project without Autopilot', async () => {
+    const t = setup({ projects: [{ ...pilot, autopilot: undefined }], tickets: [labeled()] })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await settle()
+    expect((await t.orch.getBoard('p1')).sessions).toEqual([])
+  })
+})
+
+describe("a project's allowed rules", () => {
+  const allowing: Project = { ...project, allow: ['Bash(npm test)'] }
+  const allowOf = (t: ReturnType<typeof setup>, id: string): string[] =>
+    JSON.parse(readFileSync(join(t.dataDir, 'settings', `${id}.json`), 'utf8')).permissions
+      ?.allow ?? []
+
+  it('allows them in a ticket session at start and at resume', async () => {
+    const t = setup({ projects: [allowing] })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    await t.orch.start('p1', 'octo/shop#147')
+    const [s] = (await t.orch.getBoard('p1')).sessions
+    expect(allowOf(t, s.id)).toContain('Bash(npm test)')
+    const r = setup({
+      projects: [allowing],
+      sessions: [session({ state: 'finished', worktrees: [tempWorktree()] })]
+    })
+    await r.orch.reconnect()
+    await r.orch.resume('s1')
+    expect(allowOf(r, 's1')).toContain('Bash(npm test)')
+  })
+
+  it('leaves them out of a session without a ticket', async () => {
+    const t = setup({ projects: [allowing] })
+    await t.orch.reconnect()
+    const id = await t.orch.create('p1', 'octo/shop', false)
+    expect(allowOf(t, id)).not.toContain('Bash(npm test)')
+  })
+
+  it('leaves them out when a session without a ticket resumes', async () => {
+    const t = setup({
+      projects: [allowing],
+      sessions: [session({ state: 'finished', ticketKey: undefined, worktrees: [tempWorktree()] })]
+    })
+    await t.orch.reconnect()
+    await t.orch.resume('s1')
+    expect(allowOf(t, 's1')).not.toContain('Bash(npm test)')
+  })
+
+  it('saves the rules trimmed, and no list when none is left', async () => {
+    const t = setup()
+    await t.orch.reconnect()
+    await t.orch.saveProject({ ...project, allow: [' Read ', ''] })
+    expect((await t.orch.listProjects())[0].allow).toEqual(['Read'])
+    await t.orch.saveProject({ ...project, allow: [' '] })
+    expect((await t.orch.listProjects())[0]).not.toHaveProperty('allow')
+    await expect(
+      t.orch.saveProject({ ...project, allow: 'Read' as unknown as string[] })
+    ).rejects.toThrow('Not a rule list')
+  })
+
+  it.each(['Bash', 'Bash(*)', 'Bash(sh:*)'])('refuses to save %s', async (rule) => {
+    const t = setup()
+    await t.orch.reconnect()
+    await expect(t.orch.saveProject({ ...project, allow: [rule] })).rejects.toThrow(
+      'lets the session run any command'
+    )
+  })
+})
+
 describe('sandtable CLI sockets', () => {
   const settingsOf = (
     t: ReturnType<typeof setup>,
@@ -7962,6 +8205,24 @@ describe('sandtable start', () => {
     expect(t.orch.session('w')?.startedBy).toBeUndefined()
   })
 
+  it.each([false, true])(
+    'withholds allowed rules from a CLI start (resume %s) in an Autopilot project without the sandbox',
+    async (resume) => {
+      const w = session({ id: 'w', state: 'finished', worktrees: [tempDir('st-wt-')] })
+      const pilot = { ...project, readyCheck: false, autopilot: true, allow: ['Bash(npm test)'] }
+      const { t, run } = await ready({
+        projects: [pilot],
+        sessions: resume ? [caller, w] : [caller]
+      })
+      expect((await run('c1', 'start', '#147')).code).toBe(0)
+      const s = t.saved().sessions.find((x) => x.ticketKey === 'octo/shop#147')!
+      const file = join(t.dataDir, 'settings', `${s.id}.json`)
+      expect(JSON.parse(readFileSync(file, 'utf8')).permissions.allow).not.toContain(
+        'Bash(npm test)'
+      )
+    }
+  )
+
   it('start resumes a finished session and marks who started it', async () => {
     const w = session({ id: 'w', state: 'finished', worktrees: [tempDir('st-wt-')] })
     const { t, run } = await ready({ sessions: [caller, w] })
@@ -7988,5 +8249,419 @@ describe('a failed store save', () => {
     expect(readFileSync(join(logs, 'main.log'), 'utf8')).toMatch(
       / error Saving the store failed Error: disk full\n/
     )
+  })
+})
+
+describe('after an Autopilot ticket merges', () => {
+  const pilot: Project = { ...project, autopilot: true }
+  const PROMPT = JSON.stringify({ hook_event_name: 'UserPromptSubmit' })
+  const merged = ticket({ status: 'Done', mergedAt: '2026-10-25T00:00:00Z' })
+  const ready = async (
+    over: { project?: Project; state?: SessionState; live?: boolean; other?: boolean } = {}
+  ): Promise<{ t: ReturnType<typeof setup>; eventsFile: string }> => {
+    const eventsFile = join(tempDir('st-ev-'), 's1.jsonl')
+    writeFileSync(eventsFile, `${PROMPT}\n`)
+    const worktrees = [tempWorktree()]
+    const t = setup({
+      projects: [over.project ?? pilot],
+      tickets: [merged],
+      sessions: [
+        session({ eventsFile, worktrees }),
+        ...(over.other
+          ? [session({ id: 's2', ticketKey: undefined, tmuxName: 'st-p1-s2', worktrees })]
+          : [])
+      ]
+    })
+    if (over.live ?? true) t.live.add('st-p1-octo-shop-147')
+    if (over.other) t.live.add('st-p1-s2')
+    await t.orch.reconnect()
+    if (over.live ?? true) t.emit('s1', over.state ?? 'needsYou')
+    return { t, eventsFile }
+  }
+  const synced = async (t: ReturnType<typeof setup>): Promise<void> => {
+    await t.orch.sync('p1')
+    await vi.waitFor(() => expect(t.saved().sessions[0].mergedAt).toBeDefined())
+    await settle()
+  }
+
+  it('ends the session and removes its clean worktree at the sync that sees the merge', async () => {
+    const { t } = await ready()
+    await synced(t)
+    await vi.waitFor(() => expect(t.orch.session('s1')?.removedAt).toBeDefined())
+    expect(t.deps.tmux.killTmux).toHaveBeenCalledWith('st-p1-octo-shop-147')
+    expect(t.orch.session('s1')?.state).toBe('finished')
+  })
+
+  it("removes a finished session's worktree too", async () => {
+    const { t } = await ready({ live: false })
+    t.deps.tmux.captureTmux.mockRejectedValue(new Error("can't find session"))
+    await synced(t)
+    await vi.waitFor(() => expect(t.orch.session('s1')?.removedAt).toBeDefined())
+  })
+
+  it.each(['Uncommitted changes', 'Commits not pushed'])(
+    'ends the session but keeps the worktree, and the card says why, on %s',
+    async (reason) => {
+      const { t } = await ready()
+      t.deps.git.checkRemovable.mockResolvedValue({ removed: false, reason })
+      await synced(t)
+      await vi.waitFor(() =>
+        expect(t.orch.session('s1')?.startWarning).toBe(
+          `Autopilot couldn't remove the worktree: ${reason}`
+        )
+      )
+      expect(t.orch.session('s1')).toMatchObject({ state: 'finished' })
+      expect(t.orch.session('s1')?.removedAt).toBeUndefined()
+      expect(t.deps.git.removeWorktree).not.toHaveBeenCalled()
+      await t.orch.sync('p1')
+      await settle()
+      expect(t.deps.git.checkRemovable).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('keeps the worktree another session uses, and says so', async () => {
+    const { t } = await ready({ other: true })
+    await synced(t)
+    await vi.waitFor(() =>
+      expect(t.orch.session('s1')?.startWarning).toBe(
+        "Autopilot couldn't remove the worktree: Another session uses this worktree"
+      )
+    )
+  })
+
+  it('waits while Claude is still running, then ends it after Claude stops', async () => {
+    const { t } = await ready({ state: 'running' })
+    await synced(t)
+    expect(t.orch.session('s1')?.state).toBe('running')
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    t.emit('s1', 'needsYou')
+    await t.orch.sync('p1')
+    await vi.waitFor(() => expect(t.orch.session('s1')?.removedAt).toBeDefined())
+  })
+
+  it('leaves alone a session you sent a message to after the merge', async () => {
+    const { t, eventsFile } = await ready({ state: 'running' })
+    await synced(t)
+    appendFileSync(eventsFile, `${PROMPT}\n`)
+    t.emit('s1', 'needsYou')
+    await t.orch.sync('p1')
+    await settle()
+    await t.orch.sync('p1')
+    await settle()
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.removedAt).toBeUndefined()
+  })
+
+  it('waits while Claude asks you something', async () => {
+    const { t } = await ready()
+    t.emit('s1', 'needsYou', true)
+    await synced(t)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'a draft in the composer',
+      (t: ReturnType<typeof setup>) => t.deps.draft.mockResolvedValue({ text: 'more', images: [] })
+    ],
+    [
+      'text at the terminal prompt',
+      (t: ReturnType<typeof setup>) =>
+        t.deps.tmux.captureTmux.mockResolvedValue('❯ run the tests\n')
+    ]
+  ])('waits while the session holds %s', async (_, hold) => {
+    const { t } = await ready()
+    hold(t)
+    await synced(t)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.afterMerge).toBeDefined()
+  })
+
+  it("keeps a finished session's worktree while its composer holds a draft", async () => {
+    const { t } = await ready({ live: false })
+    t.deps.draft.mockResolvedValue({ text: 'more', images: [] })
+    await synced(t)
+    expect(t.deps.git.removeWorktree).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.afterMerge).toBeDefined()
+  })
+
+  it('waits while a message is being sent to the session', async () => {
+    const { t } = await ready()
+    t.deps.tmux.pasteTmux.mockReturnValueOnce(new Promise(() => undefined))
+    void t.orch.send('s1', 'one more thing')
+    await vi.waitFor(() => expect(t.deps.tmux.pasteTmux).toHaveBeenCalled())
+    await synced(t)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.afterMerge).toBeDefined()
+  })
+
+  it('waits while an automatic review round runs', async () => {
+    const { t } = await ready({ state: 'reviewing' })
+    await synced(t)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+  })
+
+  it('leaves the session alone once its ticket moves out of Done', async () => {
+    const { t } = await ready({ state: 'running' })
+    await synced(t)
+    t.deps.board.tickets.mockResolvedValue([{ ...merged, status: 'In Progress' }])
+    t.emit('s1', 'needsYou')
+    await t.orch.sync('p1')
+    await settle()
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.afterMerge).toBeUndefined()
+  })
+
+  it('forgets the session when Autopilot is turned off', async () => {
+    const { t } = await ready({ state: 'running' })
+    await synced(t)
+    await t.orch.saveProject(project)
+    t.emit('s1', 'needsYou')
+    await t.orch.sync('p1')
+    await settle()
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.afterMerge).toBeUndefined()
+  })
+
+  it('forgets a finished session you resume', async () => {
+    const { t } = await ready({ live: false })
+    t.deps.git.checkRemovable.mockRejectedValueOnce(new Error('git failed'))
+    await synced(t)
+    expect(t.orch.session('s1')?.afterMerge).toBeDefined()
+    await t.orch.resume('s1')
+    expect(t.orch.session('s1')?.afterMerge).toBeUndefined()
+  })
+
+  it('touches nothing in a project without Autopilot', async () => {
+    const { t } = await ready({ project })
+    await synced(t)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.removedAt).toBeUndefined()
+  })
+})
+
+describe('queue plan', () => {
+  const pilot: Project = { ...project, autopilot: true, wipLimit: 0 }
+  const labeled = [{ name: 'autopilot', color: '' }]
+  const one = ticket({ key: 'octo/shop#1', number: 1, title: 'One', labels: labeled })
+  const two = ticket({ key: 'octo/shop#2', number: 2, title: 'Two', labels: labeled })
+  const free = ticket({ key: 'octo/shop#3', number: 3, title: 'Three' })
+  const going = ticket({
+    key: 'octo/shop#4',
+    number: 4,
+    title: 'Four',
+    labels: labeled,
+    status: 'In Progress'
+  })
+  const answer = (
+    tickets: { number: number; area: string; blockedBy: number[] }[]
+  ): { stdout: string; stderr: string; code: number } => ({
+    stdout: JSON.stringify({
+      type: 'result',
+      is_error: false,
+      structured_output: { tickets, newAreas: [], reason: 'r' }
+    }),
+    stderr: '',
+    code: 0
+  })
+  const ready = async (
+    over: { projects?: Project[]; tickets?: Ticket[] } = {}
+  ): Promise<ReturnType<typeof setup>> => {
+    const t = setup({
+      projects: over.projects ?? [pilot],
+      tickets: over.tickets ?? [one, two, free, going]
+    })
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    return t
+  }
+
+  it('plans the labeled To do tickets in one run, blockers first, and writes nothing', async () => {
+    const t = await ready()
+    t.deps.claude.print.mockResolvedValueOnce(
+      answer([
+        { number: 1, area: 'area: sessions', blockedBy: [2] },
+        { number: 2, area: 'area: sessions', blockedBy: [] }
+      ])
+    )
+    const plan = await t.orch.planQueue('p1')
+    expect(plan.tickets.map((x) => [x.number, x.after])).toEqual([
+      [2, []],
+      [1, [{ key: 'octo/shop#2', number: 2, title: 'Two', added: true }]]
+    ])
+    expect(t.deps.claude.print).toHaveBeenCalledWith(
+      '/repos/shop',
+      schemaArgs(
+        QUEUE_SCHEMA,
+        queuePrompt(
+          [one, two],
+          [{ name: 'area: sessions', description: 'Sessions' }],
+          [one, two, free, going].map(({ key, number, title }) => ({
+            key,
+            number,
+            title,
+            area: undefined
+          })),
+          'GitHub'
+        ),
+        t.saved().runs[0].id
+      ),
+      undefined,
+      300_000,
+      {}
+    )
+    expect(t.deps.areas.apply).not.toHaveBeenCalled()
+  })
+
+  it('refuses a project without Autopilot, one with no labeled To do ticket, and tickets from two repos', async () => {
+    await expect((await ready({ projects: [project] })).orch.planQueue('p1')).rejects.toThrow(
+      'Autopilot is off for this project'
+    )
+    await expect((await ready({ tickets: [free, going] })).orch.planQueue('p1')).rejects.toThrow(
+      'No To do ticket has the autopilot label'
+    )
+    const web = ticket({
+      key: 'octo/shop-web#9',
+      number: 9,
+      repo: 'octo/shop-web',
+      labels: labeled
+    })
+    const t = await ready({ tickets: [one, web] })
+    await expect(t.orch.planQueue('p1')).rejects.toThrow(
+      'Plan queue works on tickets from one repo. These come from octo/shop, octo/shop-web.'
+    )
+    expect(t.deps.claude.print).not.toHaveBeenCalled()
+  })
+
+  const plan = (
+    afterOne: { key: string; number: number; title: string; added: boolean }[]
+  ): QueuePlan => ({
+    tickets: [
+      {
+        key: 'octo/shop#2',
+        number: 2,
+        title: 'Two',
+        area: 'area: sessions',
+        addArea: false,
+        after: []
+      },
+      {
+        key: 'octo/shop#1',
+        number: 1,
+        title: 'One',
+        area: 'area: sessions',
+        addArea: true,
+        after: afterOne
+      }
+    ],
+    newAreas: [],
+    reason: 'r'
+  })
+
+  const sessions = [{ name: 'area: sessions', color: '' }]
+  const twoSet = { ...two, labels: [...labeled, ...sessions] }
+
+  it('writes each changed ticket through applyTriage and syncs once', async () => {
+    const t = await ready({ tickets: [one, twoSet, free] })
+    t.deps.board.tickets.mockClear()
+    await t.orch.applyQueuePlan(
+      'p1',
+      plan([{ key: 'octo/shop#2', number: 2, title: 'Two', added: true }])
+    )
+    expect(t.deps.areas.apply.mock.calls).toEqual([
+      [
+        'octo/shop',
+        1,
+        {
+          area: 'area: sessions',
+          newAreas: [],
+          blockedBy: [{ key: 'octo/shop#2', number: 2, title: 'Two' }],
+          reason: 'r'
+        }
+      ]
+    ])
+    expect(t.deps.board.tickets).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a plan whose links form a cycle with the board, before any write', async () => {
+    const t = await ready({
+      tickets: [
+        one,
+        { ...twoSet, blockedBy: [{ key: one.key, number: 1, title: 'One', repo: 'octo/shop' }] },
+        free
+      ]
+    })
+    await expect(
+      t.orch.applyQueuePlan(
+        'p1',
+        plan([{ key: 'octo/shop#2', number: 2, title: 'Two', added: true }])
+      )
+    ).rejects.toThrow('The plan has links that form a cycle: #1 → #2 → #1')
+    expect(t.deps.areas.apply).not.toHaveBeenCalled()
+  })
+
+  it('refuses a plan for a project without Autopilot, and a ticket not on the board', async () => {
+    const off = await ready({ projects: [project] })
+    await expect(off.orch.applyQueuePlan('p1', plan([]))).rejects.toThrow(
+      'Autopilot is off for this project'
+    )
+    const t = await ready({ tickets: [one] })
+    const written: QueuePlan = {
+      ...plan([]),
+      tickets: plan([]).tickets.map((x) => ({ ...x, addArea: true }))
+    }
+    await expect(t.orch.applyQueuePlan('p1', written)).rejects.toThrow(
+      'The plan has a ticket that is no longer in the queue. Plan it again.'
+    )
+    expect(t.deps.areas.apply).not.toHaveBeenCalled()
+  })
+
+  it('skips a planned ticket that left the queue when Apply writes nothing to it', async () => {
+    const t = await ready({ tickets: [one, { ...twoSet, status: 'In Progress' }, free] })
+    await t.orch.applyQueuePlan('p1', plan([]))
+    expect(t.deps.areas.apply.mock.calls).toEqual([
+      ['octo/shop', 1, { area: 'area: sessions', newAreas: [], blockedBy: [], reason: 'r' }]
+    ])
+  })
+
+  it('holds Autopilot starts while Apply writes, and starts again after', async () => {
+    const t = await ready({ tickets: [one, twoSet] })
+    let release = (): void => undefined
+    t.deps.areas.apply.mockReturnValueOnce(new Promise((resolve) => (release = resolve)))
+    const applied = t.orch.applyQueuePlan('p1', plan([]))
+    await vi.waitFor(() => expect(t.deps.areas.apply).toHaveBeenCalled())
+    await t.orch.saveProject({ ...pilot, wipLimit: 2, readyCheck: false })
+    await t.orch.sync('p1')
+    await new Promise((r) => setTimeout(r, 500))
+    expect((await t.orch.getBoard('p1')).sessions).toEqual([])
+    release()
+    await applied
+    await vi.waitFor(async () =>
+      expect((await t.orch.getBoard('p1')).sessions.map((x) => x.ticketKey)).toEqual([twoSet.key])
+    )
+  })
+
+  it("refuses a plan when a ticket's area changed since it, before any write", async () => {
+    const t = await ready({ tickets: [one, two, free] })
+    await expect(t.orch.applyQueuePlan('p1', plan([]))).rejects.toThrow(
+      "#2's area changed since the plan. Plan it again."
+    )
+    expect(t.deps.areas.apply).not.toHaveBeenCalled()
+  })
+
+  it('names the tickets it wrote when a later write fails, and still syncs', async () => {
+    const t = await ready({ tickets: [one, { ...two }, free] })
+    t.deps.board.tickets.mockClear()
+    t.deps.areas.apply
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('GitHub is down'))
+    const both: QueuePlan = {
+      ...plan([]),
+      tickets: plan([]).tickets.map((x) => ({ ...x, addArea: true }))
+    }
+    await expect(t.orch.applyQueuePlan('p1', both)).rejects.toThrow(
+      'Wrote #2, then: GitHub is down'
+    )
+    expect(t.deps.board.tickets).toHaveBeenCalledTimes(1)
   })
 })

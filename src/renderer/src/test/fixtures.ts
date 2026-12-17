@@ -130,6 +130,7 @@ export function fakeSandtable(): SandtableApi {
       statusOptions: vi.fn(async () => []),
       me: vi.fn(async () => 'me'),
       boardRepos: vi.fn(async () => []),
+      autoMerge: vi.fn(async () => ''),
       linearTeams: vi.fn(async () => []),
       linearWorkspaces: vi.fn(async () => []),
       jiraAccounts: vi.fn<SandtableApi['projects']['jiraAccounts']>(async () => []),
@@ -171,6 +172,12 @@ export function fakeSandtable(): SandtableApi {
         reason: ''
       })),
       applyTriage: vi.fn(async () => {}),
+      planQueue: vi.fn<SandtableApi['tickets']['planQueue']>(async () => ({
+        tickets: [],
+        newAreas: [],
+        reason: ''
+      })),
+      applyQueuePlan: vi.fn(async () => {}),
       chat: vi.fn<SandtableApi['tickets']['chat']>(async () => ({ chat: null, answering: false })),
       sendChat: vi.fn<SandtableApi['tickets']['sendChat']>(async (projectId, ticketKey, text) => ({
         projectId,

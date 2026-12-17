@@ -4,7 +4,9 @@ import {
   isDoneOpen,
   previousExtras,
   repoName,
+  sessionRepo,
   sessionRepos,
+  shownStateOf,
   STATE_LABELS,
   ticketActions,
   tokenCapOf
@@ -99,6 +101,23 @@ describe('sessionRepos', () => {
   })
 })
 
+describe('sessionRepo', () => {
+  const repos = [
+    { github: 'o/a', path: '/r/a' },
+    { github: 'o/b', path: '/r/b' }
+  ]
+  const of = (over: Partial<SessionRecord>): string =>
+    sessionRepo(repos, { worktrees: ['/r/b-wt.noindex/x'], ...over } as SessionRecord)
+
+  it("takes a GitHub ticket's repo, else the main worktree's, else the first project repo", () => {
+    expect(of({ ticketKey: 'o/c#12' })).toBe('o/c')
+    expect(of({ ticketKey: 'APP-12' })).toBe('o/b')
+    expect(of({})).toBe('o/b')
+    expect(of({ worktrees: [] })).toBe('o/a')
+    expect(sessionRepo([], { worktrees: [] } as unknown as SessionRecord)).toBe('')
+  })
+})
+
 describe('repoName', () => {
   it('names the repo of a worktree', () => {
     expect(repoName('/r/app-wt.noindex/12-x')).toBe('app')
@@ -135,5 +154,14 @@ describe('previousExtras', () => {
       previousExtras(repos, { worktrees: [], checkout: '/r/a' } as unknown as SessionRecord, 'o/b')
     ).toEqual([])
     expect(previousExtras(repos, undefined, 'o/b')).toEqual([])
+  })
+})
+
+describe('shownStateOf', () => {
+  it('is stalled only at Needs you with a reason', () => {
+    const stall = { since: '2026-10-24T12:00:00.000Z', reason: 'No activity for 10 minutes' }
+    expect(shownStateOf({ state: 'needsYou', stall })).toBe('stalled')
+    expect(shownStateOf({ state: 'needsYou', stall: { since: stall.since } })).toBe('needsYou')
+    expect(shownStateOf({ state: 'running', stall })).toBe('running')
   })
 })

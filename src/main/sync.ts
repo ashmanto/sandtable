@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import type {
   BoardColumn,
   LaneChange,
@@ -82,8 +83,10 @@ export type SyncContext = {
     before: { tickets: Ticket[]; syncedAt: string } | null,
     after: Ticket[]
   ) => void
+  autopilot: (projectId: string) => void
   autoOn: (s: SessionRecord) => boolean
   autoPrFindings: (s: SessionRecord) => Promise<void>
+  stalls: (projectId: string, failed: string | null) => void
 }
 
 /** Ticket syncs, the merge scan, and card moves. */
@@ -91,7 +94,6 @@ export type SyncApi = Pick<Orchestrator, 'watch'> & {
   sync(projectId: string): Promise<string | null>
   joinSync(projectId: string): Promise<string | null>
   syncWatched(timed?: boolean): Promise<unknown>
-  visible(): boolean
   moveTicket(
     project: Project,
     ticketKey: string,
@@ -127,12 +129,20 @@ export function createSync(ctx: SyncContext): SyncApi {
     autoOn,
     autoPrFindings
   } = ctx
+  const sizeOf = (file: string): number => {
+    try {
+      return statSync(file).size
+    } catch {
+      return 0
+    }
+  }
   const stamps = new Map<string, { stamp: string; at: number }>()
   const moves = new Map<string, Move>()
   const appliedSync = new Map<string, number>()
 
   const sync = async (projectId: string): Promise<string | null> => {
     let failed: string | null = null
+    let found: Promise<unknown> = Promise.resolve()
     try {
       const project = projectById(projectId)
       const startedAt = now().getTime()
@@ -192,28 +202,33 @@ export function createSync(ctx: SyncContext): SyncApi {
         before?.syncedAt ? { tickets: before.tickets, syncedAt: before.syncedAt } : null,
         tickets
       )
-      autoFindings(projectId)
+      found = autoFindings(projectId)
+      ctx.autopilot(projectId)
       if (stamp !== null) stamps.set(projectId, { stamp, at: startedAt })
     } catch (err) {
       failed = (err as Error).message
       setError(projectId, failed)
     }
+    void found.then(() => ctx.stalls(projectId, failed))
     changed(projectId)
     return failed
   }
   // shortcut: one GitHub pull request read per live auto-on session per sync; gate on the ticket's PR if that costs too much.
-  const autoFindings = (projectId: string): void => {
-    for (const s of ctx.sessions())
-      if (
-        s.projectId === projectId &&
-        s.ticketKey &&
-        s.branch &&
-        isLive(s) &&
-        !s.removedAt &&
-        autoOn(s)
-      )
-        void autoPrFindings(s).catch(() => undefined)
-  }
+  const autoFindings = (projectId: string): Promise<unknown> =>
+    Promise.all(
+      ctx
+        .sessions()
+        .filter(
+          (s) =>
+            s.projectId === projectId &&
+            s.ticketKey &&
+            s.branch &&
+            isLive(s) &&
+            !s.removedAt &&
+            autoOn(s)
+        )
+        .map((s) => autoPrFindings(s).catch(() => undefined))
+    )
   const running = new Map<string, Promise<string | null>>()
   /** Starts a sync, or reuses the project's running one; a caller that just wrote calls sync instead. */
   const joinSync = (projectId: string): Promise<string | null> => {
@@ -233,10 +248,14 @@ export function createSync(ctx: SyncContext): SyncApi {
         if (t.notPlanned) {
           if (!s.mergedAt && (!s.removedAt || s.noMerge)) continue
           delete s.mergedAt
+          delete s.afterMerge
           if (s.removedAt) s.noMerge = true
         } else if (s.mergedAt) continue
-        else if (mergedAt && Date.parse(s.startedAt) < Date.parse(mergedAt)) s.mergedAt = mergedAt
-        else if (complete && s.removedAt && !s.noMerge) s.noMerge = true
+        else if (mergedAt && Date.parse(s.startedAt) < Date.parse(mergedAt)) {
+          s.mergedAt = mergedAt
+          if (project.autopilot && !s.removedAt && !s.routineId)
+            s.afterMerge = { from: sizeOf(s.eventsFile) }
+        } else if (complete && s.removedAt && !s.noMerge) s.noMerge = true
         else continue
         stamped = true
       }
@@ -415,7 +434,8 @@ export function createSync(ctx: SyncContext): SyncApi {
     const stamp = await stampOf(project)
     const last = stamps.get(project.id)
     if (stamp !== null && last?.stamp === stamp && now().getTime() - last.at < STALE_MS) {
-      autoFindings(project.id)
+      void autoFindings(project.id)
+      ctx.autopilot(project.id)
       return null
     }
     return joinSync(project.id)
@@ -426,9 +446,11 @@ export function createSync(ctx: SyncContext): SyncApi {
         .projects()
         .filter(
           (p) =>
-            p.id === openId ||
-            ctx.sessions().some((s) => s.projectId === p.id && isLive(s)) ||
-            ctx.routines().some((r) => r.projectId === p.id && r.on)
+            p.autopilot ||
+            ((!timed || visible) &&
+              (p.id === openId ||
+                ctx.sessions().some((s) => s.projectId === p.id && isLive(s)) ||
+                ctx.routines().some((r) => r.projectId === p.id && r.on)))
         )
         .map((p) => (timed ? timedSync(p) : joinSync(p.id)))
     )
@@ -437,7 +459,6 @@ export function createSync(ctx: SyncContext): SyncApi {
     sync,
     joinSync,
     syncWatched,
-    visible: () => visible,
     moveTicket,
     detailsOf,
     resetSource(projectId: string): void {

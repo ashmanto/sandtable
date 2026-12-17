@@ -1532,6 +1532,101 @@ describe('AddProject', () => {
     expect(api.projects.save).toHaveBeenLastCalledWith(project)
   })
 
+  it('leaves Autopilot off by default, and saves it turned on and back off', async () => {
+    const { rerender } = render(<AddProject {...props} project={project} />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    const autopilot = screen.getByRole('switch', { name: 'Autopilot' })
+    expect(autopilot).not.toBeChecked()
+    expect(autopilot).toHaveAccessibleDescription(/Automatic review and Sandbox commands/)
+    await userEvent.click(autopilot)
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).toHaveBeenCalledWith({ ...project, autopilot: true })
+    rerender(<AddProject {...props} project={{ ...project, autopilot: true }} key="again" />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Autopilot' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).toHaveBeenLastCalledWith(project)
+  })
+
+  it("says which repos Autopilot can't merge in, only while Autopilot is on", async () => {
+    vi.mocked(api.projects.autoMerge).mockImplementation(async (repo) =>
+      repo === 'octo/shop' ? "Reading octo/shop's merge settings needs push access" : ''
+    )
+    render(<AddProject {...props} project={project} />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    expect(api.projects.autoMerge).not.toHaveBeenCalled()
+    const autopilot = screen.getByRole('switch', { name: 'Autopilot' })
+    expect(autopilot).toHaveAccessibleDescription(/nobody reads the code before it merges/)
+    expect(autopilot).toHaveAccessibleDescription(
+      /merges their pull requests through GitHub's auto-merge when the repo allows it and requires checks, or otherwise, with Automatic review on, merges them itself after the checks pass and its last round ends clean/
+    )
+    await userEvent.click(autopilot)
+    expect(
+      await screen.findByText(
+        "Reading octo/shop's merge settings needs push access, so its pull requests wait for you to merge."
+      )
+    ).toBeVisible()
+    expect(api.projects.autoMerge).toHaveBeenCalledWith('octo/shop-web')
+    expect(screen.getAllByText(/wait for you to merge/)).toHaveLength(1)
+    await userEvent.click(autopilot)
+    expect(screen.queryByText(/wait for you to merge/)).toBeNull()
+  })
+
+  it('shows the Autopilot label and limit only while Autopilot is on, and saves them', async () => {
+    const { rerender } = render(<AddProject {...props} project={project} />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    expect(screen.queryByRole('textbox', { name: 'Autopilot label' })).toBeNull()
+    await userEvent.click(screen.getByRole('switch', { name: 'Autopilot' }))
+    const label = screen.getByRole('textbox', { name: 'Autopilot label' })
+    expect(label).toHaveAttribute('placeholder', 'autopilot')
+    await userEvent.type(label, ' ship-it ')
+    const limit = screen.getByRole('combobox', { name: 'Work in progress' })
+    expect(limit).toHaveTextContent('2 sessions')
+    expect(limit).toHaveAccessibleDescription(/Needs you/)
+    await userEvent.click(limit)
+    await userEvent.click(screen.getByRole('option', { name: '1 session' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).toHaveBeenCalledWith({
+      ...project,
+      autopilot: true,
+      autopilotLabel: 'ship-it',
+      wipLimit: 1
+    })
+    rerender(
+      <AddProject
+        {...props}
+        project={{ ...project, autopilot: true, autopilotLabel: 'ship-it', wipLimit: 1 }}
+        key="again"
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    expect(screen.getByRole('textbox', { name: 'Autopilot label' })).toHaveValue('ship-it')
+    await userEvent.click(screen.getByRole('switch', { name: 'Autopilot' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).toHaveBeenLastCalledWith(project)
+  })
+
+  it('saves the rules ticket sessions may use without asking, and refuses one that runs any command', async () => {
+    const { rerender } = render(<AddProject {...props} project={project} />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    const rules = screen.getByRole('textbox', { name: 'Allowed without asking' })
+    expect(rules).toHaveAccessibleDescription(/ticket sessions/)
+    await userEvent.type(rules, 'Bash(npm test){Enter}Bash(*)')
+    expect(rules).toHaveAccessibleDescription(/lets the session run any command/)
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).not.toHaveBeenCalled()
+    await userEvent.type(rules, '{Backspace>8}')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).toHaveBeenCalledWith({ ...project, allow: ['Bash(npm test)'] })
+    rerender(
+      <AddProject {...props} project={{ ...project, allow: ['Bash(npm test)'] }} key="again" />
+    )
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    expect(screen.getByRole('textbox', { name: 'Allowed without asking' })).toHaveValue(
+      'Bash(npm test)'
+    )
+  })
+
   it('leaves commands unsandboxed by default, and saves the sandbox with its extra domains', async () => {
     const { rerender } = render(<AddProject {...props} project={project} />)
     await userEvent.click(screen.getByRole('button', { name: /Review/ }))

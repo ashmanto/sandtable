@@ -291,6 +291,16 @@ describe('GaugesPanel', () => {
     expect(screen.queryByText('Elapsed')).not.toBeInTheDocument()
   })
 
+  it('says when Autopilot started the session', async () => {
+    await show(null, { session: session('T1', { id: 's1', startedBy: 'autopilot' }) })
+    await userEvent.click(screen.getByRole('button', { name: /This session/ }))
+    expect(screen.getByText('Started by').nextSibling).toHaveTextContent('Autopilot')
+    cleanup()
+    await show(null, { session: session('T1', { id: 's1', startedBy: 'c1' }) })
+    await userEvent.click(screen.getByRole('button', { name: /This session/ }))
+    expect(screen.queryByText('Started by')).not.toBeInTheDocument()
+  })
+
   it('opens Changes from files and findings', async () => {
     vi.mocked(api.sessions.changes).mockResolvedValue([
       {
@@ -361,6 +371,9 @@ describe('GaugesPanel', () => {
         reviewDecision: null,
         stage,
         mergeable: 'MERGEABLE',
+        base: 'main',
+        head: 'c0ffee',
+        tree: 'tree',
         checks: [{ name: 'ci', state: 'failing' }],
         threads: []
       }

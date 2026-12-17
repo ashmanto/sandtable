@@ -52,6 +52,17 @@ export function stateWord(s: SessionRecord | undefined, ticket: Ticket, map: Sta
   return done ? 'Done' : STATE_LABELS[s.state]
 }
 
+/** Why a start stops for readiness gaps. */
+export const gapsText = (label: string, gaps: string[]): string =>
+  [`The readiness check found gaps in ${label}:`, ...gaps].join('\n')
+
+/** Why a start stops for overlapping work. */
+export const overlapText = (label: string, overlaps: Overlap[]): string =>
+  [
+    `${label} overlaps work in progress:`,
+    ...overlaps.map((o) => `${ticketLabel(o)} ${o.title}: ${o.reason}`)
+  ].join('\n')
+
 /** The `sandtable` commands for a ticket session, answered from the orchestrator's state. */
 export function createCliCommands(ctx: {
   sessions: () => SessionRecord[]
@@ -98,8 +109,7 @@ export function createCliCommands(ctx: {
     if (check.problems.length) throw new Error(check.problems.join('\n'))
     if (check.ready) {
       const gaps = await ctx.checkReady(projectId, found.key)
-      if (gaps.length)
-        throw new Error([`The readiness check found gaps in ${label}:`, ...gaps].join('\n'))
+      if (gaps.length) throw new Error(gapsText(label, gaps))
     }
     const mine = ctx
       .sessions()
@@ -107,13 +117,7 @@ export function createCliCommands(ctx: {
     const overlaps = await ctx.overlap(projectId, found.key, [
       ...new Set([caller.ticketKey!, ...mine])
     ])
-    if (overlaps.length)
-      throw new Error(
-        [
-          `${label} overlaps work in progress:`,
-          ...overlaps.map((o) => `${ticketLabel(o)} ${o.title}: ${o.reason}`)
-        ].join('\n')
-      )
+    if (overlaps.length) throw new Error(overlapText(label, overlaps))
     const repos = ctx.projectById(projectId).repos
     const mainRepo = found.repo || sessionRepos(repos, caller)[0]?.github
     const before = currentSession(all, found.key)

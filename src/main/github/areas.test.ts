@@ -136,7 +136,7 @@ describe('apply', () => {
     expect(calls.some((c) => c.query === ADD_LABEL)).toBe(false)
   })
 
-  it('refuses an issue that already has an area label, before any write', async () => {
+  it('refuses an issue that already has another area label, before any write', async () => {
     const { gql, calls } = fake(() => ({
       repository: {
         id: 'R',
@@ -153,6 +153,24 @@ describe('apply', () => {
       })
     ).rejects.toThrow('#5 already has area: board')
     expect(calls).toHaveLength(1)
+  })
+
+  it('adds only the blockers to an issue that already has the same area', async () => {
+    const { gql, calls } = fake(() => ({
+      repository: {
+        id: 'R',
+        labels,
+        issue: { id: 'I5', labels: { nodes: [{ name: 'area: board' }] } }
+      },
+      b0: { issue: { id: 'I6' } }
+    }))
+    await createAreasClient(gql).apply('o/r', 5, {
+      area: 'area: board',
+      newAreas: [],
+      blockedBy: [{ key: 'o/r#6', number: 6, title: 'a' }],
+      reason: 'r'
+    })
+    expect(calls.slice(1).map((c) => c.vars)).toEqual([{ issueId: 'I5', blockingIssueId: 'I6' }])
   })
 
   it("adds an existing area's label by its ID", async () => {

@@ -656,4 +656,8 @@ describe('promptTyped', () => {
       false
     )
   })
+
+  it('sees nothing on a dim suggestion whose line ends without a reset', () => {
+    expect(promptTyped(pane(`${E}[39m❯\u00a0${E}[2mpush the merge`))).toBe(false)
+  })
 })

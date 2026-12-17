@@ -14,15 +14,18 @@ import {
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { AUTOPILOT_LABEL, AUTOPILOT_WIP, MAX_WIP } from '../../../shared/sessions'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { RadioBox } from './RadioBox'
 import { useSteps } from '../hooks/useSteps'
+import { useLoad } from '../hooks/useLoad'
 import { Problem, Spinner, StepFlow } from './StepFlow'
 import { EmojiPicker } from './EmojiPicker'
 import { ProjectTile } from './ProjectTile'
 import { InstructionsField } from './InstructionsField'
+import { RulesField } from './RulesField'
 import { BoardColumns, BoardReview, BoardStep } from './BoardStep'
 import { JiraReview, JiraStep } from './JiraStep'
 import { useBoardSource } from '../hooks/useBoardSource'
@@ -46,6 +49,7 @@ import {
   MAX_INSTRUCTIONS_BYTES
 } from '../../../shared/instructions'
 import { sameRepo } from '../../../shared/repo'
+import { rulesOf, rulesProblem } from '../../../shared/routines'
 import { isSandboxDomain, sandboxDomains } from '../../../shared/sandbox'
 import { appName, isApp } from '../../../shared/editors'
 import {
@@ -176,6 +180,10 @@ export function AddProject({
   const [editor, setEditor] = useState(isApp(project?.editor) ? project.editor : undefined)
   const [readyCheck, setReadyCheck] = useState(project?.readyCheck !== false)
   const [autoReview, setAutoReview] = useState(!!project?.autoReview)
+  const [autopilot, setAutopilot] = useState(!!project?.autopilot)
+  const [autopilotLabel, setAutopilotLabel] = useState(project?.autopilotLabel ?? '')
+  const [wipLimit, setWipLimit] = useState(project?.wipLimit ?? AUTOPILOT_WIP)
+  const [allow, setAllow] = useState(project?.allow?.join('\n') ?? '')
   const [sandbox, setSandbox] = useState(!!project?.sandbox)
   const [domains, setDomains] = useState(project?.sandboxDomains?.join(', ') ?? '')
   const [instructions, setInstructions] = useState(project?.instructions)
@@ -226,6 +234,12 @@ export function AddProject({
 
   const board = source === 'board' ? boardSource.board : null
   const included = entries.filter((e) => e.include)
+  const repoNames = included.map((e) => e.github)
+  const mergeProblems = useLoad(
+    () => Promise.all(repoNames.map((r) => window.sandtable.projects.autoMerge(r))),
+    [repoNames.join()],
+    autopilot
+  )
   function issue(i: number): string | null {
     if (i === 0) return name.trim() ? null : 'Enter a name'
     if (i === 1) {
@@ -370,6 +384,9 @@ export function AddProject({
       : []
     const wrong = sandboxDomains.find((d) => !isSandboxDomain(d))
     if (wrong) return setError(`Not a domain: ${wrong}. Type host names such as pypi.org.`)
+    const rules = rulesOf(allow)
+    const ruleProblem = rulesProblem(rules)
+    if (ruleProblem) return setError(ruleProblem)
     setSaving(true)
     const kept = keptInstructions(instructions)
     const saved: Project = {
@@ -392,6 +409,12 @@ export function AddProject({
       ...(tokenCap > 0 && { tokenCap }),
       ...(!readyCheck && { readyCheck: false as const }),
       ...(autoReview && { autoReview: true as const }),
+      ...(autopilot && {
+        autopilot: true as const,
+        ...(autopilotLabel.trim() && { autopilotLabel: autopilotLabel.trim() }),
+        ...(wipLimit !== AUTOPILOT_WIP && { wipLimit })
+      }),
+      ...(rules.length > 0 && { allow: rules }),
       ...(sandbox && { sandbox: true as const }),
       ...(sandboxDomains.length > 0 && { sandboxDomains: [...new Set(sandboxDomains)] }),
       ...(kept && { instructions: kept })
@@ -1047,10 +1070,91 @@ export function AddProject({
             <span id="auto-review-help" className="text-xs text-fg-2">
               When Claude ends its turn with an open pull request, Claude reviews the changes,
               Sandtable sends the High proposals to the session, and the rest wait for you. Up to{' '}
-              {AUTO_REVIEW_ROUNDS} rounds. You can turn it on or off for each session in its side
-              panel.
+              {AUTO_REVIEW_ROUNDS} rounds at a time. You can turn it on or off for each session in
+              its side panel.
             </span>
           </div>
+        )}
+        {row(
+          'Autopilot',
+          null,
+          <div className="flex items-start gap-3">
+            <Switch
+              aria-label="Autopilot"
+              aria-describedby="autopilot-help"
+              checked={autopilot}
+              onCheckedChange={setAutopilot}
+            />
+            <div className="flex flex-col gap-1 text-xs">
+              <span id="autopilot-help" className="text-fg-2">
+                Starts To do tickets that have its label, after the Start checks pass, asks their
+                sessions to open the pull request or push after review, sends them pull request
+                conflicts and failing checks, continues them after a plan limit resets, and ends
+                them and removes their clean worktrees after the merge. It merges their pull
+                requests through GitHub&apos;s auto-merge when the repo allows it and requires
+                checks, or otherwise, with Automatic review on, merges them itself after the checks
+                pass and its last round ends clean. Without a required review, nobody reads the code
+                before it merges. Turn on Automatic review and Sandbox commands with it. Works only
+                while Sandtable is open and the Mac is awake. Keep your Mac awake while sessions
+                run, in Settings, holds it awake only while a session runs.
+              </span>
+              {autopilot &&
+                mergeProblems.data?.filter(Boolean).map((p) => (
+                  <p key={p} className="text-amber">
+                    {p}, so its pull requests wait for you to merge.
+                  </p>
+                ))}
+            </div>
+          </div>
+        )}
+        {autopilot &&
+          row(
+            'Autopilot label',
+            null,
+            <Input
+              aria-label="Autopilot label"
+              className="w-40"
+              placeholder={AUTOPILOT_LABEL}
+              value={autopilotLabel}
+              onChange={(e) => setAutopilotLabel(e.target.value)}
+            />
+          )}
+        {autopilot &&
+          row(
+            'Work in progress',
+            null,
+            <div className="flex items-start gap-3">
+              <Select value={String(wipLimit)} onValueChange={(v) => setWipLimit(Number(v))}>
+                <SelectTrigger
+                  aria-label="Work in progress"
+                  aria-describedby="wip-help"
+                  className="w-32"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Array.from({ length: MAX_WIP }, (_, i) => i + 1).map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {plural(n, 'session')}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span id="wip-help" className="text-xs text-fg-2">
+                The most live ticket sessions Autopilot keeps. A session at Needs you counts.
+              </span>
+            </div>
+          )}
+        {row(
+          'Allowed without asking',
+          null,
+          <RulesField
+            id="project-allow"
+            label="Allowed without asking"
+            value={allow}
+            onChange={setAllow}
+            help="One permission rule per line, such as Bash(npm test). This project's ticket sessions use them without asking. In an Autopilot project, sessions that Autopilot or a session's sandtable command starts use them only with Sandbox commands on, which covers only Bash: rules for Read, Edit, WebFetch, or MCP tools still apply outside it. Resume gives such a session the rules."
+          />
         )}
         {row(
           'Sandbox commands',

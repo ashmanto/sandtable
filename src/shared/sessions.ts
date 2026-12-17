@@ -1,9 +1,9 @@
 import { columnFor } from './columns'
-import { sameRepo } from './repo'
-import type { Project, ProjectRepo, SessionRecord, SessionState, StatusMap } from './types'
+import { isTrackerKey, parseTicketKey, sameRepo } from './repo'
+import type { Project, ProjectRepo, SessionRecord, SessionState, StatusMap, Ticket } from './types'
 
 /** A card or ticket state: a session state, a done ticket whose session is open, or a failed folder check. */
-export type CardState = SessionState | 'doneOpen' | 'cantStart'
+export type CardState = SessionState | 'doneOpen' | 'cantStart' | 'stalled'
 
 /** Each card state's word, as the board shows it. */
 export const STATE_LABELS: Record<CardState, string> = {
@@ -16,8 +16,42 @@ export const STATE_LABELS: Record<CardState, string> = {
   limitReached: 'Limit reached',
   apiError: 'API error',
   doneOpen: 'Done, session open',
-  cantStart: "Can't start"
+  cantStart: "Can't start",
+  stalled: 'Stalled'
 }
+
+/** How long an Autopilot session stays at Needs you before it counts as stalled. */
+export const STALL_MS = 600_000
+
+/** A session's state as a card shows it: Stalled at Needs you once it has a reason. */
+export const shownStateOf = (s: Pick<SessionRecord, 'state' | 'stall'>): CardState =>
+  s.state === 'needsYou' && s.stall?.reason ? 'stalled' : s.state
+
+/** Autopilot's start order: by priority, then oldest first, with unprioritized tickets last. */
+export const byPriority = (a: Ticket, b: Ticket): number =>
+  (a.priority ?? Infinity) - (b.priority ?? Infinity) || a.createdAt.localeCompare(b.createdAt)
+
+/** The `startedBy` of a session Autopilot started. */
+export const AUTOPILOT = 'autopilot'
+
+/** The label that marks a ticket for Autopilot when the project names none. */
+export const AUTOPILOT_LABEL = 'autopilot'
+
+/** The label that marks a ticket for Autopilot in `p`. */
+export const autopilotLabelOf = (p: Pick<Project, 'autopilotLabel'>): string =>
+  p.autopilotLabel ?? AUTOPILOT_LABEL
+
+/** Whether a ticket has `p`'s Autopilot label, matched without case. */
+export const hasAutopilotLabel = (
+  t: { labels: { name: string }[] },
+  p: Pick<Project, 'autopilotLabel'>
+): boolean => t.labels.some((l) => l.name.toLowerCase() === autopilotLabelOf(p).toLowerCase())
+
+/** The most live ticket sessions Autopilot keeps when the project sets no limit. */
+export const AUTOPILOT_WIP = 2
+
+/** The highest work in progress limit a project can set. */
+export const MAX_WIP = 10
 
 /** The most bytes of text Sandtable passes to claude as a first message. */
 export const MAX_BODY_BYTES = 10000
@@ -44,6 +78,18 @@ export const sessionRepos = (repos: ProjectRepo[], s: SessionRecord): ProjectRep
   (s.checkout ? [s.checkout] : s.worktrees).flatMap(
     (dir) => repos.find((r) => r.path === dir || dir.startsWith(`${r.path}-wt.noindex/`)) ?? []
   )
+
+/** The repo a session works in: its GitHub ticket's repo, else its main worktree's or checkout's, else the project's first. */
+export const sessionRepo = (repos: ProjectRepo[], s: SessionRecord): string =>
+  (s.ticketKey && !isTrackerKey(s.ticketKey) ? parseTicketKey(s.ticketKey).repo : undefined) ??
+  (sessionRepos(repos, s)[0] ?? repos[0])?.github ??
+  ''
+
+/** Whether automatic review runs for a session, or for a new one in project `p`. */
+export const autoReviewOn = (
+  p: Pick<Project, 'autoReview'>,
+  s?: Pick<SessionRecord, 'autoReview'>
+): boolean => s?.autoReview?.on ?? !!p.autoReview
 
 /** The extra repos a new session on a ticket starts with: the previous session's, minus its old main and the new `mainRepo`. */
 export const previousExtras = (

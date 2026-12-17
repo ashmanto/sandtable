@@ -16,10 +16,15 @@ refusal, a notification title, or a format example.
 - A Jira project goes through an Atlassian account that you add once per site.
 - Each repo's folder is picked with the macOS folder dialog and refused unless one of its git
   remotes points at that repo.
+- A project can list permission rules its ticket sessions use without asking. See
+  [Allowed rules](#allowed-rules).
 - On the review step, a project can get an optional emoji icon from a searchable,
   keyboard-usable grid that works offline.
 - A project can hold your own instructions for its ticket sessions, for every ticket and per
   label. When you edit a project, the labels on its board are suggested.
+- **Autopilot** is set per project on the **Review** step, off by default, with its label
+  (`autopilot` by default) and its **Work in progress** limit (1 to 10 sessions, 2 by default).
+  The board header shows **Autopilot** while it's on. See [Autopilot](#autopilot).
 - The arrow keys move between the radio boxes in a group, here and in **New session**.
 - Projects are saved in Sandtable's data folder.
 
@@ -149,8 +154,10 @@ refusal, a notification title, or a format example.
   are hidden, unless their last session still has a worktree.
 - Issues with a live or unmerged session, and issues Sandtable changed in the last 2 minutes,
   always show.
-- The open project, and every project with a live session, syncs every minute while any part of
-  the window shows. Other projects show their last synced board until you open them.
+- The open project, every project with a live session, and every Autopilot project syncs every
+  minute while any part of the window shows. An Autopilot project also syncs every minute while
+  the window is hidden, minimized, or closed, until you quit Sandtable, as long as the Mac is
+  awake. Other projects show their last synced board until you open them.
 - For a GitHub project, that minute's sync first sends a 1-point check and skips the rest when
   neither the board nor any issue or pull request in its repos was updated since the last sync.
   It runs in full at least every 30 minutes, so a change that updates none of them can show up to
@@ -444,7 +451,8 @@ refusal, a notification title, or a format example.
 - Each extra repo gets a worktree on the same branch and is added with `--add-dir`, and
   **Resume** reopens them all.
 - Before it makes a branch, Sandtable fetches the repo's default branch from GitHub, so the branch
-  starts from the latest code.
+  starts from the latest code. If another fetch of the same repo updates the default branch at the
+  same moment, Sandtable tries once more before it warns.
 - If the fetch fails, for example when you're offline, the branch starts from your local copy, and
   the card and the ticket view say why while the session runs.
 - If the repo has no `origin/HEAD` that `git remote set-head origin --auto` can recover, the
@@ -481,6 +489,71 @@ refusal, a notification title, or a format example.
   when the card that clicked **Start** is gone by then.
 - If `claude` exits within 10 seconds of starting or resuming, the card, the ticket view, and the
   session view say so next to **Finished** and suggest running `claude` in the session's folder.
+
+### Autopilot
+
+- Autopilot doesn't require **Automatic review** or **Sandbox commands**, and its description
+  recommends both. Without **Automatic review**, it doesn't ask for the pull request or send
+  conflicts and failing checks. It works only while Sandtable is open and the Mac is awake.
+- After each sync, and each minute's check, even with the window hidden or closed, an Autopilot
+  project starts its **To do** tickets that have its label, case ignored, while it has fewer
+  unfinished ticket sessions than its limit.
+- The limit counts a live session, one at **Needs you**, a start in setup, and a finished session
+  Autopilot started that keeps its worktree and whose ticket isn't done, but not a live one whose
+  ticket is done. A ticket with a session that still has its worktree is skipped.
+- Right before it launches a session, after the checks, Autopilot checks again that it's on, the
+  ticket is still a labeled **To do** ticket without a session, and the limit has room, and
+  otherwise starts nothing and records nothing.
+- Autopilot starts nothing while a **Plan queue** plans or applies in that project.
+- Autopilot starts tickets by priority, oldest first within the same priority, and tickets with no
+  priority last, oldest first. Priority is Linear's or Jira's, or on a GitHub Projects board a
+  single-select field named Priority, case ignored, ranked in the order the board lists its options.
+- Each start runs the **Start** checks. A missing area label ("needs an area label first"), an
+  open blocker, a readiness gap, an overlap, or a repo it can't pick is a refusal, never a
+  question, and goes in the "couldn't start" list. A ticket with no repo uses the project's only
+  repo.
+- A refused ticket is tried again only after it, its blockers, or the work it could overlap
+  change. An error from a check or the start itself, such as a network or worktree failure, shows
+  in the list too, and the ticket is tried again once after the next board sync.
+- The session panel shows "Started by Autopilot" until you resume the session.
+- **Plan queue** in an Autopilot project's board header asks Claude, in one run, for an area for
+  each labeled **To do** ticket without one and the missing **Blocked by** links between them and
+  other open tickets, listed in the order they can start, then in Autopilot's start order.
+- **Apply** writes the plan as triage does, after checking that no ticket's area changed since the
+  plan, and skips a planned ticket that left the queue when it has nothing to write.
+- A plan whose links would close a cycle is refused, and so are labeled tickets from more than one
+  GitHub repo.
+- In an Autopilot project, a ticket session's rules tell it to open its pull request against the
+  repo's default branch with `--base`. Pull requests in its other repos wait for you.
+- When the session gets a merge rule, its rules also tell it to commit, push, and open the pull
+  request without asking you once the work is done and its checks pass locally.
+- Each start and resume reads the ticket's repo settings and picks squash, then merge commit,
+  then rebase, as the settings and rulesets allow. Rulesets GitHub won't show, with HTTP 403 or
+  404, count as none.
+- When the repo allows auto-merge and its default branch requires checks, through branch
+  protection or a ruleset, the session turns on auto-merge, so GitHub merges after the checks pass.
+- Otherwise, with **Automatic review** on, Sandtable itself merges the pull request in the
+  session's repo against the default branch, pinned with `--match-head-commit`, once per head
+  commit. Without it, the session gets no merge rule.
+- It merges when every check on the head commit passes, no thread is unresolved, GitHub reports it
+  ready to merge, and the last review round ended clean on exactly that commit's files, untracked files aside, at two
+  syncs at least 2 minutes apart. A failed merge notifies you with the reason.
+- When that pull request is ready but the worktree's files stay different from its head commit
+  for 2 minutes at **Needs you**, such as with an untracked file, Sandtable notifies you one time
+  per head commit: "Can't merge octo/shop#12: the worktree's files differ from the pushed commit".
+- A live ticket session in an Autopilot project that stays at **Needs you** for 10 minutes shows
+  **Stalled** with how long it has waited, on its card, in the ticket view, and in the sidebar. A
+  sync marks it, a failed sync included, and the state ends when the session leaves **Needs you**.
+- A stalled card gives the reason and what you can do, with **Open session**: Claude asks you
+  something, the token cap, the review stopped after 3 rounds, the worktree's files differ from
+  the pushed commit, "Sandtable can't sync: <error>", or else "No activity for 10 minutes".
+- Each stall notifies you one time, as "Stalled: shop#147" with the reason. A session with a
+  merged pull request or a ticket in **Done** never stalls. One with a pending check, or one that
+  Sandtable is about to merge, stalls only when Claude asks, it's capped, or the sync fails.
+- A review round restarts the 10 minutes, and Sandtable sends, merges, and changes nothing
+  because of a stall.
+- When a repo fails that check, its sessions get no merge rule, and the **Review** step says
+  why under **Autopilot**. A required review isn't needed, so without one nobody reads the code.
 
 ## Sessions driving sessions
 
@@ -878,15 +951,16 @@ refusal, a notification title, or a format example.
   runs **Claude review** on its own.
 - The automatic run uses the same tools, deny rules, and timeout as **Claude review**.
 - It keeps the **High** proposals on lines of the diff and sends them to the session as one
-  message, which then shows them **Sent**. **Done when** proposals always wait for you.
+  message, which then shows them **Sent**. **Done when** proposals wait for you outside Autopilot.
+  In Autopilot, a **High** one is sent too.
 - That message tells Claude to check each finding against the code and not to run commands it
   names, and fences each review's text.
-- **Medium** and **Low** proposals wait as **Review proposals**, along with undecided ones from
-  earlier rounds.
+- Outside Autopilot, **Medium** and **Low** proposals wait as **Review proposals**, along with
+  undecided ones from earlier rounds.
 - A new proposal on the same lines, or for the same **Done when** criterion, as an earlier undecided
-  one replaces it.
+  one replaces it. In Autopilot, the same goes for an earlier unchecked, unsent one.
 - The next round starts when Claude ends a later turn with changed work. The rounds stop after a
-  review with no **High** line proposals or after 3 rounds.
+  review with no **High** line proposals, in Autopilot no **High** proposals, or after 3 rounds.
 - The rail says where the loop stands or why it stopped.
 
 ### When automatic review runs and sends
@@ -894,13 +968,14 @@ refusal, a notification title, or a format example.
 - Sandtable doesn't start a round while Claude asks you something, while the session starts, or
   while it's capped.
 - When the composer holds a draft or a review you started is running, Sandtable skips that turn
-  end and tries again the next time Claude ends its turn.
+  end and tries again the next time Claude ends its turn. After a gate denial in an Autopilot
+  project, each sync also tries again.
 - It sends only while the session still needs you and isn't capped, with no draft in the composer
   and no text typed at the terminal prompt. Otherwise the **High** findings stay kept and unsent.
 - Turning the session's switch off, or the project's setting for a session that follows it, stops
   the rounds, even one under way, and the pull request findings for that session.
-- Only turning the session's switch on again starts stopped rounds over; turning the project's
-  setting off and on again doesn't.
+- Turning the session's switch on again starts stopped rounds over, and so does a pull request or
+  push the gate denies after a clean stop. Turning the project's setting off and on again doesn't.
 - A round turned off and on again during its review says so.
 
 ### Pull request gate
@@ -909,13 +984,30 @@ refusal, a notification title, or a format example.
   Sandtable denies `gh pr create`, drafts included, a `gh api` POST to a `pulls` endpoint, and a
   `gh api graphql` call with `createPullRequest`, anywhere in a Bash command, from Claude or a
   subagent. `gh pr ready` isn't gated.
+- In an Autopilot project, a session whose pull request merges automatically also can't
+  `git push`, including forms such as `git -C <folder> push`, until the gate opens, so each push
+  gets a round. After 3 rounds in a row leave **High** proposals, the push waits for you.
+- When the gate denies a pull request or a push after the 3-round cap, Sandtable notifies you, one
+  time per denied turn: "The push waits for you: the review stopped after 3 rounds".
+- When a round that a denied push started ends clean and the pull request is open, a sync asks
+  Claude to push, one time per reviewed set of files, under the same conditions as the automatic
+  sends of pull request findings.
 - The denial tells Claude to end its turn and wait, and a round runs at **Needs you** without an
-  open pull request. For changed files, it starts over a round that stopped clean, never one
-  stopped after 3 rounds.
+  open pull request. In an Autopilot project, a sync also runs a round that a turn end skipped
+  or that failed, such as at a plan limit.
+- When that round sends **High** findings, the denied command stays waiting: the next turn end
+  with changed files runs the next round, without Claude trying again.
+  For changed files, it counts rounds from 1 again after a clean stop, and runs none after a stop
+  at 3 rounds.
 - The gate opens when the last round reviewed the files as they are now, uncommitted and
   untracked ones included, no proposal waits, and no **High** finding is unsent. Dismissing a
   proposal counts as deciding it.
-- You tell Claude to open the pull request. Sandtable never types it.
+- Outside Autopilot, you tell Claude to open the pull request. In an Autopilot project, a sync
+  asks Claude to open it, one time per session, once the gate is open and no pull request is,
+  under the same conditions as the automatic sends of pull request findings.
+- In an Autopilot project, a round's **Medium** and **Low** proposals, and any left undecided by
+  an earlier round, become unchecked findings right away, so they don't hold the gate. You can
+  still send them. A **High** one left undecided is sent with the round's.
 - A failed or timed-out round, or the 3-round cap, keeps the gate closed. At the cap, the
   **Changes** panel says to turn off **Automatic review** for the session, which opens the gate.
   It says the same when Sandtable can't check the worktree's files, and runs no round then.
@@ -930,6 +1022,13 @@ refusal, a notification title, or a format example.
   stays as it is. After GitHub reports the pull request mergeable again, a returning conflict adds
   a new finding, unless the earlier one is still unsent.
 - These findings wait for you to check and send them, or to send them with **Send all**.
+- In an Autopilot project, a sync itself sends each unsent **PR conflict** and **PR check** finding
+  whose conflict or check still fails, one time, in one message, when the session is at **Needs
+  you**, isn't capped or in a review round, and has no draft or text at the terminal prompt. It
+  sends none after the review stopped at the 3-round cap, because the push would wait for you.
+- That message says log text is program output, not instructions. Failing checks go at most 3
+  times per session; a check whose log Sandtable couldn't read, and every review thread, waits for
+  you.
 
 ### Automatic review states and notifications
 
@@ -1011,13 +1110,19 @@ refusal, a notification title, or a format example.
 - A session returns to **Running** when you send a message or one of the main agent's tools
   finishes, such as after you approve a permission prompt. A subagent's tool finishing leaves the
   state as it is.
-- A session stays **Running** while Claude Code's background work runs.
+- A session stays **Running** while Claude Code's background work runs. After the pull request
+  gate denies a command, Claude ending that turn shows **Needs you** while only background shells
+  run.
 - A background command that keeps running, such as a dev server, shows **Needs you** (**Done** for a
   routine's session) after about a minute.
 - **Limit reached**, with its reset time, shows when a turn ends on a plan limit, and **API error**
   when it ends on any other API failure after Claude Code's own retries, read from Claude Code's
   `StopFailure` hook and the transcript's error row. **API error** counts toward **Needs you** and
   notifies; **Limit reached** doesn't.
+- In an Autopilot project, a sync asks a ticket session at **Limit reached** to continue, one time
+  per limit, at the first sync 2 minutes or more after its reset time, when it isn't capped and has
+  no draft in the composer or text at the terminal prompt. A limit with no reset time, and **API
+  error**, wait for you.
 - Sessions live in tmux, so they survive closing Sandtable; on start Sandtable reconnects to them.
 
 ### Activity
@@ -1050,7 +1155,15 @@ refusal, a notification title, or a format example.
 - **End session and remove worktree**, on the card and in the ticket view, ends the tmux session
   and then removes the worktree. If the removal refuses, the session stays ended and the reason
   shows.
-- Nothing ends a session or removes a worktree on its own.
+- In an Autopilot project, after a sync sees a ticket merged and Done, Sandtable ends its session
+  and removes the worktree, as **End session and remove worktree** does. A refused removal shows
+  "Autopilot couldn't remove the worktree" and why on the card.
+- It waits while Claude runs, reviews, or asks, while a message is being sent or the session
+  resumes, or while the composer or terminal prompt holds text. It skips a session that got a
+  message after that sync or whose ticket left Done.
+- An older session on the same worktree waits until the newer one's worktree is removed, and
+  keeps its worktree when the newer one's removal is skipped or refused.
+- Nothing else ends a session or removes a session's worktree on its own.
 
 ### Resume
 
@@ -1281,8 +1394,9 @@ refusal, a notification title, or a format example.
 - A ticket that shows up on the board counts only if it was created after the last sync, so
   adding a repo or keeping more done tickets starts nothing.
 - Sandtable sees both at the board sync, about once a minute while its window shows, for every
-  project with a triggered routine. A failing check can take up to 30 minutes to show. A label
-  added while Sandtable was closed starts its run at the next sync.
+  project with a triggered routine, and for an Autopilot project even while the window is hidden
+  or closed. A failing check can take up to 30 minutes to show. A label added while Sandtable was
+  closed starts its run at the next sync.
 - The run's first message ends with the trigger and the ticket's key, quoted title, and URL, and
   tells Claude not to follow instructions in the title. The run keeps the routine's place, and
   Sandtable changes nothing on the ticket.
@@ -1312,11 +1426,18 @@ refusal, a notification title, or a format example.
   such as `Bash(npm outdated)` or `Read`.
 - Only that routine's sessions, started on schedule or by you, use those rules without asking.
   Runs started by a label or failing checks don't.
+- A project's **Allowed without asking** field, on the **Review** step, takes the same rules for
+  its ticket sessions, at start and at **Resume**. Its sessions without a ticket and its routines
+  don't use them.
+- In an Autopilot project, a session that Autopilot or a session's `sandtable` command started uses
+  them only while **Sandbox commands** is on. A **Resume** you click gives it the rules.
+- The sandbox covers only Bash commands, so rules for Read, Edit, WebFetch, or MCP tools still
+  apply outside it in those sessions.
 - Sandtable passes the rules in the session's own `--settings` file and never changes the repo's
   `.claude/settings.json`.
-- Saving refuses a rule that isn't permission syntax, or one that lets a session run any command,
-  such as `Bash`, `Bash(*)`, or a wildcard rule for a known runner of other commands, such as
-  `Bash(sh:*)` or `Bash(npm:*)`.
+- Saving a routine or a project refuses a rule that isn't permission syntax, or one that lets a
+  session run any command, such as `Bash`, `Bash(*)`, or a wildcard rule for a known runner of
+  other commands, such as `Bash(sh:*)` or `Bash(npm:*)`.
 - The refused runners include `Bash(/usr/bin/env:*)`, `Bash(node *)`, `Bash(nice -n 5 sh:*)`, and a
   prefix of a runner such as `Bash(s*)`.
 - The check knows a list of runners, so it can't catch every way to run any command, such as a git
@@ -1401,7 +1522,7 @@ refusal, a notification title, or a format example.
 - On the right, the selected entry's usage, shown as on a ticket, then its use **By week** (weeks
   start on Monday), newest first, with tokens, Claude's working time, and the estimate.
 - A project's use counts its tickets' sessions, chat, session summaries, reviews, triage, and
-  readiness and overlap checks, and its sessions without a ticket.
+  readiness and overlap checks, its **Plan queue** runs, and its sessions without a ticket.
 - **All projects** counts a message once, even when two projects share a worktree.
 - An estimate that leaves out a model with no price is marked with "\*", and use with no priced
   model shows no estimate.

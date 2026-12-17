@@ -40,7 +40,8 @@ import type {
   StartCheck,
   Ticket,
   TicketDetails,
-  Triage
+  Triage,
+  QueuePlan
 } from '../shared/types'
 import type { PromptAnswer, SessionPrompt } from '../shared/prompt'
 import { appName, isApp } from '../shared/editors'
@@ -53,12 +54,22 @@ import type { LinearClient } from './linear/client'
 import type { JiraClient } from './jira/client'
 import type { JiraCredentials } from './jira/credentials'
 import type { MergedPr } from './github/merged'
+import type { AutoMerge, MergeMethod } from './github/autoMerge'
 import { repoOf, trackerOf, type Tracker } from './tracker'
 import { parseBoardUrl } from '../shared/boardUrl'
 import { same } from '../shared/same'
 import { APPLIED_BUT, AREA_PREFIX, areaOf, overlapCandidates, startProblems } from '../shared/areas'
 import { sections } from '../shared/projectGroups'
-import { isDoneOpen, isLive, listedSessions, sessionDir } from '../shared/sessions'
+import {
+  AUTOPILOT,
+  autopilotLabelOf,
+  hasAutopilotLabel,
+  isDoneOpen,
+  isLive,
+  listedSessions,
+  sessionDir,
+  STALL_MS
+} from '../shared/sessions'
 import { compactText, prepareText } from '../shared/compact'
 import { sessionDraft } from '../shared/drafts'
 import { IMAGE_TYPES, imageProblem, withImages } from '../shared/images'
@@ -89,6 +100,8 @@ import {
 import {
   ANSWERED_EVENT,
   conversationIds,
+  eventsSize,
+  hasEvent,
   IDLE_EVENT,
   readAgentRequests,
   STOPPED_EVENT
@@ -98,10 +111,12 @@ import { parseReadiness, READINESS_QUESTION, READINESS_SCHEMA } from './sessions
 import { chatPrompt, type PrintRun } from './sessions/chat'
 import { createRoutineChat } from './sessions/routineChat'
 import { parseTriage, TRIAGE_SCHEMA, triagePrompt, usableArea } from './sessions/triage'
+import { parseQueuePlan, QUEUE_SCHEMA, queuePrompt, refuseCycle } from './sessions/queuePlan'
 import { createLiveView } from './sessions/liveView'
 import { createReviewLoop } from './sessions/reviewLoop'
 import { createSetupRuns } from './sessions/setupRuns'
 import { couldntStartByProject } from './couldntStart'
+import { createAutopilot } from './autopilot'
 import { createRoutines } from './sessions/routines'
 import { createUsageTracking } from './sessions/usageTracking'
 import { createJiraSignIn } from './sessions/jiraSignIn'
@@ -178,8 +193,12 @@ export type OrchestratorDeps = {
   githubViewer(): Promise<string>
   githubReposOf(path: string): Promise<string[]>
   pullRequests(repo: string, branch: string): Promise<PullRequestState[]>
-  fingerprint(script: string, trees: [string, string][]): Promise<string>
+  fingerprint(script: string, trees: [string, string][], tracked?: boolean): Promise<string>
   failedLog(repo: string, jobId: number): Promise<string>
+  /** How an Autopilot ticket session's pull request in repo merges, or why it can't. */
+  autoMerge(repo: string): Promise<AutoMerge | { problem: string }>
+  /** Merges an Autopilot pull request in repo, only while its head commit is `head`. */
+  mergePullRequest(repo: string, number: number, method: MergeMethod, head: string): Promise<void>
   /** Opens a folder in Finder, or in the app; resolves to an error message, or '' when it opened. */
   openFolder(folder: string, app?: string): Promise<string>
   git: {
@@ -420,6 +439,8 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
   const ticketId = (projectId: string, ticketKey: string): string => `${projectId} ${ticketKey}`
   const startingSetups = new Set<string>()
   const checking = new Map<string, [ticketKey: string, projectId: string]>()
+  const keysIn = (m: typeof starting, projectId: string): string[] =>
+    [...m.values()].flatMap(([key, p]) => (p === projectId ? [key] : []))
   const whileChecking = async <T>(
     projectId: string,
     ticketKey: string,
@@ -597,6 +618,8 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     const state = shownState(s, next)
     if (s.state === state) return
     s.state = state
+    if (state === 'needsYou') s.stall = { since: now().toISOString() }
+    else delete s.stall
     if (state !== 'limitReached' && state !== 'apiError') delete s.stop
     if (state === 'running') reviewLoop.leaveRound(s.id)
     if (state === 'finished') {
@@ -876,55 +899,93 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     ).finally(() => runsInFlight.delete(id))
   }
 
+  const autopilotProject = (projectId: string): Project => {
+    const project = projectById(projectId)
+    if (!project.autopilot) throw new Error('Autopilot is off for this project')
+    return project
+  }
+  const queueSet = (project: Project): Ticket[] =>
+    (synced.get(project.id)?.tickets ?? []).filter(
+      (t) => columnFor(t.status, statusMapOf(project)) === 'todo' && hasAutopilotLabel(t, project)
+    )
+  const openIn = (project: Project, repo: string): (Ticket & { area?: string })[] =>
+    (synced.get(project.id)?.tickets ?? [])
+      .filter(
+        (t) =>
+          (tracked(project) || sameRepo(t.repo, repo)) &&
+          ['todo', 'inProgress'].includes(columnFor(t.status, statusMapOf(project)))
+      )
+      .map((t) => ({ ...t, area: areaOf(t.labels) }))
+
   const syncedTicket = (projectId: string, ticketKey: string): Ticket => {
     const ticket = synced.get(projectId)?.tickets.find((t) => t.key === ticketKey)
     if (!ticket) throw new Error('Unknown ticket')
     return ticket
   }
-  const {
-    sync,
-    joinSync,
-    syncWatched,
-    visible,
-    moveTicket,
-    detailsOf,
-    resetSource,
-    writing,
-    watch
-  } = createSync({
-    deps,
-    now,
-    projects: () => projects,
-    sessions: () => sessions,
-    routines: () => routines,
-    startFailures: () => startFailures,
-    setStartFailures: (failures) => {
-      startFailures = failures
-    },
-    synced,
-    mergedPrs,
-    projectById,
-    trackerFor,
-    stampOf,
-    tracked,
-    keepDoneDaysOf,
-    persist,
-    persistCache,
-    changed,
-    clearFixedFolders,
-    ticketId,
-    syncedTicket,
-    onSync: (...a) => onSync(...a),
-    autoOn: (s) => reviewLoop.autoOn(s),
-    autoPrFindings: (s) => reviewLoop.autoPrFindings(s)
-  })
+  const { sync, joinSync, syncWatched, moveTicket, detailsOf, resetSource, writing, watch } =
+    createSync({
+      deps,
+      now,
+      projects: () => projects,
+      sessions: () => sessions,
+      routines: () => routines,
+      startFailures: () => startFailures,
+      setStartFailures: (failures) => {
+        startFailures = failures
+      },
+      synced,
+      mergedPrs,
+      projectById,
+      trackerFor,
+      stampOf,
+      tracked,
+      keepDoneDaysOf,
+      persist,
+      persistCache,
+      changed,
+      clearFixedFolders,
+      ticketId,
+      syncedTicket,
+      onSync: (...a) => onSync(...a),
+      autopilot: (projectId) => {
+        for (const s of sessions)
+          if (s.projectId === projectId && isLive(s)) {
+            void reviewLoop.continueAfterLimit(s).catch(() => undefined)
+            void reviewLoop.retryRound(s).catch(() => undefined)
+          }
+        void autopilot.run(projectId).catch(() => undefined)
+      },
+      autoOn: (s) => reviewLoop.autoOn(s),
+      autoPrFindings: (s) => reviewLoop.autoPrFindings(s),
+      stalls: (projectId, failed) => {
+        if (!projects.find((p) => p.id === projectId)?.autopilot) return
+        for (const s of sessions)
+          if (s.projectId === projectId) void markStall(s, failed).catch(() => undefined)
+      }
+    })
+  const markStall = async (s: SessionRecord, failed: string | null): Promise<void> => {
+    const { ticketKey } = s
+    if (!ticketKey || s.state !== 'needsYou' || s.removedAt || s.mergedAt || doneOpen(s)) return
+    const stall = (s.stall ??= { since: now().toISOString() })
+    if (stall.reason || now().getTime() - Date.parse(stall.since) < STALL_MS) return
+    const asking = !!s.asking || (await deps.events.readAsking(s.eventsFile).catch(() => false))
+    const why = await reviewLoop.stallOf(s, asking, failed)
+    if (!why || s.stall !== stall || stall.reason) return
+    Object.assign(stall, why)
+    await persist()
+    changed(s.projectId)
+    deps.notify(
+      `Stalled: ${shortName(ticketKey)}`,
+      why.reason,
+      open({ projectId: s.projectId, ticketKey })
+    )
+  }
   const candidatesFor = (projectId: string, ticket: Ticket, exclude: string[] = []): Ticket[] => {
     const tickets = synced.get(projectId)?.tickets ?? []
     const map = statusMapOf(projectById(projectId))
     const busy = overlapCandidates(ticket, tickets, [
-      ...[...starting.values(), ...checking.values()].flatMap(([key, p]) =>
-        p === projectId ? [key] : []
-      ),
+      ...keysIn(starting, projectId),
+      ...keysIn(checking, projectId),
       ...sessions.flatMap((s) =>
         s.projectId === projectId && s.ticketKey && isLive(s) && !doneOpen(s) ? [s.ticketKey] : []
       ),
@@ -995,9 +1056,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     chat: ticketChat.chat,
     pending: (id) => reviewLoop.pending(id),
     busy: (projectId, ticketKey) =>
-      [...starting.values(), ...checking.values()].some(
-        ([key, p]) => key === ticketKey && p === projectId
-      ),
+      [...keysIn(starting, projectId), ...keysIn(checking, projectId)].includes(ticketKey),
     onChange: (cb) => subscribe(changeListeners, cb),
     checkStart: (projectId, ticketKey) => api.checkStart(projectId, ticketKey),
     checkReady: (projectId, ticketKey) => api.checkReady(projectId, ticketKey),
@@ -1041,8 +1100,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       )
     },
     entryCount: (sessionId) => liveView.entryCount(sessionId),
-    fingerprint: async (s) =>
-      deps.fingerprint(gateScript, await treesOf(s.worktrees, repoPathsOf(s))),
+    fingerprint: async (s, tracked = false) => {
+      await writeScripts()
+      return deps.fingerprint(gateScript, await treesOf(s.worktrees, repoPathsOf(s)), tracked)
+    },
     gateFile: (id) => gateFile(id),
     roundStarted: (s, ticketKey) => {
       if (s.state !== 'needsYou' || s.asking || s.capped) return false
@@ -1111,6 +1172,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     settingsDir,
     eventsDir,
     gateScript,
+    writeScripts,
     draftsDir,
     capFile,
     gateFile,
@@ -1217,6 +1279,54 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     transcriptFiles,
     createSession
   })
+  const planning = new Map<string, number>()
+  const whilePlanning = async <T>(projectId: string, work: () => Promise<T>): Promise<T> => {
+    planning.set(projectId, (planning.get(projectId) ?? 0) + 1)
+    try {
+      return await work()
+    } finally {
+      const left = planning.get(projectId)! - 1
+      if (left) planning.set(projectId, left)
+      else planning.delete(projectId)
+    }
+  }
+  const autopilot = createAutopilot({
+    now,
+    stopped: () => stopped,
+    paused: (projectId) => planning.has(projectId),
+    projects: () => projects,
+    sessions: () => sessions,
+    synced,
+    statusMapOf,
+    busyKeys: (projectId) => ({
+      starting: keysIn(starting, projectId),
+      checking: keysIn(checking, projectId)
+    }),
+    startFailures: () => startFailures,
+    setStartFailures: (failures) => {
+      startFailures = failures
+    },
+    persist,
+    changed,
+    checkStart: (projectId, ticketKey) => api.checkStart(projectId, ticketKey),
+    checkReady: (projectId, ticketKey) => api.checkReady(projectId, ticketKey),
+    overlap: (projectId, ticketKey, exclude) => api.overlapFor(projectId, ticketKey, exclude),
+    start: (projectId, ticketKey, mainRepo) =>
+      api.startFor(AUTOPILOT, projectId, ticketKey, [], mainRepo),
+    eventsSize: (s) => eventsSize(s.eventsFile),
+    prompted: (s, from) => hasEvent(s.eventsFile, 'UserPromptSubmit', from),
+    busy: async (s) =>
+      sending.has(s.id) ||
+      resuming.has(s.id) ||
+      (isLive(s)
+        ? s.state === 'running' ||
+          s.state === 'reviewing' ||
+          !!s.asking ||
+          reviewLoop.pending(s.id) ||
+          !(await reviewLoop.untouched(s))
+        : !!(await deps.draft(sessionDraft(s.id)))),
+    cleanUp: (sessionId, end) => (end ? api.endAndRemove(sessionId) : removeWorktree(sessionId))
+  })
 
   const { readLiveUsage, ...usageApi } = createUsageTracking({
     deps,
@@ -1314,6 +1424,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         if (alive === null) break
         if (!alive) {
           s.state = 'finished'
+          delete s.stall
           delete s.startWarning
         } else if (s.ticketKey) await cliServer?.open(s.id).catch(() => undefined)
         setAsking(s, alive && (notStarted(s) || (await deps.events.readAsking(s.eventsFile))))
@@ -1323,7 +1434,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       }
     await persist()
     const syncTimer = setInterval(
-      unlessBusy(async () => visible() && syncWatched(true)),
+      unlessBusy(() => syncWatched(true)),
       SYNC_MS
     )
     stoppers.push(() => clearInterval(syncTimer))
@@ -1458,6 +1569,11 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       return [...new Set(tickets.map((t) => t.repo))]
     },
 
+    async autoMergeProblem(repo: string): Promise<string> {
+      const found = await deps.autoMerge(String(repo))
+      return 'problem' in found ? found.problem : ''
+    },
+
     me(projectId: string): Promise<string> {
       const project = projectById(projectId)
       const key = ticketSource(project)
@@ -1582,25 +1698,110 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
 
     async triage(projectId: string, ticketKey: string): Promise<Triage> {
       const project = projectById(projectId)
-      const tickets = synced.get(projectId)?.tickets ?? []
       const ticket = syncedTicket(projectId, ticketKey)
       const repo = ticketRepo(project, ticket.repo)
       await checkFolders([repo])
       const areas = await trackerFor(project).areas(ticket)
-      const open = tickets
-        .filter(
-          (t) =>
-            t.key !== ticketKey &&
-            (tracked(project) || sameRepo(t.repo, ticket.repo)) &&
-            ['todo', 'inProgress'].includes(columnFor(t.status, statusMapOf(project))) &&
-            !ticket.blockedBy.some((b) => b.key === t.key) &&
-            !t.blockedBy.some((b) => b.key === ticket.key)
-        )
-        .map((t) => ({ key: t.key, number: t.number, title: t.title, area: areaOf(t.labels) }))
+      const open = openIn(project, ticket.repo).filter(
+        (t) =>
+          t.key !== ticketKey &&
+          !ticket.blockedBy.some((b) => b.key === t.key) &&
+          !t.blockedBy.some((b) => b.key === ticket.key)
+      )
       const stdout = await printRun(projectId, ticketKey, 'Triage', repo.path, (id) =>
         schemaArgs(TRIAGE_SCHEMA, triagePrompt(ticket, areas, open, serviceOf(project)), id)
       )
       return parseTriage(stdout, areas, open, ticket.number, serviceOf(project))
+    },
+
+    async planQueue(projectId: string): Promise<QueuePlan> {
+      const project = autopilotProject(projectId)
+      const all = synced.get(projectId)?.tickets ?? []
+      const set = queueSet(project)
+      if (!set.length) throw new Error(`No To do ticket has the ${autopilotLabelOf(project)} label`)
+      const repos = [...new Set(set.map((t) => t.repo))]
+      if (!tracked(project) && repos.length > 1)
+        throw new Error(
+          `Plan queue works on tickets from one repo. These come from ${repos.join(', ')}.`
+        )
+      const repo = ticketRepo(project, set[0].repo)
+      await checkFolders([repo])
+      const areas = await trackerFor(project).areas(set[0])
+      const open = openIn(project, set[0].repo)
+      const service = serviceOf(project)
+      const stdout = await whilePlanning(projectId, () =>
+        printRun(
+          projectId,
+          '',
+          'Queue plan',
+          repo.path,
+          (id) => schemaArgs(QUEUE_SCHEMA, queuePrompt(set, areas, open, service), id),
+          300_000
+        )
+      )
+      return parseQueuePlan(stdout, { set, all, areas, open, service })
+    },
+
+    async applyQueuePlan(projectId: string, plan: QueuePlan): Promise<void> {
+      const project = autopilotProject(projectId)
+      const all = synced.get(projectId)?.tickets ?? []
+      const known = new Map(all.map((t) => [t.key, t]))
+      const set = new Set(queueSet(project).map((t) => t.key))
+      const keys = plan.tickets.map((t) => t.key)
+      const tickets = plan.tickets.filter(
+        (t) => set.has(t.key) || t.addArea || t.after.some((b) => b.added)
+      )
+      if (!tickets.every((t) => set.has(t.key)) || new Set(keys).size !== keys.length)
+        throw new Error('The plan has a ticket that is no longer in the queue. Plan it again.')
+      if (!tickets.flatMap((t) => t.after).every((b) => known.has(b.key)))
+        throw new Error('Unknown ticket')
+      if (!tickets.every((t) => t.area.startsWith(AREA_PREFIX)))
+        throw new Error(`An area doesn't start with ${AREA_PREFIX}`)
+      if (!plan.newAreas.every((a) => usableArea(a, serviceOf(project))))
+        throw new Error("A new area label can't be used")
+      const moved = tickets.find(
+        (t) => areaOf(known.get(t.key)!.labels) !== (t.addArea ? undefined : t.area)
+      )
+      if (moved)
+        throw new Error(`${ticketLabel(moved)}'s area changed since the plan. Plan it again.`)
+      const writes = tickets.map((t) => ({
+        t,
+        blockedBy: t.after
+          .filter((b) => b.added && !known.get(t.key)!.blockedBy.some((l) => l.key === b.key))
+          .map(({ key, number, title }) => ({ key, number, title }))
+      }))
+      refuseCycle(
+        all,
+        new Map(writes.map((w) => [w.t.key, w.blockedBy.map((b) => b.key)])),
+        (k) => ticketLabel(known.get(k)!),
+        'The plan has'
+      )
+      const written: string[] = []
+      let failed: string | null
+      try {
+        await whilePlanning(projectId, async () => {
+          for (const { t, blockedBy } of writes) {
+            if (!t.addArea && !blockedBy.length) continue
+            await trackerFor(project)
+              .applyTriage(t.key, {
+                area: t.area,
+                newAreas: plan.newAreas,
+                blockedBy,
+                reason: plan.reason
+              })
+              .catch((err) => {
+                if (!written.length) throw err
+                throw new Error(`Wrote ${written.join(', ')}, then: ${messageOf(err)}`, {
+                  cause: err
+                })
+              })
+            written.push(ticketLabel(t))
+          }
+        })
+      } finally {
+        failed = await sync(projectId)
+      }
+      if (failed) throw new Error(`${APPLIED_BUT} couldn't refresh the board: ${failed}`)
     },
 
     ...ticketChat,
@@ -1720,11 +1921,17 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       if (s.ticketKey) assertNoLiveSession(s.projectId, s.ticketKey)
       else if (isLive(s)) throw new Error('Session is already running')
       resuming.add(s.id)
-      await relaunch(s, dir)
-      if (s.startedBy === startedBy) return
-      if (startedBy) s.startedBy = startedBy
-      else delete s.startedBy
-      await persist()
+      const was = s.startedBy
+      const by = (who: string | undefined): void => {
+        if (who) s.startedBy = who
+        else delete s.startedBy
+      }
+      by(startedBy)
+      await relaunch(s, dir).catch((err) => {
+        by(was)
+        throw err
+      })
+      if (was !== startedBy) await persist()
     },
 
     async setRemoteControl(sessionId: string, on: boolean): Promise<void> {

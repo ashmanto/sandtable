@@ -28,7 +28,7 @@ query($filter: IssueFilter!, $cursor: String) {
   issues(first: 100, after: $cursor, filter: $filter, orderBy: updatedAt) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id identifier number title description url createdAt updatedAt completedAt state { type name }
+      id identifier number title description url createdAt updatedAt priority completedAt state { type name }
       labels(first: 50) { nodes { name color } }
       assignee { id name displayName }
       parent { identifier number title url state { type } children(first: 100) { nodes { state { type } } } }
@@ -180,6 +180,7 @@ const toTicket = (i: any): Ticket => ({
     : [],
   createdAt: i.createdAt,
   updatedAt: i.updatedAt,
+  ...(i.priority > 0 && { priority: i.priority - 1 }),
   parent: i.parent && {
     ...ref(i.parent),
     subIssues: {
@@ -323,7 +324,7 @@ export function createLinearClient(gql: GraphqlFn): LinearClient {
       if (!issue) throw new Error('Issue not found')
       if (issue.team.key !== team) throw new Error(`${identifier} is not in team ${team}`)
       const has = areaOf(issue.labels.nodes)
-      if (has) throw new Error(`${identifier} already has ${has}`)
+      if (has && has !== t.area) throw new Error(`${identifier} already has ${has}`)
       const existing = await areaLabels(team)
       const ids = new Map(existing.map((l) => [l.name, l.id]))
       const unfinished = existing.every((l) => t.newAreas.some((a) => a.name === l.name))
@@ -338,7 +339,7 @@ export function createLinearClient(gql: GraphqlFn): LinearClient {
         await gql(ADD_RELATION, {
           input: { issueId: b.key, relatedIssueId: identifier, type: 'blocks' }
         })
-      await gql(ADD_LABEL, { id: identifier, labelId })
+      if (!has) await gql(ADD_LABEL, { id: identifier, labelId })
     },
     async create(team, title, body, projectId, parentId) {
       const input = {

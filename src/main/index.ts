@@ -34,7 +34,7 @@ import { checkRemovable, ensureWorktree, removeWorktree } from './git/worktree'
 import { copyPaths, ignoredProblem, runSetup, suggestSetup } from './env/worktreeSetup'
 import { createAreasClient } from './github/areas'
 import { createBoardClient } from './github/board'
-import { githubGraphql, lazyGraphql } from './github/graphql'
+import { countedGraphql, githubGraphql, lazyGraphql } from './github/graphql'
 import {
   createLinearClient,
   linearGraphql,
@@ -49,6 +49,7 @@ import { createJiraCredentials, savedJiraRest } from './jira/credentials'
 import { jiraRest } from './jira/rest'
 import { fetchTicketDetails } from './github/ticketDetails'
 import { failedLog, fetchPullRequests } from './github/pullRequest'
+import { autoMerge, mergePullRequest } from './github/autoMerge'
 import { postComment } from './github/comments'
 import { registerIpc, reloadAfterCrash } from './ipc'
 import { createDockBadge } from './dockBadge'
@@ -103,6 +104,11 @@ app.on('did-become-active', () => dockBadge.setActive(true))
 app.on('did-resign-active', () => dockBadge.setActive(false))
 
 const github = lazyGraphql(githubGraphql)
+github.gql = countedGraphql(
+  github.gql,
+  (counts) => console.warn('GitHub GraphQL calls in 10 minutes:', JSON.stringify(counts)),
+  600_000
+)
 const linearClients = new Map<string | undefined, LinearClient>()
 const linearFor = (workspace?: string): LinearClient => {
   let client = linearClients.get(workspace)
@@ -381,8 +387,11 @@ async function start(): Promise<void> {
     githubStamp: (board, repos) => changeStamp(github.gql, board, repos),
     githubReposOf,
     pullRequests: (repo, branch) => fetchPullRequests(github.gql, repo, branch),
-    fingerprint: (script, trees) => fingerprintTrees(run, script, trees),
+    fingerprint: (script, trees, tracked) => fingerprintTrees(run, script, trees, tracked),
     failedLog: (repo, jobId) => failedLog(run, tools.paths.gh ?? 'gh', repo, jobId),
+    autoMerge: (repo) => autoMerge(run, tools.paths.gh ?? 'gh', repo),
+    mergePullRequest: (repo, number, method, head) =>
+      mergePullRequest(run, tools.paths.gh ?? 'gh', repo, number, method, head),
     openFolder: (folder, app) => (app ? openInEditor(app, folder) : shell.openPath(folder)),
     git: { ensureWorktree, removeWorktree, checkRemovable, changes: worktreeChanges },
     setup: { problem: ignoredProblem, copy: copyPaths, run: runSetup, suggest: suggestSetup },

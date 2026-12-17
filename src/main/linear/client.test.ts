@@ -377,6 +377,19 @@ describe('tickets', () => {
     ])
   })
 
+  it('ranks Urgent first and leaves No priority unranked', async () => {
+    const { gql, calls } = fake(() => ({
+      issues: conn([
+        issue(1, { priority: 1 }),
+        issue(2, { priority: 4 }),
+        issue(3, { priority: 0 })
+      ])
+    }))
+    const tickets = await createLinearClient(gql).tickets('DEMO', [], since, [])
+    expect(tickets.map((t) => t.priority)).toEqual([0, 3, undefined])
+    expect(calls[0].query).toContain('createdAt updatedAt priority')
+  })
+
   it('treats a missing description as an empty body and no assignee as none', async () => {
     const { gql } = fake(() => ({ issues: conn([issue(1, { description: null })]) }))
     const [t] = await createLinearClient(gql).tickets('DEMO', [], since, [])
@@ -708,12 +721,32 @@ describe('applyTriage', () => {
     ])
   })
 
-  it('refuses an issue that already has an area label, before any write', async () => {
-    const { gql, calls } = fake(() => lookup(['area: board']))
+  it('refuses an issue that already has another area label, before any write', async () => {
+    const { gql, calls } = fake(() => lookup(['area: sync']))
     await expect(createLinearClient(gql).applyTriage('DEMO', 'DEMO-12', triage)).rejects.toThrow(
-      'DEMO-12 already has area: board'
+      'DEMO-12 already has area: sync'
     )
     expect(calls).toHaveLength(1)
+  })
+
+  it('adds only the blocks relations to an issue that already has the same area', async () => {
+    const { gql, calls } = fake((q) =>
+      q.includes('mutation')
+        ? { success: true }
+        : {
+            ...(lookup(['area: board']) as object),
+            issueLabels: conn([{ id: 'L', name: 'area: board' }])
+          }
+    )
+    await createLinearClient(gql).applyTriage('DEMO', 'DEMO-12', {
+      ...triage,
+      area: 'area: board',
+      newAreas: []
+    })
+    expect(calls.filter((c) => c.query.includes('mutation')).map((c) => c.vars)).toEqual([
+      { input: { issueId: 'DEMO-3', relatedIssueId: 'DEMO-12', type: 'blocks' } },
+      { input: { issueId: 'DEMO-4', relatedIssueId: 'DEMO-12', type: 'blocks' } }
+    ])
   })
 
   it("refuses an issue that moved to another team, and one Linear can't find", async () => {
@@ -758,7 +791,11 @@ describe('applyTriage', () => {
   it('throws when the area is neither a label nor a new area', async () => {
     const { gql } = fake(() => lookup([]))
     await expect(
-      createLinearClient(gql).applyTriage('DEMO', 'DEMO-12', { ...triage, newAreas: [] })
+      createLinearClient(gql).applyTriage('DEMO', 'DEMO-12', {
+        ...triage,
+        area: 'area: board',
+        newAreas: []
+      })
     ).rejects.toThrow('Label "area: board" not found')
   })
 })

@@ -1,8 +1,10 @@
 import { describe, expect, it, vi, type Mock } from 'vitest'
-import type { StartFailure, Ticket } from '../shared/types'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Project, SessionRecord, StartFailure, Ticket } from '../shared/types'
 import type { MergedPr } from './github/merged'
 import { createSync, type SyncApi, type Synced } from './sync'
-import { project, ticket } from './test/orchestrator'
+import { project, session, tempDir, ticket } from './test/orchestrator'
 
 const failure = (t: Ticket): string => `Couldn't move ${t.key}`
 
@@ -13,7 +15,14 @@ type Built = {
   setStartFailures: Mock
 }
 
-const build = (over: { clock?: () => Date; startFailures?: StartFailure[] } = {}): Built => {
+const build = (
+  over: {
+    clock?: () => Date
+    startFailures?: StartFailure[]
+    project?: Project
+    sessions?: SessionRecord[]
+  } = {}
+): Built => {
   const tracker = {
     tickets: vi.fn(async (): Promise<Ticket[]> => [ticket()]),
     setColumn: vi.fn(async (): Promise<void> => undefined),
@@ -25,14 +34,14 @@ const build = (over: { clock?: () => Date; startFailures?: StartFailure[] } = {}
   const sync = createSync({
     deps: { mergedPullRequests: vi.fn(async (): Promise<MergedPr[]> => []) },
     now: over.clock ?? (() => new Date('2026-11-11T00:00:00Z')),
-    projects: () => [project],
-    sessions: () => [],
+    projects: () => [over.project ?? project],
+    sessions: () => over.sessions ?? [],
     routines: () => [],
     startFailures: () => over.startFailures ?? [],
     setStartFailures,
     synced,
     mergedPrs: new Map(),
-    projectById: () => project,
+    projectById: () => over.project ?? project,
     trackerFor: () => tracker as never,
     stampOf: async () => null,
     tracked: () => false,
@@ -46,12 +55,36 @@ const build = (over: { clock?: () => Date; startFailures?: StartFailure[] } = {}
       synced.get(projectId)!.tickets.find((t) => t.key === ticketKey)!,
     onSync: () => undefined,
     autoOn: () => false,
-    autoPrFindings: async () => undefined
+    autoPrFindings: async () => undefined,
+    autopilot: () => undefined,
+    stalls: () => undefined
   })
   return { sync, tracker, synced, setStartFailures }
 }
 
 describe('createSync', () => {
+  it("records where a merged Autopilot session's events file ended at the sync that saw the merge", async () => {
+    const eventsFile = join(tempDir('st-ev-'), 's1.jsonl')
+    writeFileSync(eventsFile, 'x'.repeat(30))
+    const s = session({ eventsFile })
+    const { sync, tracker } = build({ project: { ...project, autopilot: true }, sessions: [s] })
+    tracker.tickets.mockResolvedValueOnce([
+      ticket({ status: 'Done', mergedAt: '2026-10-25T00:00:00Z' })
+    ])
+    await sync.sync('p1')
+    expect(s.afterMerge).toEqual({ from: 30 })
+  })
+
+  it("starts a merged Autopilot session's events from 0 when its file can't be read", async () => {
+    const s = session({ eventsFile: 'bad\0path' })
+    const { sync, tracker } = build({ project: { ...project, autopilot: true }, sessions: [s] })
+    tracker.tickets.mockResolvedValueOnce([
+      ticket({ status: 'Done', mergedAt: '2026-10-25T00:00:00Z' })
+    ])
+    await sync.sync('p1')
+    expect(s.afterMerge).toEqual({ from: 0 })
+  })
+
   it('writes into the shared synced map', async () => {
     const { sync, synced } = build()
     expect(await sync.sync('p1')).toBeNull()
