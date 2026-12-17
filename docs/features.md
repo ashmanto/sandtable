@@ -1650,8 +1650,8 @@ refusal, a notification title, or a format example.
   the Mac or from a phone, and that phone asks for a new code.
 - A paired phone gets the same app as the Mac window, live. Calls that need the Mac, such as
   choosing a folder or turning phone access on, answer "This works only on your Mac."
-- On a phone, the sidebar leaves the layout: **Show sidebar** at the start of every view's header
-  opens it as a drawer, next to the total that needs you.
+- In a browser, the sidebar leaves the layout: **Show sidebar** at the start of every view's
+  header opens it as a drawer, next to the total that needs you.
 
 ## Setup guide
 

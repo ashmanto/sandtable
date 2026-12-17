@@ -472,10 +472,12 @@ export function ProjectSidebar({
     )
   }
 
+  const tall = drawer && 'h-11'
   const row = (selected: boolean): string =>
     cn(
       'highlight group flex h-7 items-center gap-1.5 rounded-full pr-1 pl-2 hover:bg-surface-3 has-focus-visible:bg-surface-3 has-data-[state=open]:bg-surface-3',
-      selected && 'bg-surface-3'
+      selected && 'bg-surface-3',
+      tall
     )
   const isOpen = (s: SessionRecord): boolean =>
     s.ticketKey
@@ -684,7 +686,7 @@ export function ProjectSidebar({
           id={`g:${g.id}`}
           drag={!renaming}
           mark={mark === 'into' ? mark : undefined}
-          className={cn('group', heading)}
+          className={cn('group', heading, tall)}
         >
           {renaming ? (
             <NameField label="Group name" value={g.name} onDone={save} />
@@ -798,7 +800,7 @@ export function ProjectSidebar({
       }
       className={cn(
         '@container/sidebar relative flex flex-col',
-        drawer ? 'h-full' : ['max-w-[calc(100vw-568px)] shrink-0', slide]
+        drawer ? 'h-full [&_button]:min-h-11' : ['max-w-[calc(100vw-568px)] shrink-0', slide]
       )}
     >
       <div
@@ -808,7 +810,10 @@ export function ProjectSidebar({
         )}
       >
         {onHide && (
-          <Tip label="Hide sidebar" shortcut="⌃⌘S">
+          <Tip
+            label={drawer ? 'Close sidebar' : 'Hide sidebar'}
+            shortcut={drawer ? undefined : '⌃⌘S'}
+          >
             <Button variant="ghost" size="icon-sm" className="text-fg-2" onClick={onHide}>
               <PanelLeft />
             </Button>
@@ -835,7 +840,7 @@ export function ProjectSidebar({
         }}
         onDragCancel={endDrag}
       >
-        <DndRow id="u:" mark={markOf('u:')} className={cn('mt-1 justify-between', heading)}>
+        <DndRow id="u:" mark={markOf('u:')} className={cn('mt-1 justify-between', heading, tall)}>
           <h2 id="sidebar-projects">Projects</h2>
           <div className="flex items-center">
             <Tip label="New group">
@@ -862,7 +867,7 @@ export function ProjectSidebar({
           </ul>
           {parts.map((part, i) => groupSection(part, i - 1))}
           {editing && !editing.group && (
-            <div className={cn('mt-3', heading)}>
+            <div className={cn('mt-3', heading, tall)}>
               <NameField label="New group name" onDone={save} />
             </div>
           )}

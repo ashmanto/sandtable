@@ -15,6 +15,7 @@ import { Sheet, SheetContent, SheetTitle } from './components/ui/sheet'
 import { HeaderFrame, panelWidth } from '@/lib/headerFrame'
 import { push, reachable, replace, same, walk, type History, type Route } from '@/lib/history'
 import { cn, errorMessage } from '@/lib/utils'
+import { isWeb } from '@/lib/webTransport'
 import { useBoard } from './hooks/useBoard'
 import { usePhone } from './hooks/usePhone'
 import { SIDEBAR_WIDTH, type BoardView, type WindowFrame } from '../../shared/api'
@@ -118,6 +119,7 @@ function App(): React.JSX.Element | null {
     fullScreen: false
   })
   const phone = usePhone()
+  const drawerOnly = phone || isWeb()
   const [drawer, setDrawer] = useState(false)
   const closing =
     <A extends unknown[]>(fn: (...args: A) => void) =>
@@ -350,8 +352,15 @@ function App(): React.JSX.Element | null {
 
   const hidden = frame.sidebarHidden
   const needsYou = projects.reduce((n, p) => n + (counts[p.id] ?? 0), 0)
-  const header = phone
-    ? { inset: false, showSidebar: () => setDrawer(true), needsYou, width, phone }
+  const header = drawerOnly
+    ? {
+        inset: false,
+        showSidebar: () => setDrawer(true),
+        needsYou,
+        width,
+        phone,
+        nav: phone ? undefined : nav
+      }
     : {
         inset: hidden && !frame.fullScreen,
         showSidebar: hidden ? () => window.sandtable.app.setSidebarHidden(false) : undefined,
@@ -361,13 +370,15 @@ function App(): React.JSX.Element | null {
       }
   const sidebar = (
     <ProjectSidebar
-      hidden={!phone && hidden}
-      inset={!phone && !frame.fullScreen}
-      drawer={phone}
-      onHide={phone ? () => setDrawer(false) : () => window.sandtable.app.setSidebarHidden(true)}
+      hidden={!drawerOnly && hidden}
+      inset={!drawerOnly && !frame.fullScreen}
+      drawer={drawerOnly}
+      onHide={
+        drawerOnly ? () => setDrawer(false) : () => window.sandtable.app.setSidebarHidden(true)
+      }
       width={frame.sidebarWidth}
       onResize={
-        phone
+        drawerOnly
           ? undefined
           : (sidebarWidth) => {
               setFrame((f) => ({ ...f, sidebarWidth }))
@@ -405,7 +416,7 @@ function App(): React.JSX.Element | null {
   )
   return (
     <div className={cn(shell, phone && phoneShell)}>
-      {phone ? (
+      {drawerOnly ? (
         <Sheet open={drawer} onOpenChange={setDrawer}>
           <SheetContent
             side="left"
@@ -421,7 +432,10 @@ function App(): React.JSX.Element | null {
         sidebar
       )}
       <HeaderFrame value={header}>
-        <main ref={measure} className={cn(panel, phone ? phonePanel : [slide, !hidden && 'ml-0'])}>
+        <main
+          ref={measure}
+          className={cn(panel, phone ? phonePanel : [slide, !hidden && !drawerOnly && 'ml-0'])}
+        >
           {page === 'settings' && <Settings onBack={() => setPage(null)} />}
           {page === 'usage' && <UsagePage projects={projects} onBack={() => setPage(null)} />}
           <div hidden={!!page} className="contents">

@@ -488,9 +488,17 @@ them through Tailwind classes and never name a raw color.
   `shadow-lg`, over the `scrim`. It slides in over 350 ms on `ease-drawer` and out over 150 ms,
   while the scrim fades over 250 ms; under reduced motion both appear and go at once. The drawer
   pads in from the top, bottom, and left safe areas, has no **Resize sidebar** separator, keeps
-  focus inside, and closes on Escape, a tap on the scrim, **Hide sidebar**, or any control in it
+  focus inside, and closes on Escape, a tap on the scrim, **Close sidebar**, or any control in it
   that goes somewhere: a project, a session's row, **Add project**, **New session**, a routine,
   **Settings**, **Usage**, **Go back**, or **Go forward**.
+- In the drawer, the strip's **Hide sidebar** becomes **Close sidebar**, same icon, with no
+  shortcut in its tooltip. Project rows, session rows, and headings are 44 px tall, and every
+  button in the drawer, **New session** and the icon buttons included, is at least 44 px tall;
+  the desk sidebar keeps its sizes.
+- In a browser, the sidebar is this drawer at every width, since the Mac's window keeps its own
+  sidebar setting. Above 559 px the rest stays the desk layout: the panel keeps its 8 px margin,
+  and **Show sidebar** keeps its 28 px `PanelLeft` button followed by **Go back** and **Go
+  forward**.
 - Text fields, text areas, and selects are 16 px on the phone so iOS doesn't zoom into them, and a
   tap shows no highlight flash; the desk keeps its sizes.
 

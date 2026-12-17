@@ -9,6 +9,12 @@ import { adhoc, boardView, fakeSandtable, project, session, ticket } from './tes
 
 vi.mock('./components/Terminal', () => ({ Terminal: () => <div data-testid="terminal" /> }))
 
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
+
 let api: SandtableApi
 
 beforeEach(() => {
@@ -1189,6 +1195,23 @@ describe('App on a phone', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('gives the drawer 44 px rows and buttons, and a Close sidebar with no shortcut', async () => {
+    render(<App />)
+    const drawer = await openDrawer()
+    expect(within(drawer).getByRole('navigation')).toHaveClass('[&_button]:min-h-11')
+    expect(within(drawer).getByRole('button', { name: 'Other' }).parentElement).toHaveClass('h-11')
+    expect(
+      within(drawer)
+        .getByRole('button', { name: /Quick fix/ })
+        .closest('li')
+    ).toHaveClass('h-11')
+    const close = within(drawer).getByRole('button', { name: 'Close sidebar' })
+    await userEvent.hover(close)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Close sidebar$/)
+    await userEvent.click(close)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('closes the drawer when you open a session', async () => {
     render(<App />)
     const drawer = await openDrawer()
@@ -1204,5 +1227,27 @@ describe('App on a phone', () => {
     await openDrawer()
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('App on the web at a wide viewport', () => {
+  beforeEach(() => {
+    web.on = true
+    vi.mocked(api.app.frame).mockResolvedValue({
+      sidebarHidden: true,
+      sidebarWidth: 224,
+      fullScreen: true
+    })
+  })
+  afterEach(() => {
+    web.on = false
+  })
+
+  it('opens the sidebar as a drawer from Show sidebar', async () => {
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Show sidebar' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Sidebar' })
+    expect(within(drawer).getByRole('navigation')).toBeInTheDocument()
+    expect(api.app.setSidebarHidden).not.toHaveBeenCalled()
   })
 })
