@@ -13,6 +13,7 @@ import {
 } from 'electron'
 import { sidebarWidth, type PushArgs, type PushChannel, type WindowFrame } from '../shared/api'
 import type { LastView, Theme } from '../shared/types'
+import { randomBytes } from 'crypto'
 import { url as inspectorUrl } from 'inspector'
 import { homedir } from 'os'
 import { join } from 'path'
@@ -81,6 +82,7 @@ import {
 import { quitAfter } from './quit'
 import { createStore, serial } from './store'
 import { createSyncCache } from './syncCache'
+import { createPhoneAuth } from './phone/auth'
 import { createPhoneServer } from './phone/server'
 import { createTerminals, type Terminals } from './terminal'
 import {
@@ -255,6 +257,7 @@ async function start(): Promise<void> {
   let notifyPrefs = settings.notifications
   let remoteControl = settings.remoteControl
   let lastFolder = settings.lastFolder
+  let phoneSetting = settings.phone
   const openNotificationSettings = (): Promise<void> =>
     shell.openExternal(
       'x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.ashmanto.sandtable'
@@ -272,7 +275,8 @@ async function start(): Promise<void> {
       keepAwake: keepAwake.enabled(),
       notifications: notifyPrefs,
       remoteControl,
-      lastFolder
+      lastFolder,
+      phone: phoneSetting
     }
     writeSettings(() => saveSettings(settingsFile, current)).catch((err) =>
       dialog.showErrorBox(`Sandtable could not save ${name}`, (err as Error).message)
@@ -543,6 +547,15 @@ async function start(): Promise<void> {
     const res = await (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options))
     return res.canceled ? null : (res.filePaths[0] ?? null)
   }
+  const phoneAuth = createPhoneAuth({
+    devices: () => phoneSetting.devices,
+    save: (devices) => {
+      phoneSetting = { ...phoneSetting, devices }
+      saveSetting('the paired phones')
+    },
+    now: () => new Date(),
+    random: randomBytes
+  })
   const handlers = registerIpc({
     orch,
     terminals,
@@ -610,7 +623,10 @@ async function start(): Promise<void> {
       'app.setSidebarWidth': (width) =>
         void windowState.update({ sidebarWidth: sidebarWidth(width) }),
       'app.draft': drafts.get,
-      'app.saveDraft': drafts.save
+      'app.saveDraft': drafts.save,
+      'phone.newCode': phoneAuth.newCode,
+      'phone.devices': () => phoneSetting.devices.map(({ hash: _, ...device }) => device),
+      'phone.removeDevice': phoneAuth.remove
     }
   })
   phone = createPhoneServer({
@@ -618,7 +634,8 @@ async function start(): Promise<void> {
     ready,
     rendererDir: join(__dirname, '../renderer'),
     newTerminals,
-    auth: { deviceOf: () => ({}) }
+    auth: phoneAuth,
+    hosts: () => []
   })
   openWindow()
 }

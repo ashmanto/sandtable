@@ -23,6 +23,7 @@ import type {
   UsageByWeek,
   NotificationSettings,
   Overlap,
+  PhoneDevice,
   Project,
   ProjectGroup,
   RemoveResult,
@@ -333,6 +334,12 @@ export type SandtableApi = {
     draft(key: string): Promise<ComposerDraft | null>
     /** Saves each part of the draft under `key` that `patch` has, removing an empty one. */
     saveDraft(key: string, patch: Partial<ComposerDraft>): void
+  }
+  phone: {
+    /** A new one-time pairing code, replacing any earlier one. */
+    newCode(): Promise<{ code: string; expiresAt: string }>
+    devices(): Promise<Omit<PhoneDevice, 'hash'>[]>
+    removeDevice(id: string): Promise<void>
   }
 }
 

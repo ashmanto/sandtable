@@ -71,7 +71,10 @@ const appHandlers = (): AppHandlers => ({
   'app.setSidebarHidden': vi.fn(),
   'app.setSidebarWidth': vi.fn(),
   'app.draft': vi.fn(),
-  'app.saveDraft': vi.fn()
+  'app.saveDraft': vi.fn(),
+  'phone.newCode': vi.fn(),
+  'phone.devices': vi.fn(),
+  'phone.removeDevice': vi.fn()
 })
 
 type Call = (channel: string, frame?: unknown, ...args: unknown[]) => unknown

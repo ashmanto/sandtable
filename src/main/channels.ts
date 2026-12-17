@@ -4,6 +4,7 @@ import type { ApiMethod, Handlers } from '../shared/api'
 export type WaitingChannel = Exclude<
   keyof Handlers,
   | `app.${string}`
+  | `phone.${string}`
   | 'projects.pickFolder'
   | 'projects.pickEditor'
   | 'accounts.folders'

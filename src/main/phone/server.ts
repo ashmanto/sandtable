@@ -12,15 +12,15 @@ import {
 } from '../../shared/api'
 import { callHandler, terminalHandlers } from '../ipc'
 import type { Terminals } from '../terminal'
-
-type PhoneAuth = { deviceOf(cookieHeader?: string): unknown }
+import type { PhoneAuth } from './auth'
 
 /** Calls that open something on the Mac, so a phone is refused them. */
 export const MAC_ONLY: ReadonlySet<string> = new Set([
   'projects.pickFolder',
   'projects.pickEditor',
   'sessions.openFolder',
-  'app.openNotificationSettings'
+  'app.openNotificationSettings',
+  'phone.newCode'
 ])
 
 /** Calls that would overwrite the desk's last view or sidebar, so a phone's are dropped. */
@@ -63,6 +63,20 @@ const readBody = async (req: IncomingMessage): Promise<string> => {
   return Buffer.concat(chunks).toString()
 }
 
+const COOKIE = 'Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=34560000'
+
+const deviceName = (userAgent = ''): string =>
+  /iPad/.test(userAgent) ? 'iPad' : /iPhone/.test(userAgent) ? 'iPhone' : 'Phone'
+
+const sameOrigin = (origin: string | undefined, host: string): boolean => {
+  if (origin === undefined) return true
+  try {
+    return new URL(origin).host === host
+  } catch {
+    return false
+  }
+}
+
 /** The phone's HTTP server on 127.0.0.1: the built renderer, `POST /api/<channel>`, and pushes on `GET /api/events`. */
 export function createPhoneServer(deps: {
   handlers: Handlers
@@ -71,6 +85,7 @@ export function createPhoneServer(deps: {
   rendererDir: string
   newTerminals: (send: (id: string, data: string) => void) => Terminals
   auth: PhoneAuth
+  hosts: () => string[]
 }): {
   listen(): Promise<number>
   close(): Promise<void>
@@ -140,8 +155,26 @@ export function createPhoneServer(deps: {
     }
   }
 
+  const pair = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    try {
+      const { code } = JSON.parse(await readBody(req)) as { code?: unknown }
+      const token =
+        typeof code === 'string' && deps.auth.pair(code, deviceName(req.headers['user-agent']))
+      if (!token) return json(res, 403, { error: "That code didn't work." })
+      res.writeHead(204, { 'set-cookie': `sandtable_device=${token}; ${COOKIE}` }).end()
+    } catch {
+      json(res, 400, { error: 'The pairing needs a code.' })
+    }
+  }
+
   const server = createServer((req, res) => {
+    const host = req.headers.host ?? ''
+    if (!deps.auth.allowedHost(host, deps.hosts()))
+      return json(res, 403, { error: 'Sandtable answers only its own address.' })
+    if (req.method !== 'GET' && !sameOrigin(req.headers.origin, host))
+      return json(res, 403, { error: 'Sandtable answers only its own pages.' })
     const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
+    if (path === '/pair' && req.method === 'POST') return void pair(req, res)
     if (!path.startsWith('/api/')) return void serveFile(res, path)
     if (deps.auth.deviceOf(req.headers.cookie) === undefined)
       return json(res, 401, { error: "This phone isn't paired." })

@@ -120,7 +120,8 @@ const keys = {
     'setSidebarWidth',
     'draft',
     'saveDraft'
-  ]
+  ],
+  phone: ['newCode', 'devices', 'removeDevice']
 }
 
 const sends = new Set([

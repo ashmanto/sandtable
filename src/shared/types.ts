@@ -472,6 +472,15 @@ export type NotificationSettings = {
   limitPct: number | null
 }
 
+/** A phone paired with Sandtable; `hash` is the SHA-256 of its cookie's token. */
+export type PhoneDevice = {
+  id: string
+  name: string
+  hash: string
+  pairedAt: string
+  lastSeen?: string
+}
+
 /** One line of a diff hunk, with its line number on the side it exists on. */
 export type DiffLine = {
   kind: 'context' | 'added' | 'removed'

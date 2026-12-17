@@ -168,6 +168,11 @@ export function buildApi(t: Transport): SandtableApi {
       setSidebarWidth: send('app.setSidebarWidth'),
       draft: invoke('app.draft'),
       saveDraft: send('app.saveDraft')
+    },
+    phone: {
+      newCode: invoke('phone.newCode'),
+      devices: invoke('phone.devices'),
+      removeDevice: invoke('phone.removeDevice')
     }
   }
 }

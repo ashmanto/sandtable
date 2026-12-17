@@ -1,9 +1,13 @@
+import { randomBytes } from 'crypto'
 import { mkdir, mkdtemp, writeFile } from 'fs/promises'
+import { request } from 'http'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Handlers } from '../../shared/api'
+import type { PhoneDevice } from '../../shared/types'
 import type { Terminals } from '../terminal'
+import { createPhoneAuth } from './auth'
 import { createPhoneServer } from './server'
 
 const servers: ReturnType<typeof createPhoneServer>[] = []
@@ -16,6 +20,37 @@ const fakeTerminals = (): Terminals => ({
   close: vi.fn(),
   closeAll: vi.fn()
 })
+
+const realAuth = (): ReturnType<typeof createPhoneAuth> & { saved: () => PhoneDevice[] } => {
+  let devices: PhoneDevice[] = []
+  const auth = createPhoneAuth({
+    devices: () => devices,
+    save: (d) => void (devices = d),
+    now: () => new Date(),
+    random: randomBytes
+  })
+  return { ...auth, saved: () => devices }
+}
+
+const anyone = (): ReturnType<typeof createPhoneAuth> => ({
+  ...realAuth(),
+  deviceOf: () => ({ id: 'd', name: 'iPhone', hash: '', pairedAt: '' })
+})
+
+const raw = (
+  base: string,
+  path: string,
+  opts: { method?: string; headers?: Record<string, string>; body?: string } = {}
+): Promise<{ status: number; headers: Record<string, string | string[] | undefined> }> =>
+  new Promise((resolve, reject) => {
+    const req = request(`${base}${path}`, { method: opts.method ?? 'GET', headers: opts.headers })
+    req.on('response', (res) => {
+      res.resume()
+      resolve({ status: res.statusCode!, headers: res.headers })
+    })
+    req.on('error', reject)
+    req.end(opts.body)
+  })
 
 const start = async (
   opts: Partial<Omit<Parameters<typeof createPhoneServer>[0], 'handlers' | 'waiting'>> & {
@@ -37,7 +72,8 @@ const start = async (
     rendererDir,
     ready: Promise.resolve(),
     newTerminals: fakeTerminals,
-    auth: { deviceOf: () => ({}) },
+    auth: anyone(),
+    hosts: () => [],
     ...opts,
     handlers: (opts.handlers ?? {}) as Handlers,
     waiting: new Set(opts.waiting ?? [])
@@ -222,7 +258,7 @@ describe('createPhoneServer', () => {
   it('answers an unpaired device 401 on the API but still serves the page', async () => {
     const get = vi.fn()
     const { base, call } = await start({
-      auth: { deviceOf: () => undefined },
+      auth: realAuth(),
       handlers: { 'board.get': get }
     })
     const res = await call('board.get', ['p1'])
@@ -231,5 +267,85 @@ describe('createPhoneServer', () => {
     expect(get).not.toHaveBeenCalled()
     expect((await fetch(`${base}/api/events`)).status).toBe(401)
     expect((await fetch(`${base}/`)).status).toBe(200)
+  })
+
+  it('refuses a Host that is not the Mac or its Tailscale name, on the page and the API', async () => {
+    const get = vi.fn(async () => 'board')
+    const { base } = await start({
+      hosts: () => ['mac.tail1.ts.net'],
+      handlers: { 'board.get': get as unknown as Handlers['board.get'] }
+    })
+    const post = (host: string): ReturnType<typeof raw> =>
+      raw(base, '/api/board.get', {
+        method: 'POST',
+        headers: { host, 'content-type': 'application/json' },
+        body: '{"args":[]}'
+      })
+    expect((await raw(base, '/', { headers: { host: 'evil.com' } })).status).toBe(403)
+    expect((await post('evil.com:8443')).status).toBe(403)
+    expect(get).not.toHaveBeenCalled()
+    expect((await raw(base, '/', { headers: { host: 'mac.tail1.ts.net:8443' } })).status).toBe(200)
+    expect((await post('mac.tail1.ts.net:8443')).status).toBe(200)
+  })
+
+  it('refuses a POST whose Origin differs from its Host', async () => {
+    const get = vi.fn(async () => 'board')
+    const { base, call } = await start({
+      handlers: { 'board.get': get as unknown as Handlers['board.get'] }
+    })
+    expect((await call('board.get', [], { origin: 'https://evil.com' })).status).toBe(403)
+    expect((await call('board.get', [], { origin: 'not a url' })).status).toBe(403)
+    expect(get).not.toHaveBeenCalled()
+    expect((await call('board.get', [], { origin: base })).status).toBe(200)
+    expect((await call('board.get', [])).status).toBe(200)
+  })
+
+  it('pairs a device with the right code and sets its cookie', async () => {
+    const auth = realAuth()
+    const { base, call } = await start({
+      auth,
+      handlers: { 'board.get': (async () => 'board') as unknown as Handlers['board.get'] }
+    })
+    const pair = (code: string, headers: Record<string, string> = {}): Promise<Response> =>
+      fetch(`${base}/pair`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: JSON.stringify({ code })
+      })
+    const { code } = auth.newCode()
+    const wrong = await pair(code === '000000' ? '000001' : '000000')
+    expect(wrong.status).toBe(403)
+    expect(wrong.headers.get('set-cookie')).toBeNull()
+    expect((await pair(code, { origin: 'https://evil.com' })).status).toBe(403)
+
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15'
+    const res = await pair(code, { 'user-agent': iphone, origin: base })
+    expect(res.status).toBe(204)
+    const cookie = res.headers.get('set-cookie')!
+    expect(cookie).toMatch(
+      /^sandtable_device=[A-Za-z0-9_-]{43}; Secure; HttpOnly; SameSite=Strict; Path=\/; Max-Age=34560000$/
+    )
+    expect(auth.saved()).toEqual([expect.objectContaining({ name: 'iPhone' })])
+    expect((await pair(code)).status).toBe(403)
+    const paired = await call('board.get', [], { cookie: cookie.split(';')[0] })
+    expect(await paired.json()).toEqual({ value: 'board' })
+  })
+
+  it('names a paired device from its browser', async () => {
+    const auth = realAuth()
+    const { base } = await start({ auth })
+    const names = []
+    for (const ua of [
+      'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)',
+      'Mozilla/5.0 (Linux; Android 15)'
+    ]) {
+      await fetch(`${base}/pair`, {
+        method: 'POST',
+        headers: { 'user-agent': ua },
+        body: JSON.stringify({ code: auth.newCode().code })
+      })
+      names.push(auth.saved().at(-1)?.name)
+    }
+    expect(names).toEqual(['iPad', 'Phone'])
   })
 })

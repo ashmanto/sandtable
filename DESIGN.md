@@ -2374,6 +2374,15 @@ them through Tailwind classes and never name a raw color.
   slides from the left. The old step leaves at once. Rail circles change color over 100 ms
   ease-out. With reduced motion, steps only fade.
 
+## Pairing screen
+
+- In a browser the Mac hasn't paired, the first call it refuses replaces the app with a centered
+  column up to 320 px wide on `window`, 24 px from the edges: "Pair this phone" at 18 px medium,
+  "Enter the code shown in Sandtable's Settings on your Mac." in `fg-2`, a **Code** field that
+  takes only digits and offers the one-time code to autofill, and a large primary **Pair**, enabled
+  at 6 digits. A refused code shows "That code didn't work. Check it, or make a new one on your
+  Mac." in `danger` as an alert; a paired phone reloads into the app.
+
 ## Setup guide
 
 - Every start holds the window on "Checking setup…" with a spinner, centered in `fg-2`, until

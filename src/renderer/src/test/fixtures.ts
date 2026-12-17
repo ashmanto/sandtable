@@ -332,6 +332,11 @@ export function fakeSandtable(): SandtableApi {
       setSidebarWidth: vi.fn(),
       draft: vi.fn<SandtableApi['app']['draft']>(async () => null),
       saveDraft: vi.fn()
+    },
+    phone: {
+      newCode: vi.fn(async () => ({ code: '123456', expiresAt: '2026-12-17T10:10:00.000Z' })),
+      devices: vi.fn<SandtableApi['phone']['devices']>(async () => []),
+      removeDevice: vi.fn(async () => {})
     }
   } satisfies SandtableApi
   window.sandtable = api

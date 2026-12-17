@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseJson } from '../shared/json'
 import { LIMIT_PCTS, resetsText, type SessionStatus } from '../shared/sessionStatus'
-import type { Account, NotificationSettings, Theme } from '../shared/types'
+import type { Account, NotificationSettings, PhoneDevice, Theme } from '../shared/types'
 import { writeAtomic } from './store'
 
 type AppSettings = {
@@ -11,6 +11,7 @@ type AppSettings = {
   notifications: NotificationSettings
   remoteControl: boolean
   lastFolder?: string
+  phone: { on: boolean; devices: PhoneDevice[] }
 }
 
 const themes: Theme[] = ['system', 'light', 'dark']
@@ -24,7 +25,17 @@ type Saved = {
   notifications?: Record<string, unknown>
   remoteControl?: unknown
   lastFolder?: unknown
+  phone?: { on?: unknown; devices?: unknown }
 }
+
+const text = (value: unknown): value is string => typeof value === 'string'
+
+const isDevice = (d: Partial<Record<keyof PhoneDevice, unknown>>): d is PhoneDevice =>
+  text(d?.id) &&
+  text(d.name) &&
+  text(d.hash) &&
+  text(d.pairedAt) &&
+  (d.lastSeen === undefined || text(d.lastSeen))
 
 /** Reads the saved settings, using the default for any that are missing or can't be read. */
 export async function loadSettings(file: string): Promise<AppSettings> {
@@ -46,7 +57,11 @@ export async function loadSettings(file: string): Promise<AppSettings> {
           : 80
     },
     remoteControl: flag(saved.remoteControl, false),
-    lastFolder: typeof saved.lastFolder === 'string' ? saved.lastFolder : undefined
+    lastFolder: typeof saved.lastFolder === 'string' ? saved.lastFolder : undefined,
+    phone: {
+      on: flag(saved.phone?.on, false),
+      devices: Array.isArray(saved.phone?.devices) ? saved.phone.devices.filter(isDevice) : []
+    }
   }
 }
 

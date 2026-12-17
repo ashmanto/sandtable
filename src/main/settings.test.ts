@@ -27,7 +27,13 @@ const notifications: NotificationSettings = {
   quietWhenFocused: false,
   limitPct: 80
 }
-const defaults = { theme: 'system', keepAwake: false, notifications, remoteControl: false }
+const defaults = {
+  theme: 'system',
+  keepAwake: false,
+  notifications,
+  remoteControl: false,
+  phone: { on: false, devices: [] }
+}
 
 describe('settings', () => {
   it('is the defaults when the file is missing', async () => {
@@ -41,7 +47,20 @@ describe('settings', () => {
       keepAwake: true,
       notifications: { notify: false, sound: false, quietWhenFocused: true, limitPct: null },
       remoteControl: true,
-      lastFolder: '/code/sandtable'
+      lastFolder: '/code/sandtable',
+      phone: {
+        on: true,
+        devices: [
+          { id: 'd1', name: 'iPhone', hash: 'ab', pairedAt: '2026-12-17T10:00:00.000Z' },
+          {
+            id: 'd2',
+            name: 'iPad',
+            hash: 'cd',
+            pairedAt: '2026-12-17T10:00:00.000Z',
+            lastSeen: '2026-12-17T11:00:00.000Z'
+          }
+        ]
+      }
     }
     await saveSettings(file, saved)
     expect(await loadSettings(file)).toEqual(saved)
@@ -59,6 +78,8 @@ describe('settings', () => {
       file,
       '{"theme":"blue","keepAwake":"yes","notifications":{"notify":0,"sound":null,"limitPct":"80"},"remoteControl":1,"lastFolder":3}'
     )
+    expect(await loadSettings(file)).toEqual(defaults)
+    await fs.writeFile(file, '{"phone":{"on":"yes","devices":[{"id":"d1"},3]}}')
     expect(await loadSettings(file)).toEqual(defaults)
     await fs.writeFile(file, 'not json')
     expect(await loadSettings(file)).toEqual(defaults)
