@@ -24,6 +24,7 @@ import type {
   NotificationSettings,
   Overlap,
   PhoneDevice,
+  PhoneStatus,
   Project,
   ProjectGroup,
   RemoveResult,
@@ -340,6 +341,9 @@ export type SandtableApi = {
     newCode(): Promise<{ code: string; expiresAt: string }>
     devices(): Promise<Omit<PhoneDevice, 'hash'>[]>
     removeDevice(id: string): Promise<void>
+    /** Whether Phone access is on, Tailscale's state read now, and the address while served. */
+    status(): Promise<PhoneStatus>
+    setOn(on: boolean): Promise<void>
   }
 }
 

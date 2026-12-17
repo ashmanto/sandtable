@@ -74,7 +74,9 @@ const appHandlers = (): AppHandlers => ({
   'app.saveDraft': vi.fn(),
   'phone.newCode': vi.fn(),
   'phone.devices': vi.fn(),
-  'phone.removeDevice': vi.fn()
+  'phone.removeDevice': vi.fn(),
+  'phone.status': vi.fn(),
+  'phone.setOn': vi.fn()
 })
 
 type Call = (channel: string, frame?: unknown, ...args: unknown[]) => unknown

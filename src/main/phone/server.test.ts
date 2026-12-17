@@ -169,6 +169,17 @@ describe('createPhoneServer', () => {
     expect(pickFolder).not.toHaveBeenCalled()
   })
 
+  it.each(['phone.status', 'phone.setOn'])(
+    'refuses %s, which only the Mac may use',
+    async (channel) => {
+      const fn = vi.fn()
+      const { call } = await start({ handlers: { [channel]: fn } })
+      const res = await call(channel, [false])
+      expect(res.status).toBe(400)
+      expect(fn).not.toHaveBeenCalled()
+    }
+  )
+
   it("ignores the desk's view and sidebar", async () => {
     const saveView = vi.fn()
     const frame = vi.fn()

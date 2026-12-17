@@ -481,6 +481,23 @@ export type PhoneDevice = {
   lastSeen?: string
 }
 
+/** What Phone access needs from Tailscale: installed, signed in, and HTTPS certificates on. */
+export type TailscaleState = {
+  installed: boolean
+  signedIn: boolean
+  https: boolean
+  host?: string
+  error?: string
+}
+
+/** Phone access as Settings shows it; `address` only while `tailscale serve` publishes it. */
+export type PhoneStatus = {
+  on: boolean
+  tailscale: TailscaleState
+  address?: string
+  serveError?: string
+}
+
 /** One line of a diff hunk, with its line number on the side it exists on. */
 export type DiffLine = {
   kind: 'context' | 'added' | 'removed'

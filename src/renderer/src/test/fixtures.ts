@@ -336,7 +336,12 @@ export function fakeSandtable(): SandtableApi {
     phone: {
       newCode: vi.fn(async () => ({ code: '123456', expiresAt: '2026-12-17T10:10:00.000Z' })),
       devices: vi.fn<SandtableApi['phone']['devices']>(async () => []),
-      removeDevice: vi.fn(async () => {})
+      removeDevice: vi.fn(async () => {}),
+      status: vi.fn(async () => ({
+        on: false,
+        tailscale: { installed: false, signedIn: false, https: false }
+      })),
+      setOn: vi.fn(async () => {})
     }
   } satisfies SandtableApi
   window.sandtable = api

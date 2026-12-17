@@ -84,6 +84,7 @@ import { createStore, serial } from './store'
 import { createSyncCache } from './syncCache'
 import { createPhoneAuth } from './phone/auth'
 import { createPhoneServer } from './phone/server'
+import { phoneAccess } from './phone/tailscale'
 import { createTerminals, type Terminals } from './terminal'
 import {
   loadSettings,
@@ -100,6 +101,7 @@ let pendingOpen: LastView | 'settings' | null = null
 let rendererStarted = false
 let lastCrashReload = -Infinity
 let phone: ReturnType<typeof createPhoneServer> | undefined
+let access: ReturnType<typeof phoneAccess> | undefined
 const send = <C extends PushChannel>(channel: C, ...args: PushArgs<C>): void => {
   win?.webContents.send(channel, ...args)
   if (channel !== 'terminal.onData') phone?.push(channel, ...args)
@@ -508,7 +510,8 @@ async function start(): Promise<void> {
           orch.flush(),
           windowState.flush(),
           writeSettings.flush(),
-          drafts.flush()
+          drafts.flush(),
+          Promise.race([access?.stop(), new Promise((resolve) => setTimeout(resolve, 2000))])
         ])
       },
       () => app.quit()
@@ -629,7 +632,9 @@ async function start(): Promise<void> {
       'phone.removeDevice': (id) => {
         phoneAuth.remove(id)
         phone?.dropDevice(id)
-      }
+      },
+      'phone.status': () => access!.status(),
+      'phone.setOn': (on) => access!.setOn(on)
     }
   })
   phone = createPhoneServer({
@@ -638,8 +643,19 @@ async function start(): Promise<void> {
     rendererDir: join(__dirname, '../renderer'),
     newTerminals,
     auth: phoneAuth,
-    hosts: () => []
+    hosts: () => access?.hosts() ?? []
   })
+  access = phoneAccess({
+    server: phone,
+    run: (file, args) => run(file, args, { ...process.env, PATH: toolsPath }, 10_000),
+    bins: ['tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale'],
+    on: () => phoneSetting.on,
+    save: (on) => {
+      phoneSetting = { ...phoneSetting, on }
+      saveSetting('Phone access')
+    }
+  })
+  access.start().catch((err) => console.error('Sandtable could not turn on Phone access', err))
   openWindow()
 }
 

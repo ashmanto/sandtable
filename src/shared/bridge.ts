@@ -172,7 +172,9 @@ export function buildApi(t: Transport): SandtableApi {
     phone: {
       newCode: invoke('phone.newCode'),
       devices: invoke('phone.devices'),
-      removeDevice: invoke('phone.removeDevice')
+      removeDevice: invoke('phone.removeDevice'),
+      status: invoke('phone.status'),
+      setOn: invoke('phone.setOn')
     }
   }
 }

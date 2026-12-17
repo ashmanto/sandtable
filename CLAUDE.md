@@ -34,11 +34,12 @@ make install                     # on master: pull, build the app, run the pre-p
 - `src/main/`: the Electron main process. It owns the GitHub client (`github/`), the Linear
   client (`linear/`), the Jira client and its saved sign-ins (`jira/`), the shared tracker path
   (`tracker.ts`), git worktrees (`git/`), tmux and Claude Code sessions (`sessions/`), program
-  runs and the tool probe (`env/`), the live terminals (`terminal.ts`), the JSON store, and the
-  orchestrator that ties them together. The orchestrator builds board sync and moves
-  (`sync.ts`), session launch and the start flow (`launch.ts`), project and account saving
-  (`projects.ts`), and Autopilot's starts and post-merge cleanup (`autopilot.ts`) as modules, and
-  `channels.ts` maps each IPC channel to its method.
+  runs and the tool probe (`env/`), the live terminals (`terminal.ts`), the phone server and its
+  Tailscale publishing (`phone/`), the JSON store, and the orchestrator that ties them together.
+  The orchestrator builds board sync and moves (`sync.ts`), session launch and the start flow
+  (`launch.ts`), project and account saving (`projects.ts`), and Autopilot's starts and
+  post-merge cleanup (`autopilot.ts`) as modules, and `channels.ts` maps each IPC channel to its
+  method.
 - `src/preload/`: exposes `src/shared/api.ts` to the renderer as `window.sandtable`, built by
   `buildApi` in `src/shared/bridge.ts` over an IPC transport.
 - `src/renderer/`: the React UI. It talks to the main process only through `window.sandtable`.
@@ -107,6 +108,9 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
 - A session's `sandtable` CLI reaches only tickets in its own project, starts a new session only
   through the **Start** checks, resumes a finished one as **Resume** does, never applies triage,
   and never types into a session.
+- Sandtable's phone server listens only on 127.0.0.1, reaches your devices only through
+  `tailscale serve`, answers only paired devices, and runs every call through the same handlers as
+  the window; calls that need the Mac are refused.
 - Every session state is shown as a word, or as an icon whose tooltip and accessible name are the
   word, never only a color.
 

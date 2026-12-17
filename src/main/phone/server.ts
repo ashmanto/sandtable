@@ -14,13 +14,15 @@ import { callHandler, terminalHandlers } from '../ipc'
 import type { Terminals } from '../terminal'
 import type { PhoneAuth } from './auth'
 
-/** Calls that open something on the Mac, so a phone is refused them. */
+/** Calls that open something on the Mac or set up phone access, so a phone is refused them. */
 export const MAC_ONLY: ReadonlySet<string> = new Set([
   'projects.pickFolder',
   'projects.pickEditor',
   'sessions.openFolder',
   'app.openNotificationSettings',
-  'phone.newCode'
+  'phone.newCode',
+  'phone.status',
+  'phone.setOn'
 ])
 
 /** Calls that would overwrite the desk's last view or sidebar, so a phone's are dropped. */
