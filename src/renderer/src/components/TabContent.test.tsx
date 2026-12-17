@@ -16,6 +16,11 @@ afterEach(() => {
 const table = '| Repo | Status |\n| :--- | ---: |\n| `a\\|b` | **Running** |'
 
 describe('Md with copy', () => {
+  it('shows Copy on a screen that has no hover', () => {
+    render(<Md copy>{'```\nnpm test\n```\n'}</Md>)
+    expect(screen.getByRole('button', { name: 'Copy code' })).toHaveClass('no-hover:opacity-100')
+  })
+
   it('copies a code block without its fence or language, then reads Copied for a moment', async () => {
     vi.useFakeTimers()
     render(<Md copy>{'Run:\n\n```bash\nnpm test\n  echo "x"\n```\n'}</Md>)

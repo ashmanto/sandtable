@@ -182,6 +182,11 @@ describe('ProjectSidebar', () => {
     expect(screen.getByRole('button', { name: /sessions of Sandtable/ })).toHaveTextContent(/^S$/)
   })
 
+  it('shows More on a screen that has no hover', () => {
+    render(sidebar({ selectedId: null }))
+    expect(screen.getByRole('button', { name: 'More for Shop' })).toHaveClass('no-hover:w-5')
+  })
+
   it('reaches the tile, the name, and More by Tab, and More back by Shift+Tab', async () => {
     render(sidebar({ selectedId: null }))
     screen.getByRole('button', { name: 'Show sessions of Shop' }).focus()

@@ -16,6 +16,7 @@ import { Switch } from '@/components/ui/switch'
 import { useSetting } from '@/hooks/useSetting'
 import { useRun } from '@/hooks/useRun'
 import { cn, home } from '@/lib/utils'
+import { isWeb } from '@/lib/webTransport'
 import { LeftoverList } from './LeftoverList'
 import { CommandBox } from './SetupGuide'
 import { Problem } from './StepFlow'
@@ -264,18 +265,20 @@ function Notifications(): React.JSX.Element {
           </Select>
         )}
       </Row>
-      <div className={card}>
-        <span className="min-w-0 flex-1 text-fg-2">
-          Banners, alerts, and the lock screen are set in macOS.
-        </span>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void run(window.sandtable.app.openNotificationSettings)}
-        >
-          Open Notification Settings
-        </Button>
-      </div>
+      {!isWeb() && (
+        <div className={card}>
+          <span className="min-w-0 flex-1 text-fg-2">
+            Banners, alerts, and the lock screen are set in macOS.
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void run(window.sandtable.app.openNotificationSettings)}
+          >
+            Open Notification Settings
+          </Button>
+        </div>
+      )}
       {error && <Problem title={error} />}
     </>
   )

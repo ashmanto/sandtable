@@ -13,6 +13,12 @@ import type {
 import { adhoc, fakeSandtable, project, session } from '../test/fixtures'
 import { GaugesButton, GaugesPanel } from './GaugesPanel'
 
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
+
 let api: SandtableApi
 const NOW = new Date('2026-10-30T14:00:00')
 const at = (hhmm: string): number => new Date(`2026-10-30T${hhmm}:00`).getTime()
@@ -461,6 +467,17 @@ describe('GaugesPanel', () => {
     expect(screen.queryByRole('menuitem', { name: 'Set editor…' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('menuitem', { name: 'Finder' }))
     expect(api.sessions.openFolder).toHaveBeenCalledWith('s1', worktrees[0], 'finder')
+  })
+
+  it('leaves out Open in, in a browser, which only the Mac can open', async () => {
+    web.on = true
+    try {
+      await show(status())
+      expect(screen.getByRole('button', { name: /^Where/ })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Open in/ })).toBeNull()
+    } finally {
+      web.on = false
+    }
   })
 
   it('sets the editor from the menu when none is chosen, and says why opening failed', async () => {

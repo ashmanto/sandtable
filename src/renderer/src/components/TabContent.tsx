@@ -58,7 +58,7 @@ function CopyBlock({
             size="xs"
             variant="ghost"
             className={cn(
-              'text-fg-3 group-focus-within:opacity-100 group-hover:opacity-100',
+              'text-fg-3 group-focus-within:opacity-100 group-hover:opacity-100 no-hover:opacity-100',
               !copied && 'opacity-0'
             )}
             onClick={() => copy(text)}

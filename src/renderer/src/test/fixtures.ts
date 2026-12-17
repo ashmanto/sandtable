@@ -2,6 +2,16 @@ import { vi } from 'vitest'
 import type { BoardView, SandtableApi } from '../../../shared/api'
 import type { Project, SessionRecord, Ticket } from '../../../shared/types'
 
+/** Makes `usePhone()` true by matching only the phone query; `vi.unstubAllGlobals()` undoes it. */
+export function onPhone(): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(max-width: 559px)',
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  }))
+}
+
 export const project: Project = {
   id: 'p1',
   name: 'Shop',

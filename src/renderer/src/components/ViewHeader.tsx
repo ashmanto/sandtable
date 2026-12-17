@@ -1,19 +1,33 @@
 import { useContext } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight, Menu, PanelLeft } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Ellipsis, Menu, PanelLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { usePhone } from '@/hooks/usePhone'
 import { HeaderFrame, type Nav } from '@/lib/headerFrame'
 import { cn } from '@/lib/utils'
 import { SessionCount } from './SessionBadge'
 import { Tip } from './Tip'
 
-/** The top row of a view, which also drags the window. */
-export function ViewHeader({ children }: { children: React.ReactNode }): React.JSX.Element {
+/** The top row of a view, which also drags the window; `tight` on a phone narrows its gaps and the Needs you total to make room for a title. */
+export function ViewHeader({
+  tight = false,
+  children
+}: {
+  tight?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
   const { inset, showSidebar, nav, needsYou, phone } = useContext(HeaderFrame)
+  const narrow = phone && tight
   return (
     <header
       className={cn(
         'drag flex h-11 shrink-0 items-center gap-3 px-4 whitespace-nowrap',
-        inset && 'pl-22'
+        inset && 'pl-22',
+        narrow && 'gap-2'
       )}
     >
       {showSidebar && (
@@ -29,7 +43,7 @@ export function ViewHeader({ children }: { children: React.ReactNode }): React.J
             </Button>
           </Tip>
           {nav && <NavButtons {...nav} />}
-          {needsYou > 0 && <NeedsYouCount count={needsYou} icon={phone} />}
+          {needsYou > 0 && <NeedsYouCount count={needsYou} icon={phone} bare={narrow} />}
           <HeaderRule />
         </>
       )}
@@ -112,5 +126,40 @@ export function NeedsYouCount({
 }): React.JSX.Element {
   return (
     <SessionCount state="needsYou" count={count} words={!bare} icon={icon} className={className} />
+  )
+}
+
+/** A header's More actions button, 44 px against the screen's edge on a phone, and its menu of `children`. */
+export function MoreActions({
+  disabled,
+  buttonRef,
+  onCloseAutoFocus,
+  children
+}: {
+  disabled?: boolean
+  buttonRef?: React.Ref<HTMLButtonElement>
+  onCloseAutoFocus?: (e: Event) => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  const phone = usePhone()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Tip label="More actions">
+          <Button
+            ref={buttonRef}
+            variant="ghost"
+            size="icon-sm"
+            className={cn(phone && '-mr-3 size-11')}
+            disabled={disabled}
+          >
+            <Ellipsis />
+          </Button>
+        </Tip>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

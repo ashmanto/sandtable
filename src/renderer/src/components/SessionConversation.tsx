@@ -6,6 +6,7 @@ import { useActivity } from '@/hooks/useActivity'
 import { useFind } from '@/hooks/useFind'
 import { useFollowEnd } from '@/hooks/useFollowEnd'
 import { useLoad } from '@/hooks/useLoad'
+import { usePhone } from '@/hooks/usePhone'
 import type { useLiveConversation } from '@/hooks/useLiveConversation'
 import { useRun } from '@/hooks/useRun'
 import { runOf, spoken } from '@/lib/activity'
@@ -433,6 +434,7 @@ export function SessionConversation({
   if (stopping && session.state !== 'running') setStopping(false)
   const live = isLive(session)
   const [view] = useSessionView()
+  const phone = usePhone()
   const talking = live && view === 'conversation'
   const [queued, setQueued] = useState<Queued[]>([])
   const shown = !live ? [] : entries ? waiting(queued, entries, start) : queued
@@ -647,6 +649,166 @@ export function SessionConversation({
       ? latest
       : undefined
 
+  const above = (
+    <>
+      <FollowScroller
+        follower={follower}
+        away={away && !open}
+        onEnd={() => {
+          follow()
+          refocus()
+        }}
+        className={cn(open && !phone && 'pb-70')}
+      >
+        {head && (
+          <div
+            className={cn(
+              'mx-auto w-full max-w-180 px-8 pt-6',
+              phone && 'px-4',
+              findable && '@max-[800px]:pr-20'
+            )}
+          >
+            {head}
+          </div>
+        )}
+        {loadError ? (
+          <Message title="Couldn't load the conversation" text={loadError} />
+        ) : !entries ? (
+          <Loading label="Loading conversation" />
+        ) : missing ? (
+          <Message
+            title="Conversation not found"
+            text="Claude Code hasn't written this session's conversation, or its history was cleared."
+          />
+        ) : (
+          <div
+            className={cn(
+              'mx-auto flex w-full max-w-180 flex-col gap-5 px-8 py-6',
+              phone && 'px-4'
+            )}
+          >
+            {entries.length === 0 ? (
+              <Message title="No messages yet" text="The conversation is empty." />
+            ) : (
+              <Entries
+                ref={list}
+                sessionId={session.id}
+                entries={entries}
+                query={query ?? ''}
+                rounds={(session.reviewRounds ?? []).flatMap(({ at, ...r }) =>
+                  at === undefined || at < start ? [] : [{ ...r, at: at - start }]
+                )}
+                onOpenChanges={onOpenChanges}
+              />
+            )}
+            <p aria-live="polite" data-find-skip className="sr-only">
+              {newestRound &&
+                (newestRound.endedAt
+                  ? outcome(newestRound)
+                  : `Automatic review round ${newestRound.round} of ${AUTO_REVIEW_ROUNDS} started.`)}
+            </p>
+            {prompt && (
+              <QuestionCard
+                key={JSON.stringify(prompt)}
+                sessionId={session.id}
+                prompt={prompt}
+                onTerminal={() =>
+                  setDrawer((d) => ({ ...d, open: true, mine: true, typing: false }))
+                }
+                onAnswered={() => setAnswers((n) => n + 1)}
+              />
+            )}
+            {session.state === 'running' && !asking && (
+              <div className="flex items-center gap-2">
+                <Working step={current}>Claude is working…</Working>
+                {time && (
+                  <>
+                    <span aria-hidden className="text-fg-3 tabular-nums">
+                      {time.short}
+                    </span>
+                    <span className="sr-only">{spoken(time)}</span>
+                  </>
+                )}
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={stopping}
+                  onClick={() => {
+                    setStopping(true)
+                    void run(() => window.sandtable.sessions.interrupt(session.id))
+                  }}
+                >
+                  Stop
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </FollowScroller>
+      {findable &&
+        (query === null ? (
+          <div className="absolute top-2 right-4 z-10 flex gap-0.5 rounded-full bg-panel p-0.5 ring-1 ring-line">
+            <Tip label="Find in conversation" shortcut="⌘F">
+              <Button
+                ref={findButton}
+                size="icon-xs"
+                variant="ghost"
+                className="text-fg-3"
+                onClick={() => setQuery('')}
+              >
+                <Search />
+              </Button>
+            </Tip>
+            {mine.length > 0 && <YourMessages mine={mine} list={list} scroller={scroller} />}
+          </div>
+        ) : (
+          <FindBar
+            inputRef={findBox}
+            query={query}
+            found={found}
+            onQuery={setQuery}
+            onStep={step}
+            onClose={closeFind}
+          />
+        ))}
+    </>
+  )
+  const terminal = live && (
+    <section
+      ref={sheet}
+      aria-label="Terminal"
+      inert={!open}
+      className={cn(
+        'absolute z-10 flex flex-col overflow-hidden bg-surface transition-transform duration-250 ease-(--ease-drawer) motion-reduce:transition-none',
+        phone
+          ? ['inset-0', !open && 'translate-y-full']
+          : [
+              'inset-x-4 bottom-0 h-70 rounded-t-card shadow-card ring-1 ring-line-2',
+              !open && 'translate-y-[calc(100%+8px)]'
+            ]
+      )}
+    >
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-2 pl-3.5 text-xs text-fg-3">
+        <span className={cn('flex-1', asking && 'text-amber')}>
+          {asking ? 'Claude is asking you something' : 'Terminal'}
+        </span>
+        <Button
+          ref={hide}
+          size="xs"
+          variant="ghost"
+          onClick={() => setDrawer((d) => ({ ...d, open: false }))}
+        >
+          Hide
+        </Button>
+      </div>
+      <Terminal
+        key={`${session.id}-${!!session.remoteControl}`}
+        sessionId={session.id}
+        active={open && active && !drawer.typing}
+      />
+    </section>
+  )
+
   return (
     <div className="flex min-h-0 flex-1">
       {view === 'terminal' ? (
@@ -668,126 +830,20 @@ export function SessionConversation({
         </div>
       ) : (
         <div className="@container relative flex min-w-0 flex-1 flex-col overflow-hidden">
-          <FollowScroller
-            follower={follower}
-            away={away && !open}
-            onEnd={() => {
-              follow()
-              refocus()
-            }}
-            className={cn(open && 'pb-70')}
-          >
-            {head && (
-              <div
-                className={cn(
-                  'mx-auto w-full max-w-180 px-8 pt-6',
-                  findable && '@max-[800px]:pr-20'
-                )}
-              >
-                {head}
-              </div>
-            )}
-            {loadError ? (
-              <Message title="Couldn't load the conversation" text={loadError} />
-            ) : !entries ? (
-              <Loading label="Loading conversation" />
-            ) : missing ? (
-              <Message
-                title="Conversation not found"
-                text="Claude Code hasn't written this session's conversation, or its history was cleared."
-              />
-            ) : (
-              <div className="mx-auto flex w-full max-w-180 flex-col gap-5 px-8 py-6">
-                {entries.length === 0 ? (
-                  <Message title="No messages yet" text="The conversation is empty." />
-                ) : (
-                  <Entries
-                    ref={list}
-                    sessionId={session.id}
-                    entries={entries}
-                    query={query ?? ''}
-                    rounds={(session.reviewRounds ?? []).flatMap(({ at, ...r }) =>
-                      at === undefined || at < start ? [] : [{ ...r, at: at - start }]
-                    )}
-                    onOpenChanges={onOpenChanges}
-                  />
-                )}
-                <p aria-live="polite" data-find-skip className="sr-only">
-                  {newestRound &&
-                    (newestRound.endedAt
-                      ? outcome(newestRound)
-                      : `Automatic review round ${newestRound.round} of ${AUTO_REVIEW_ROUNDS} started.`)}
-                </p>
-                {prompt && (
-                  <QuestionCard
-                    key={JSON.stringify(prompt)}
-                    sessionId={session.id}
-                    prompt={prompt}
-                    onTerminal={() =>
-                      setDrawer((d) => ({ ...d, open: true, mine: true, typing: false }))
-                    }
-                    onAnswered={() => setAnswers((n) => n + 1)}
-                  />
-                )}
-                {session.state === 'running' && !asking && (
-                  <div className="flex items-center gap-2">
-                    <Working step={current}>Claude is working…</Working>
-                    {time && (
-                      <>
-                        <span aria-hidden className="text-fg-3 tabular-nums">
-                          {time.short}
-                        </span>
-                        <span className="sr-only">{spoken(time)}</span>
-                      </>
-                    )}
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      disabled={stopping}
-                      onClick={() => {
-                        setStopping(true)
-                        void run(() => window.sandtable.sessions.interrupt(session.id))
-                      }}
-                    >
-                      Stop
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </FollowScroller>
-          {findable &&
-            (query === null ? (
-              <div className="absolute top-2 right-4 z-10 flex gap-0.5 rounded-full bg-panel p-0.5 ring-1 ring-line">
-                <Tip label="Find in conversation" shortcut="⌘F">
-                  <Button
-                    ref={findButton}
-                    size="icon-xs"
-                    variant="ghost"
-                    className="text-fg-3"
-                    onClick={() => setQuery('')}
-                  >
-                    <Search />
-                  </Button>
-                </Tip>
-                {mine.length > 0 && <YourMessages mine={mine} list={list} scroller={scroller} />}
-              </div>
-            ) : (
-              <FindBar
-                inputRef={findBox}
-                query={query}
-                found={found}
-                onQuery={setQuery}
-                onStep={step}
-                onClose={closeFind}
-              />
-            ))}
+          {phone ? (
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+              {above}
+              {terminal}
+            </div>
+          ) : (
+            above
+          )}
           {(refused ?? error) && (
             <p role="alert" className="bg-danger-soft px-4 py-1.5 text-xs text-danger">
               {refused ?? error}
             </p>
           )}
-          <div className="px-8 pt-2 pb-4">
+          <div className={phone ? 'px-3 pt-2 pb-2' : 'px-8 pt-2 pb-4'}>
             <div className="mx-auto w-full max-w-180">
               <p aria-live="polite" className="sr-only">
                 {queued.length > 0 && `${plural(queued.length, 'message')} waiting for Claude`}
@@ -942,36 +998,7 @@ export function SessionConversation({
               )}
             </div>
           </div>
-          {live && (
-            <section
-              ref={sheet}
-              aria-label="Terminal"
-              inert={!open}
-              className={cn(
-                'absolute inset-x-4 bottom-0 z-10 flex h-70 flex-col overflow-hidden rounded-t-card bg-surface shadow-card ring-1 ring-line-2 transition-transform duration-250 ease-(--ease-drawer) motion-reduce:transition-none',
-                !open && 'translate-y-[calc(100%+8px)]'
-              )}
-            >
-              <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-2 pl-3.5 text-xs text-fg-3">
-                <span className={cn('flex-1', asking && 'text-amber')}>
-                  {asking ? 'Claude is asking you something' : 'Terminal'}
-                </span>
-                <Button
-                  ref={hide}
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setDrawer((d) => ({ ...d, open: false }))}
-                >
-                  Hide
-                </Button>
-              </div>
-              <Terminal
-                key={`${session.id}-${!!session.remoteControl}`}
-                sessionId={session.id}
-                active={open && active && !drawer.typing}
-              />
-            </section>
-          )}
+          {!phone && terminal}
         </div>
       )}
       {panel}

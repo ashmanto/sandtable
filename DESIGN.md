@@ -514,6 +514,31 @@ them through Tailwind classes and never name a raw color.
 - In swimlanes on a phone, each page stacks the lanes, each with only that column's cell, or
   when collapsed, its header with that column's count; the rest of the header row takes no drop.
   The list view stays one full-width list of its groups, with no bar.
+- On a phone, the ticket view's and the session view's header holds **Show sidebar**, the Needs
+  you total as its icon and number, named in words, the rule, a 44 px **Back to board**, the
+  title, the state chip in words, and a 44 px **More actions** 4 px from the right edge, 8 px
+  apart. **More actions** holds the rest of the desk header: **Rename session** in the session
+  view, **Clear Needs you** or **Raise cap**, **Session details**, which opens the
+  [Gauges panel](#gauges-panel) as a dialog, then the session's actions and **Save as routine**.
+  The ticket's `#number` leaves the header, and its **Blocked by** and pull request chips move
+  under the title in **Details**.
+- On a phone, the ticket view's tab bar is 44 px tall and scrolls sideways, and the chat leaves
+  **Details** for its own **Chat** tab after it, the full width, with no **Hide chat**; a question
+  sent to the chat and **Summarize session** open it, and reopening Sandtable returns to
+  **Details**. The conversation and **Details** sit 16 px from the sides. The composer sits 12 px
+  from the sides and 8 px above the shell's safe area, which already clears the home indicator.
+  The terminal drawer covers the conversation above the composer, the full width, with no corners
+  or shadow, sliding up from the composer's top edge, and the terminal fits its rows to it.
+- On a phone, a dialog fills the screen on `popover` with no corners or ring, padded in from the
+  safe areas, and its **Close** is 44 px, 4 px in from the top and right safe areas. In the New
+  session dialog, **Model** and **Effort** scroll sideways when they're wider than the screen.
+- On a screen without hover, controls that otherwise show only on hover always show: the
+  sidebar's **More** and **Clear Needs you**, a session card's end button, a code block's
+  **Copy**, and a diff line's comment button.
+- In a browser, at every width, a control whose only action needs the Mac is left out:
+  **Open Notification Settings** with its row, **Add from a folder…**, where typing owner/name
+  still adds a repo, **Choose editor**, and the Gauges panel's **Open in**. **Choose folder…**
+  stays, as nothing takes its place, and shows "This works only on your Mac."
 - Text fields, text areas, and selects are 16 px on the phone so iOS doesn't zoom into them, and a
   tap shows no highlight flash; the desk keeps its sizes.
 

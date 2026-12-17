@@ -5,6 +5,12 @@ import type { SandtableApi } from '../../../shared/api'
 import { fakeSandtable } from '../test/fixtures'
 import { Settings } from './Settings'
 
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
+
 describe('Settings', () => {
   it('shows the Appearance setting', async () => {
     const api = fakeSandtable()
@@ -170,6 +176,19 @@ describe('Settings', () => {
     render(<Settings onBack={() => {}} />)
     await userEvent.click(await screen.findByRole('button', { name: 'Open Notification Settings' }))
     expect(api.app.openNotificationSettings).toHaveBeenCalled()
+  })
+
+  it('leaves out Notification Settings in a browser, which only the Mac can open', async () => {
+    fakeSandtable()
+    web.on = true
+    try {
+      render(<Settings onBack={() => {}} />)
+      expect(await screen.findByRole('switch', { name: 'Play a sound' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Open Notification Settings' })).toBeNull()
+      expect(screen.queryByText(/set in macOS/)).toBeNull()
+    } finally {
+      web.on = false
+    }
   })
 
   it('shows why Notification Settings did not open', async () => {

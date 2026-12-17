@@ -8,8 +8,9 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { usePhone } from '@/hooks/usePhone'
 import { useWorktreeSetup } from '@/hooks/useWorktreeSetup'
-import { errorMessage } from '@/lib/utils'
+import { cn, errorMessage } from '@/lib/utils'
 import {
   EFFORT_CHOICES,
   MODEL_CHOICES,
@@ -39,6 +40,7 @@ export function NewSessionDialog({
   onClose: () => void
   onRoutine: OpenRoutine
 }): React.JSX.Element {
+  const phone = usePhone()
   const [github, setGithub] = useState(project.repos[0]?.github ?? '')
   const [worktree, setWorktree] = useState(false)
   const [message, setMessage] = useState('')
@@ -113,24 +115,24 @@ export function NewSessionDialog({
           worktree={worktree}
           onChange={setWorktree}
         />
-        <div className="flex flex-col gap-1.5">
+        <div className={cn('flex flex-col gap-1.5', phone && 'min-w-0')}>
           <FieldHeading id="session-model">Model</FieldHeading>
           <Segmented
             options={MODEL_CHOICES.map((m): [Model | 'default', string] => [m, modelLabel(m)])}
             value={model}
             onChange={setModel}
             aria-labelledby="session-model"
-            className="auto-cols-auto"
+            className={cn('auto-cols-auto', phone && 'overflow-x-auto')}
           />
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className={cn('flex flex-col gap-1.5', phone && 'min-w-0')}>
           <FieldHeading id="session-effort">Effort</FieldHeading>
           <Segmented
             options={EFFORT_CHOICES.map((e): [Effort | 'default', string] => [e, effortLabel(e)])}
             value={effort}
             onChange={setEffort}
             aria-labelledby="session-effort"
-            className="auto-cols-auto"
+            className={cn('auto-cols-auto', phone && 'overflow-x-auto')}
           />
         </div>
         <MessageField

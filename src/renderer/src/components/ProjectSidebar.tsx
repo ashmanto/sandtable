@@ -235,7 +235,8 @@ const dropMark = (place?: Drop['place']): string =>
     place === 'into' && 'bg-accent/15 ring-1 ring-accent ring-inset'
   )
 
-const reveal = 'group-hover:w-5 group-has-focus-visible:w-5 group-has-data-[state=open]:w-5'
+const reveal =
+  'group-hover:w-5 group-has-focus-visible:w-5 group-has-data-[state=open]:w-5 no-hover:w-5'
 const heading = 'flex h-7 items-center gap-1 rounded-full pr-1.5 pl-3 text-xs font-medium text-fg-3'
 
 function DndRow({

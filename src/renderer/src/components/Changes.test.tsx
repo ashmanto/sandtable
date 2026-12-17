@@ -258,6 +258,13 @@ describe('Changes comments', () => {
     ).toEqual(['Comment on line 1', 'Comment on line 2'])
   })
 
+  it('shows Comment on a screen that has no hover', async () => {
+    render(<Changes session={session('T1')} active />)
+    expect(await screen.findByRole('button', { name: 'Comment on line 1' })).toHaveClass(
+      'no-hover:opacity-100'
+    )
+  })
+
   it('adds a comment on a Shift-clicked range with Command-Enter', async () => {
     vi.mocked(api.sessions.addFinding).mockResolvedValue(finding({}))
     const user = userEvent.setup()

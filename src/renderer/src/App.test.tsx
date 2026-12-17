@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi, WindowFrame } from '../../shared/api'
 import type { LastView, ToolCheck } from '../../shared/types'
 import App from './App'
-import { adhoc, boardView, fakeSandtable, project, session, ticket } from './test/fixtures'
+import { adhoc, boardView, fakeSandtable, onPhone, project, session, ticket } from './test/fixtures'
 
 vi.mock('./components/Terminal', () => ({ Terminal: () => <div data-testid="terminal" /> }))
 
@@ -1149,12 +1149,7 @@ describe('App on a phone', () => {
   const s = adhoc({ name: 'Quick fix' })
 
   beforeEach(() => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(max-width: 559px)',
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {}
-    }))
+    onPhone()
     vi.mocked(api.projects.list).mockResolvedValue([project, other])
     vi.mocked(api.board.get).mockResolvedValue(
       boardView({ sessions: [s], sidebarSessions: [s], needsYou: { p1: 2, p2: 1 } })

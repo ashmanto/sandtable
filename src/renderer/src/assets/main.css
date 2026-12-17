@@ -42,6 +42,8 @@
   }
 }
 
+@custom-variant no-hover (@media (hover: none));
+
 @utility focus-ring {
   @apply focus-visible:ring-[3px] focus-visible:ring-ring/50;
 }

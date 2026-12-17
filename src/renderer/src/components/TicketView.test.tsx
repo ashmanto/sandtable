@@ -2,13 +2,14 @@ import type { IssueRef, ModelUsage, Overlap, Project, SetupProgress } from '../.
 import { SETUP_FAILED } from '../../../shared/worktreeSetup'
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
 import {
   boardView,
   fakeSandtable,
   linearProject,
   linearTicket,
+  onPhone,
   project,
   session,
   ticket
@@ -2014,5 +2015,125 @@ describe('TicketView sub-issues', () => {
     })
     expect(await screen.findByText('No description')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add sub-issue' })).toBeNull()
+  })
+})
+
+describe('TicketView on a phone', () => {
+  beforeEach(() => onPhone())
+  afterEach(() => vi.unstubAllGlobals())
+
+  const header = (): HTMLElement =>
+    screen.getByRole('button', { name: 'Back to board' }).closest('header')!
+  const blocked = ticket(147, {
+    title: 'Fix the thing',
+    prStage: 'checksFailing',
+    blockedBy: [{ key: `${t.repo}#38`, number: 38, title: 'Add a settings screen', repo: t.repo }]
+  })
+
+  it('keeps Back, the title, and the state in words in the header, and folds the rest into More actions', async () => {
+    const s = session(t.key, { state: 'needsYou' })
+    renderView(boardView({ tickets: [blocked], sessions: [s] }), vi.fn(), t.key, 767)
+    const head = within(header())
+    expect(head.getByRole('button', { name: 'Back to board' })).toHaveClass('size-11')
+    expect(head.getByRole('heading', { name: 'Fix the thing' })).toBeInTheDocument()
+    expect(head.getByText('Needs you')).toBeInTheDocument()
+    expect(head.getAllByRole('button')).toEqual([
+      head.getByRole('button', { name: 'Back to board' }),
+      head.getByRole('button', { name: 'More actions' })
+    ])
+    expect(head.queryByText(/Blocked by|blocker|Checks failing/)).toBeNull()
+    await userEvent.click(head.getByRole('button', { name: 'More actions' }))
+    const menu = within(await screen.findByRole('menu'))
+    expect(menu.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Clear Needs you',
+      'Session details'
+    ])
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Clear Needs you' }))
+    expect(api.sessions.clearNeedsYou).toHaveBeenCalledWith(s.id)
+  })
+
+  it('shows the Needs you total as its icon and number, with 8 px gaps, so the title keeps room', () => {
+    render(
+      <HeaderFrame
+        value={{ inset: false, needsYou: 3, width: 767, phone: true, showSidebar: vi.fn() }}
+      >
+        <TicketView
+          project={project}
+          ticketKey={t.key}
+          view={boardView({ tickets: [t] })}
+          onBack={vi.fn()}
+          onOpenTicket={vi.fn()}
+          {...noElsewhere}
+          onProjectSaved={vi.fn()}
+        />
+      </HeaderFrame>
+    )
+    expect(within(header()).getByRole('img', { name: '3 need you' })).toHaveTextContent(/^3$/)
+    expect(header()).toHaveClass('gap-2')
+    expect(
+      within(header()).getByRole('heading', { name: 'Fix the thing' }).parentElement
+    ).toHaveClass('gap-2')
+  })
+
+  it('opens the session details as a dialog from More actions', async () => {
+    renderView(boardView({ tickets: [t], sessions: [session(t.key)] }), vi.fn(), t.key, 767)
+    await userEvent.click(within(header()).getByRole('button', { name: 'More actions' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Session details' }))
+    const details = within(await screen.findByRole('dialog', { name: 'Session details' }))
+    expect(details.getByRole('button', { name: /^Where/ })).toBeInTheDocument()
+  })
+
+  it("shows the blockers and the pull request's stage under the title in Details, 16 px from the sides", () => {
+    renderView(boardView({ tickets: [blocked] }), vi.fn(), t.key, 767)
+    const pane = screen.getByRole('tabpanel', { name: 'Details' })
+    expect(pane.querySelector('.py-6')).toHaveClass('px-4')
+    const details = within(pane)
+    expect(details.getByText('Blocked by #38')).toHaveAttribute('title', 'Add a settings screen')
+    expect(details.getByText('Checks failing')).toBeInTheDocument()
+  })
+
+  it('scrolls the 44 px tab row sideways', () => {
+    renderView(boardView({ tickets: [t], sessions: [session(t.key)] }), vi.fn(), t.key, 767)
+    const row = screen.getByRole('tablist')
+    expect(row).toHaveClass('h-11 overflow-x-auto')
+    for (const tab of screen.getAllByRole('tab')) expect(tab).toHaveClass('shrink-0')
+  })
+
+  it('shows the chat as a tab after Details, the full width, with no Hide chat', async () => {
+    renderView(boardView({ tickets: [t] }), vi.fn(), t.key, 767)
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Details', 'Chat'])
+    const details = within(screen.getByRole('tabpanel', { name: 'Details' }))
+    expect(details.queryByRole('complementary', { name: 'Chat', hidden: true })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Show chat|Hide chat/ })).toBeNull()
+    await userEvent.click(screen.getByRole('tab', { name: 'Chat' }))
+    const chat = screen.getByRole('complementary', { name: 'Chat' })
+    expect(chat).toHaveClass('flex-1')
+    expect(chat).not.toHaveClass('w-95')
+    expect(await within(chat).findByText('Ask Claude about this ticket')).toBeInTheDocument()
+  })
+
+  it('opens the Chat tab to summarize a session, and remembers Details as the tab', async () => {
+    vi.mocked(api.sessions.watchConversation).mockResolvedValue({
+      from: 0,
+      entries: [{ kind: 'assistant', text: 'All merged' }],
+      facts: { todos: [], permissionMode: null, compactions: [] }
+    })
+    const onTabChange = vi.fn()
+    render(
+      <TicketView
+        project={project}
+        ticketKey={t.key}
+        view={boardView({ tickets: [t], sessions: [session(t.key, { state: 'finished' })] })}
+        initialTab="conversation"
+        onTabChange={onTabChange}
+        onBack={vi.fn()}
+        onOpenTicket={vi.fn()}
+        {...noElsewhere}
+        onProjectSaved={vi.fn()}
+      />
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Summarize session' }))
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true')
+    expect(onTabChange).toHaveBeenLastCalledWith('details')
   })
 })

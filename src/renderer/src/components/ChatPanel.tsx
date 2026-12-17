@@ -34,7 +34,7 @@ const SUGGESTIONS = [
   'How would you split this into tasks?'
 ]
 
-/** A ticket's chat with Claude beside Details, read once first shown and again on each change, and its comment draft in the same composer. */
+/** A ticket's chat with Claude beside Details, or filling its own tab with `asTab`, read once first shown and again on each change, and its comment draft in the same composer. */
 export const ChatPanel = memo(function ChatPanel({
   projectId,
   ticketKey,
@@ -44,6 +44,7 @@ export const ChatPanel = memo(function ChatPanel({
   onPosted,
   onHide,
   hideRef,
+  asTab = false,
   ask,
   takeAsk
 }: {
@@ -55,6 +56,7 @@ export const ChatPanel = memo(function ChatPanel({
   onPosted: () => void
   onHide: () => void
   hideRef?: React.Ref<HTMLButtonElement>
+  asTab?: boolean
   ask?: string | null
   takeAsk?: () => string | null
 }): React.JSX.Element {
@@ -412,16 +414,21 @@ export const ChatPanel = memo(function ChatPanel({
     <aside
       aria-label="Chat"
       hidden={hidden}
-      className="flex w-95 max-w-1/2 shrink-0 flex-col border-l bg-window"
+      className={cn(
+        'flex flex-col bg-window',
+        asTab ? 'min-w-0 flex-1' : 'w-95 max-w-1/2 shrink-0 border-l'
+      )}
     >
       <header className="flex h-10 shrink-0 items-center gap-2 pr-2 pl-4">
         <h2 className="mr-auto font-medium">Chat</h2>
         {chat && startOverDialog}
-        <Tip label="Hide chat">
-          <Button ref={hideRef} size="icon-xs" variant="ghost" onClick={onHide}>
-            <PanelRightClose />
-          </Button>
-        </Tip>
+        {!asTab && (
+          <Tip label="Hide chat">
+            <Button ref={hideRef} size="icon-xs" variant="ghost" onClick={onHide}>
+              <PanelRightClose />
+            </Button>
+          </Tip>
+        )}
       </header>
       {body}
     </aside>

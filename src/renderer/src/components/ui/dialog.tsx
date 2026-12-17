@@ -7,6 +7,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/Tip'
+import { usePhone } from '@/hooks/usePhone'
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -39,6 +40,7 @@ function DialogContent({
   bodyClassName?: string
   showCloseButton?: boolean
 }) {
+  const phone = usePhone()
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -46,7 +48,9 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           'fixed top-[50%] left-[50%] z-50 flex max-h-[calc(100vh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] flex-col rounded-card bg-popover shadow-lg ring-1 ring-line-2 outline-none sm:max-w-md',
-          className
+          className,
+          phone &&
+            'inset-0 h-dvh max-h-none max-w-none translate-none rounded-none ring-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]'
         )}
         {...props}
       >
@@ -59,7 +63,15 @@ function DialogContent({
         {showCloseButton && (
           <Tip label="Close">
             <DialogPrimitive.Close data-slot="dialog-close" asChild>
-              <Button variant="ghost" size="icon-xs" className="absolute top-3 right-3 text-fg-3">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className={cn(
+                  'absolute top-3 right-3 text-fg-3',
+                  phone &&
+                    'top-[calc(env(safe-area-inset-top)+4px)] right-[calc(env(safe-area-inset-right)+4px)] size-11'
+                )}
+              >
                 <XIcon />
               </Button>
             </DialogPrimitive.Close>

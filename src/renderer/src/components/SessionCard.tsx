@@ -118,7 +118,7 @@ function EndSession({
             <Button
               variant="ghost"
               size="icon-xs"
-              className="size-5 opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100"
+              className="size-5 opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 no-hover:opacity-100"
               disabled={disabled}
             >
               <X className="size-3.5" />

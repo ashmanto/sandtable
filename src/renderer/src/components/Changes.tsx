@@ -122,7 +122,7 @@ function Diff({
                         tabIndex={l.new === stop ? 0 : -1}
                         title="Shift-click or Shift+Enter to select a range"
                         className={cn(
-                          'mt-px flex size-4 items-center justify-center rounded-full text-fg-4 opacity-0 outline-none group-hover/line:opacity-100 hover:bg-fg hover:text-surface focus-visible:opacity-100 focus-ring',
+                          'mt-px flex size-4 items-center justify-center rounded-full text-fg-4 opacity-0 outline-none group-hover/line:opacity-100 no-hover:opacity-100 hover:bg-fg hover:text-surface focus-visible:opacity-100 focus-ring',
                           selected && 'bg-fg text-surface opacity-100'
                         )}
                         onClick={(e) => onLine(l.new!, e.shiftKey)}

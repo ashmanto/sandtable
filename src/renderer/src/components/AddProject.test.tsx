@@ -1,7 +1,7 @@
 import type { Project } from '../../../shared/types'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
 import {
   boardView,
@@ -12,6 +12,12 @@ import {
   ticket
 } from '../test/fixtures'
 import { AddProject } from './AddProject'
+
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
 
 const URL = 'https://github.com/users/octo/projects/2'
 const ID = '00000000-0000-4000-8000-000000000001'
@@ -1967,5 +1973,29 @@ describe('AddProject', () => {
     expect(api.projects.remove).toHaveBeenCalledWith('p1')
     expect(onDeleted).toHaveBeenCalledWith('p1')
     expect(api.sessions.removeWorktree).not.toHaveBeenCalled()
+  })
+
+  describe('in a browser', () => {
+    beforeEach(() => void (web.on = true))
+    afterEach(() => void (web.on = false))
+
+    it('adds repos by name only and keeps Choose folder, whose refusal shows', async () => {
+      vi.mocked(api.projects.pickFolder).mockRejectedValue(
+        new Error('This works only on your Mac.')
+      )
+      render(<AddProject {...props} />)
+      await nameAndRepoIssues()
+      expect(screen.queryByRole('button', { name: 'Add from a folder…' })).toBeNull()
+      await userEvent.type(screen.getByPlaceholderText('owner/name'), 'octo/sandtable{Enter}')
+      await userEvent.click(screen.getByRole('button', { name: 'Choose folder…' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('This works only on your Mac.')
+    })
+
+    it('leaves out Choose editor and keeps Clear', async () => {
+      render(<AddProject {...props} project={{ ...project, editor: '/Applications/Zed.app' }} />)
+      await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+      expect(screen.queryByRole('button', { name: 'Choose editor' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Clear editor' })).toBeInTheDocument()
+    })
   })
 })

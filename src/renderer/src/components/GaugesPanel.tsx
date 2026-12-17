@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useLiveUsage } from '@/hooks/useLiveUsage'
 import { useRun } from '@/hooks/useRun'
@@ -24,6 +25,7 @@ import {
   totalTokens
 } from '@/lib/usage'
 import { cn, plural, textLink, visible } from '@/lib/utils'
+import { isWeb } from '@/lib/webTransport'
 import { isPrepared } from '../../../shared/compact'
 import { AUTOPILOT, folderRepo, isLive, tokenCapOf } from '../../../shared/sessions'
 import { appName, isApp } from '../../../shared/editors'
@@ -502,7 +504,7 @@ function Panel({
                 {folders.map((f) => (
                   <div key={f} className="flex flex-col gap-0.5">
                     <span className="font-mono text-fg-2 wrap-anywhere">{f}</span>
-                    {!session.removedAt && (
+                    {!session.removedAt && !isWeb() && (
                       <OpenFolder
                         session={session}
                         project={project}
@@ -642,5 +644,20 @@ export function GaugesButton(props: GaugesPanelProps): React.JSX.Element {
         <Panel {...props} />
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** The panel as a dialog, opened from More actions on a phone. */
+export function GaugesDialog({
+  onClose,
+  ...props
+}: GaugesPanelProps & { onClose: () => void }): React.JSX.Element {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent aria-describedby={undefined}>
+        <DialogTitle>Session details</DialogTitle>
+        <Panel {...props} />
+      </DialogContent>
+    </Dialog>
   )
 }
