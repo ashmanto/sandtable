@@ -2485,6 +2485,18 @@ describe('automatic review', () => {
       await vi.waitFor(async () => expect((await auto(t))?.rounds).toBe(1))
     })
 
+    it('runs the round again at the next sync after a failed round for a blocked push', async () => {
+      const { t, deny } = await gated({}, { autopilot: true })
+      t.deps.claude.print.mockResolvedValueOnce({ stdout: '', stderr: 'limit', code: 1 })
+      deny(true)
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      await vi.waitFor(() => expect(t.orch.session('s1')?.reviewRounds?.[0].endedAt).toBeDefined())
+      await settle()
+      await syncOnce(t)
+      await vi.waitFor(() => expect(t.deps.claude.print).toHaveBeenCalledTimes(2))
+    })
+
     it("doesn't retry a skipped round at a sync outside an Autopilot project", async () => {
       const { t, deny } = await gated()
       t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
