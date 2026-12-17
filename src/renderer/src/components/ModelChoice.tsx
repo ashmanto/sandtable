@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useStartModel } from '@/hooks/startFlow'
-import { cn, stop } from '@/lib/utils'
+import { cn, noDrag, stop } from '@/lib/utils'
 import { MODEL_CHOICES, modelLabel, type Model, type Project } from '../../../shared/types'
 
 /** A session's model, read as "Model: Opus"; nothing for the account default. */
@@ -53,7 +53,7 @@ export function ModelChip({
         align="start"
         className="w-48"
         onClick={stop}
-        onPointerDown={stop}
+        {...noDrag}
         onKeyDown={stop}
       >
         <DropdownMenuLabel className="pl-8 text-xs text-fg-3">

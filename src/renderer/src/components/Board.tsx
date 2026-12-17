@@ -2,7 +2,9 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
+  MouseSensor,
   PointerSensor,
+  TouchSensor,
   pointerWithin,
   useDroppable,
   useSensor,
@@ -34,6 +36,7 @@ import { Tip } from './Tip'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useLeftovers } from '@/hooks/useLeftovers'
+import { usePhone } from '@/hooks/usePhone'
 import { useTicketDrag } from '@/hooks/useTicketDrag'
 import { loadBoardDisplay, saveBoardDisplay, sortTickets } from '@/lib/boardDisplay'
 import { loadBoardLayout, saveBoardLayout } from '@/lib/boardLayout'
@@ -67,6 +70,7 @@ import {
 } from '@/lib/lanes'
 import { badgeClass } from '@/components/ui/badge'
 import { cn, errorMessage, flip, motion, overRing, plural, ringFade } from '@/lib/utils'
+import { isWeb } from '@/lib/webTransport'
 import {
   currentSession,
   elsewhereOf,
@@ -79,6 +83,7 @@ import type { BoardView } from '../../../shared/api'
 import { columnFor, COLUMNS as columns, statusMapOf } from '../../../shared/columns'
 import { ticketLabel } from '../../../shared/repo'
 import { reassign, type BoardColumn, type LaneChange, type Project } from '../../../shared/types'
+import { BoardPager } from './BoardPager'
 import { DisplayMenu } from './DisplayMenu'
 import { FilterMenu } from './FilterMenu'
 import { hasDraft } from '@/lib/ticketDrafts'
@@ -104,7 +109,9 @@ const inOwnLane: CollisionDetection = (args) => {
   const [lane] = splitLane(String(args.active.id))
   return collisions({
     ...args,
-    droppableContainers: args.droppableContainers.filter((c) => splitLane(String(c.id))[0] === lane)
+    droppableContainers: args.droppableContainers.filter((c) =>
+      [lane, ''].includes(splitLane(String(c.id))[0])
+    )
   })
 }
 
@@ -277,8 +284,12 @@ export function Board({
   )
   const laneIds = lanes.map((l) => l.id)
   const nextCell = list ? nextLaneGroupId(laneIds, layout.lanes) : nextCellId(laneIds)
+  const phone = usePhone()
+  const web = isWeb()
+  const touch = useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } })
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(web ? MouseSensor : PointerSensor, { activationConstraint: { distance: 5 } }),
+    web ? touch : null,
     useSensor(KeyboardSensor, {
       keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] },
       coordinateGetter: !byLane
@@ -422,6 +433,7 @@ export function Board({
     ...col,
     tickets: shown.filter((t) => placed(t) === col.id)
   }))
+  const counts = grouped.map((c) => ({ id: c.id, title: c.title, count: c.tickets.length }))
   const newTicket = (className: string): React.ReactNode =>
     composing ? (
       <NewTicketComposer
@@ -450,6 +462,21 @@ export function Board({
         New ticket
       </button>
     )
+  const columnsOf = (paged: boolean): React.ReactNode =>
+    grouped.map((col) => (
+      <DropColumn
+        key={col.id}
+        id={col.id}
+        title={col.title}
+        count={col.tickets.length}
+        paged={paged}
+        trailing={col.id === 'todo' && newTicket(cn(placeholder, 'w-full'))}
+      >
+        {col.tickets.map((t) => (
+          <DraggableCard key={t.key} {...rowProps(t)} />
+        ))}
+      </DropColumn>
+    ))
   const cleanUpLabel = `${plural(leftovers, 'session')} to clean up`
   const { still, easing } = motion('--ease-out-quad')
   const dropAnimation: DropAnimation | null = still ? null : { duration: 200, easing }
@@ -764,7 +791,7 @@ export function Board({
           />
         ) : byLane ? (
           <Swimlanes
-            columns={grouped.map((c) => ({ id: c.id, title: c.title, count: c.tickets.length }))}
+            columns={counts}
             lanes={lanes}
             collapsed={layout.lanes}
             locked={dragging !== null ? laneIds : locked ? [noLane] : []}
@@ -778,6 +805,7 @@ export function Board({
             )}
             trailing={newTicket(cn(placeholder, 'w-full'))}
             onToggle={toggleLane}
+            paged={phone}
           />
         ) : list ? (
           <TicketList
@@ -797,22 +825,10 @@ export function Board({
               })
             }
           />
+        ) : phone ? (
+          <BoardPager columns={counts}>{() => columnsOf(true)}</BoardPager>
         ) : (
-          <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3">
-            {grouped.map((col) => (
-              <DropColumn
-                key={col.id}
-                id={col.id}
-                title={col.title}
-                count={col.tickets.length}
-                trailing={col.id === 'todo' && newTicket(cn(placeholder, 'w-full'))}
-              >
-                {col.tickets.map((t) => (
-                  <DraggableCard key={t.key} {...rowProps(t)} />
-                ))}
-              </DropColumn>
-            ))}
-          </div>
+          <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3">{columnsOf(false)}</div>
         )}
         <DragOverlay dropAnimation={dropAnimation}>
           {dragged &&
@@ -835,12 +851,14 @@ function DropColumn({
   id,
   title,
   count,
+  paged,
   trailing,
   children
 }: {
   id: BoardColumn
   title: string
   count: number
+  paged: boolean
   trailing?: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
@@ -850,12 +868,13 @@ function DropColumn({
       ref={setNodeRef}
       aria-label={title}
       className={cn(
-        'flex min-h-0 w-[350px] shrink-0 flex-col rounded-card',
+        'flex min-h-0 shrink-0 flex-col rounded-card',
+        paged ? 'w-full snap-start snap-always pt-2' : 'w-[350px]',
         ringFade,
         isOver && overRing
       )}
     >
-      <ColumnHeading id={id} title={title} count={count} />
+      {!paged && <ColumnHeading id={id} title={title} count={count} />}
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-2 pr-4 pb-2 pl-3">
           {children}

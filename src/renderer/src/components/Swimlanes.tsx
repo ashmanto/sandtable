@@ -4,6 +4,7 @@ import { useFocus } from '@/hooks/useFocus'
 import { laneId, splitLane, type LaneCells } from '@/lib/lanes'
 import { cn, overRing, ringFade } from '@/lib/utils'
 import type { BoardColumn, Ticket } from '../../../shared/types'
+import { BoardPager } from './BoardPager'
 import { StatusIcon } from './StatusIcon'
 import { Chevron, LaneTitle } from './TicketList'
 
@@ -75,6 +76,7 @@ function DropCell({
 
 function LanePanel({
   lane,
+  column,
   open,
   focused,
   disabled,
@@ -85,6 +87,7 @@ function LanePanel({
   onToggle
 }: {
   lane: BoardLane
+  column?: BoardColumn
   open: boolean
   focused: boolean
   disabled: boolean
@@ -95,14 +98,19 @@ function LanePanel({
   onToggle: () => void
 }): React.JSX.Element {
   const header = useFocus(focused)
-  const { setNodeRef } = useDroppable({ id: laneId(lane.id, ''), disabled: open || !pointer })
-  const [first, ...rest] = lane.cells
+  const { setNodeRef } = useDroppable({
+    id: laneId(lane.id, ''),
+    disabled: open || !pointer || !!column
+  })
+  const cells = column ? lane.cells.filter((c) => c.id === column) : lane.cells
+  const [first, ...rest] = cells
+  const layout = column ? 'grid' : grid
   return (
     <section
       aria-label={lane.name}
       className={cn('rounded-card border bg-panel', ringFade, holding && overRing)}
     >
-      <div ref={setNodeRef} data-slot="lane-head" className={cn(grid, 'h-10 items-center px-2')}>
+      <div ref={setNodeRef} data-slot="lane-head" className={cn(layout, 'h-10 items-center px-2')}>
         <div className="flex min-w-0 items-center justify-between">
           <button
             ref={header}
@@ -121,8 +129,8 @@ function LanePanel({
         {!open && rest.map((c) => <Count key={c.id} lane={lane} cell={c} />)}
       </div>
       {open && (
-        <div className={cn(grid, 'px-2 pb-2')}>
-          {lane.cells.map((c) => (
+        <div className={cn(layout, 'px-2 pb-2')}>
+          {cells.map((c) => (
             <DropCell key={c.id} lane={lane} cell={c}>
               {c.tickets.map((t) => card(t, lane.id))}
               {c.id === 'todo' && trailing}
@@ -143,7 +151,8 @@ export function Swimlanes({
   focus,
   card,
   trailing,
-  onToggle
+  onToggle,
+  paged
 }: {
   columns: { id: BoardColumn; title: string; count: number }[]
   lanes: BoardLane[]
@@ -153,6 +162,7 @@ export function Swimlanes({
   card: RenderCard
   trailing: React.ReactNode
   onToggle: (lane: string) => void
+  paged: boolean
 }): React.JSX.Element {
   const [pointer, setPointer] = useState(false)
   const pointerRef = useRef(false)
@@ -188,6 +198,38 @@ export function Swimlanes({
     onDragEnd: end,
     onDragCancel: end
   })
+  const panels = (column?: BoardColumn, shown = true): React.ReactNode =>
+    lanes.map((l, i) => (
+      <LanePanel
+        key={l.id}
+        lane={l}
+        column={column}
+        open={!collapsed.includes(l.id)}
+        focused={shown && focus === laneId(l.id, '')}
+        disabled={locked.includes(l.id)}
+        holding={holding === l.id}
+        pointer={pointer}
+        card={card}
+        trailing={i === lanes.length - 1 && trailing}
+        onToggle={() => onToggle(l.id)}
+      />
+    ))
+  if (paged)
+    return (
+      <BoardPager columns={columns}>
+        {(current) =>
+          columns.map((c) => (
+            <section
+              key={c.id}
+              aria-label={c.title}
+              className="flex w-full shrink-0 snap-start snap-always flex-col gap-2 overflow-y-auto px-3 pt-2 pb-3"
+            >
+              {panels(c.id, c.id === current)}
+            </section>
+          ))
+        }
+      </BoardPager>
+    )
   return (
     <div className="min-h-0 flex-1 overflow-auto">
       <div className="flex w-max min-w-full flex-col gap-2 px-3 pb-3">
@@ -196,20 +238,7 @@ export function Swimlanes({
             <ColumnHeading key={c.id} {...c} />
           ))}
         </div>
-        {lanes.map((l, i) => (
-          <LanePanel
-            key={l.id}
-            lane={l}
-            open={!collapsed.includes(l.id)}
-            focused={focus === laneId(l.id, '')}
-            disabled={locked.includes(l.id)}
-            holding={holding === l.id}
-            pointer={pointer}
-            card={card}
-            trailing={i === lanes.length - 1 && trailing}
-            onToggle={() => onToggle(l.id)}
-          />
-        ))}
+        {panels()}
       </div>
     </div>
   )

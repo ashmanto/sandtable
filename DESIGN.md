@@ -501,6 +501,18 @@ them through Tailwind classes and never name a raw color.
   sidebar setting, and the window pads in from the safe areas at every width. Above 559 px the
   rest stays the desk layout: the panel keeps its 8 px margin on `window`, and **Show sidebar** keeps its 28 px `PanelLeft` button followed by **Go back** and **Go
   forward**.
+- On a phone, the board's columns are pages, each the full width, that you swipe between, one
+  page per swipe. Above them, 8 px under the toolbar and 12 px in from the sides, a bar of three
+  44 px buttons, 4 px apart, holds each column's status icon, title in 11 px weight 500, and
+  count in `fg-3`, like the column headings, which the pages leave out. The button of the page in
+  view is `aria-current`, `fg` on `surface-3` with `radius` corners; the others are `fg-3`. A tap
+  scrolls to its page, at once under reduced motion. The board opens on **In progress**.
+- On a phone, a 250 ms press picks a card up, so a swipe still scrolls. A bar button takes a drop
+  and gains the 1 px inset `line-2` ring while a card is over it; the card moves to that column in
+  its own lane, by the same move as a drop on the column.
+- In swimlanes on a phone, each page stacks the lanes, each with only that column's cell, or
+  when collapsed, its header with that column's count; the rest of the header row takes no drop.
+  The list view stays one full-width list of its groups, with no bar.
 - Text fields, text areas, and selects are 16 px on the phone so iOS doesn't zoom into them, and a
   tap shows no highlight flash; the desk keeps its sizes.
 
@@ -843,7 +855,8 @@ them through Tailwind classes and never name a raw color.
 ### Drag and drop
 
 - Any card drags to any column. A drag starts after the pointer moves 5 px, so a click still opens
-  the ticket. With the keyboard, Space on a focused card picks it up, Left and Right Arrow
+  the ticket. In a browser a mouse drag starts the same way, and a finger drag after a 250 ms press
+  that moves less than 5 px, so a swipe still scrolls. With the keyboard, Space on a focused card picks it up, Left and Right Arrow
   choose a column, Space drops it, and Escape cancels; Enter still opens the ticket, and
   Space on a button inside the card stays the button's. Releasing the pointer outside every column
   cancels the drag.

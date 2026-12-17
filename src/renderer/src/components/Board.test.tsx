@@ -17,6 +17,12 @@ import { Board } from './Board'
 import type { BoardView } from '../../../shared/api'
 import type { IssueRef } from '../../../shared/types'
 
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
+
 let api: SandtableApi
 
 const handlers = {
@@ -3370,4 +3376,315 @@ describe('Board', () => {
       expect(api.tickets.move).toHaveBeenCalledWith(project.id, 'octo/shop#2', 'done', undefined)
     })
   })
+
+  describe('in a browser', () => {
+    beforeEach(() => {
+      web.on = true
+      mockColumnRects()
+    })
+    afterEach(() => {
+      web.on = false
+      vi.restoreAllMocks()
+    })
+
+    const mouse = (clientX: number, clientY: number): MouseEventInit => ({
+      clientX,
+      clientY,
+      button: 0
+    })
+
+    it('drags a card with the mouse after it moves 5 px, and not by pointer events', async () => {
+      vi.mocked(api.tickets.move).mockReturnValue(new Promise(() => {}))
+      renderBoard(boardView({ tickets: [ticket(1)] }))
+      const dragged = card('Ticket 1')
+      const pointer = (clientX: number, clientY: number): PointerEventInit => ({
+        ...mouse(clientX, clientY),
+        isPrimary: true
+      })
+      fireEvent.pointerDown(dragged, pointer(10, 10))
+      fireEvent.pointerMove(dragged, pointer(20, 20))
+      fireEvent.pointerMove(dragged, pointer(450, 100))
+      fireEvent.pointerUp(dragged, pointer(450, 100))
+      expect(api.tickets.move).not.toHaveBeenCalled()
+      fireEvent.mouseDown(dragged, mouse(10, 10))
+      fireEvent.mouseMove(dragged, mouse(20, 20))
+      fireEvent.mouseMove(dragged, mouse(450, 100))
+      fireEvent.mouseUp(dragged, mouse(450, 100))
+      expect(api.tickets.move).toHaveBeenCalledWith(
+        project.id,
+        'octo/shop#1',
+        'inProgress',
+        undefined
+      )
+      await new Promise((r) => setTimeout(r, 50))
+    })
+
+    it("doesn't drag a card from its note with the mouse or a finger", async () => {
+      renderBoard(boardView({ tickets: [ticket(1)] }))
+      await userEvent.click(within(card('Ticket 1')).getByRole('button', { name: 'Start with…' }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Start with note' }))
+      const note = screen.getByRole('textbox', { name: 'Note for this session' })
+      fireEvent.mouseDown(note, mouse(10, 10))
+      fireEvent.mouseMove(note, mouse(20, 20))
+      fireEvent.mouseMove(note, mouse(450, 100))
+      fireEvent.mouseUp(note, mouse(450, 100))
+      vi.useFakeTimers()
+      try {
+        fireEvent.touchStart(note, touch(10, 10))
+        act(() => {
+          vi.advanceTimersByTime(300)
+        })
+        fireEvent.touchMove(note, touch(450, 100))
+        fireEvent.touchEnd(note, touch(450, 100))
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(api.tickets.move).not.toHaveBeenCalled()
+      expect(within(column('To do')).getByText('Ticket 1')).toBeInTheDocument()
+    })
+  })
+
+  describe('on a phone', () => {
+    const motion = { reduced: false }
+    beforeEach(() => {
+      motion.reduced = false
+      web.on = true
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches:
+          query === '(max-width: 559px)' ||
+          (motion.reduced && query === '(prefers-reduced-motion: reduce)'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {}
+      }))
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    })
+    afterEach(() => {
+      web.on = false
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    const bar = (): HTMLElement => screen.getByRole('group', { name: 'Columns' })
+    const tab = (name: string): HTMLElement => within(bar()).getByRole('button', { name })
+    const pager = (): HTMLElement => column('To do').parentElement!
+    const three = (): BoardView =>
+      boardView({
+        tickets: [
+          ticket(1),
+          ticket(2, { status: 'In Progress' }),
+          ticket(3, { status: 'In Progress' })
+        ]
+      })
+    const mockBarRects = (): void =>
+      mockRects((el) => {
+        const i = [...bar().querySelectorAll('button')].indexOf(el as HTMLButtonElement)
+        return i < 0 ? new DOMRect() : new DOMRect(i * 130, 0, 130, 44)
+      })
+    const pressDrop = (dragged: HTMLElement, x: number, y = 20): void => {
+      vi.useFakeTimers()
+      try {
+        fireEvent.touchStart(dragged, touch(10, 300))
+        act(() => {
+          vi.advanceTimersByTime(250)
+        })
+        fireEvent.touchMove(dragged, touch(x, y))
+        fireEvent.touchEnd(dragged, touch(x, y))
+        act(() => {
+          vi.advanceTimersByTime(50)
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+
+    it('shows a 44 px column bar with each column and its count', () => {
+      renderBoard(three())
+      const buttons = within(bar()).getAllByRole('button')
+      expect(buttons.map((b) => b.textContent)).toEqual(['To do 1', 'In progress 2', 'Done 0'])
+      for (const b of buttons) expect(b).toHaveClass('h-11')
+    })
+
+    it('opens on In progress', () => {
+      const scrollTo = vi.spyOn(Element.prototype, 'scrollTo')
+      renderBoard(three())
+      expect(tab('In progress 2')).toHaveAttribute('aria-current', 'true')
+      expect(tab('To do 1')).not.toHaveAttribute('aria-current')
+      expect(scrollTo).toHaveBeenCalledWith({ left: 390, behavior: 'instant' })
+    })
+
+    it('scrolls to a column when you tap it and marks it current', async () => {
+      const scrollTo = vi.spyOn(Element.prototype, 'scrollTo')
+      renderBoard(three())
+      await userEvent.click(tab('Done 0'))
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 780, behavior: 'smooth' })
+      expect(tab('Done 0')).toHaveAttribute('aria-current', 'true')
+      expect(tab('In progress 2')).not.toHaveAttribute('aria-current')
+    })
+
+    it('jumps without motion under reduced motion', async () => {
+      motion.reduced = true
+      const scrollTo = vi.spyOn(Element.prototype, 'scrollTo')
+      renderBoard(three())
+      await userEvent.click(tab('To do 1'))
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'auto' })
+    })
+
+    it('marks the page you scroll to', () => {
+      renderBoard(three())
+      Object.defineProperty(pager(), 'scrollLeft', { value: 770, configurable: true })
+      fireEvent.scroll(pager())
+      expect(tab('Done 0')).toHaveAttribute('aria-current', 'true')
+      Object.defineProperty(pager(), 'scrollLeft', { value: 10 })
+      fireEvent.scroll(pager())
+      expect(tab('To do 1')).toHaveAttribute('aria-current', 'true')
+    })
+
+    it('shows each column as a full-width page with its cards, without a heading', () => {
+      renderBoard(three())
+      expect(within(column('In progress')).getByText('Ticket 2')).toBeInTheDocument()
+      for (const name of titles) expect(column(name)).toHaveClass('w-full', 'snap-start')
+      expect(pager()).toHaveClass('snap-x', 'snap-mandatory', 'overflow-x-auto')
+      expect(screen.queryByRole('heading', { name: /^To do/ })).toBeNull()
+    })
+
+    it('moves a card dropped on a column bar button through the same move as the desk', () => {
+      vi.mocked(api.tickets.move).mockReturnValue(new Promise(() => {}))
+      renderBoard(three())
+      mockBarRects()
+      pressDrop(card('Ticket 1'), 300)
+      expect(api.tickets.move).toHaveBeenCalledWith(project.id, 'octo/shop#1', 'done', undefined)
+      expect(within(column('Done')).getByText('Ticket 1')).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent('Moved #1 to Done.')
+    })
+
+    it('starts a drag only after a 250 ms press', () => {
+      renderBoard(three())
+      mockBarRects()
+      vi.useFakeTimers()
+      try {
+        const dragged = card('Ticket 1')
+        fireEvent.touchStart(dragged, touch(10, 300))
+        act(() => {
+          vi.advanceTimersByTime(200)
+        })
+        fireEvent.touchMove(dragged, touch(300, 20))
+        fireEvent.touchEnd(dragged, touch(300, 20))
+        act(() => {
+          vi.advanceTimersByTime(100)
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(api.tickets.move).not.toHaveBeenCalled()
+    })
+
+    it('keeps the list view as its groups at full width, with no column bar', async () => {
+      localStorage.setItem(
+        'boardLayout:p1',
+        JSON.stringify({ view: 'list', collapsed: [], lanes: [] })
+      )
+      renderBoard(three())
+      expect(screen.queryByRole('group', { name: 'Columns' })).toBeNull()
+      expect(within(column('In progress')).getByText('Ticket 2')).toBeInTheDocument()
+      expect(column('To do')).not.toHaveClass('snap-start')
+    })
+
+    describe('in swimlanes', () => {
+      const dana = { id: 'U_dana', login: 'dana', name: 'Dana Whitfield' }
+      const team = (): BoardView =>
+        boardView({
+          tickets: [
+            ticket(1, { assignees: [dana] }),
+            ticket(2, { status: 'In Progress', assignees: [dana] }),
+            ticket(3, { status: 'Done' })
+          ]
+        })
+      beforeEach(() =>
+        localStorage.setItem(
+          'boardDisplay:p1',
+          JSON.stringify({ group: 'assignee', order: 'manual', dir: 'asc' })
+        )
+      )
+
+      it("stacks the lanes inside each column's page", () => {
+        renderBoard(team())
+        const todo = column('To do')
+        expect(todo).toHaveClass('w-full', 'snap-start')
+        expect(
+          within(todo)
+            .getAllByRole('region')
+            .map((r) => r.getAttribute('aria-label'))
+        ).toEqual(['Dana Whitfield', 'Dana Whitfield, To do', 'No assignee', 'No assignee, To do'])
+        expect(within(column('Done')).getByText('Ticket 3')).toBeInTheDocument()
+        expect(
+          within(bar())
+            .getAllByRole('button')
+            .map((b) => b.textContent)
+        ).toEqual(['To do 1', 'In progress 1', 'Done 1'])
+      })
+
+      it("focuses a collapsed lane's header on the page you see after a drop on its count", async () => {
+        vi.mocked(api.tickets.move).mockReturnValue(new Promise(() => {}))
+        renderBoard(team())
+        const page = column('In progress')
+        await userEvent.click(within(page).getByRole('button', { name: /^No assignee/ }))
+        mockRects((el) =>
+          el === page.querySelector('[data-slot="lane-count"]')
+            ? new DOMRect(0, 400, 100, 28)
+            : new DOMRect()
+        )
+        pressDrop(within(page).getByRole('group', { name: '#2 Ticket 2' }), 50, 410)
+        expect(api.tickets.move).toHaveBeenCalledWith(project.id, 'octo/shop#2', 'inProgress', {
+          from: 'U_dana',
+          to: null
+        })
+        await vi.waitFor(() =>
+          expect(within(page).getByRole('button', { name: /^No assignee/ })).toHaveFocus()
+        )
+      })
+
+      it('moves a card dropped on a column bar button within its lane', () => {
+        vi.mocked(api.tickets.move).mockReturnValue(new Promise(() => {}))
+        renderBoard(team())
+        mockBarRects()
+        pressDrop(within(column('To do')).getByRole('group', { name: '#1 Ticket 1' }), 300)
+        expect(api.tickets.move).toHaveBeenCalledWith(project.id, 'octo/shop#1', 'done', undefined)
+      })
+
+      it('moves a card dropped on a column bar button within its parent lane', () => {
+        localStorage.setItem(
+          'boardDisplay:p1',
+          JSON.stringify({ group: 'parent', order: 'manual', dir: 'asc' })
+        )
+        vi.mocked(api.tickets.move).mockReturnValue(new Promise(() => {}))
+        renderBoard(
+          boardView({
+            tickets: [
+              ticket(1, { subIssues: { completed: 0, total: 1, items: [] } }),
+              ticket(2, {
+                status: 'In Progress',
+                parent: {
+                  key: 'octo/shop#1',
+                  number: 1,
+                  title: 'Ticket 1',
+                  repo: 'octo/shop',
+                  url: 'https://github.com/octo/shop/issues/1',
+                  column: 'todo'
+                }
+              })
+            ]
+          })
+        )
+        mockBarRects()
+        pressDrop(within(column('In progress')).getByRole('group', { name: '#2 Ticket 2' }), 300)
+        expect(api.tickets.move).toHaveBeenCalledWith(project.id, 'octo/shop#2', 'done', undefined)
+      })
+    })
+  })
 })
+
+function touch(clientX: number, clientY: number): TouchEventInit {
+  const at = [{ clientX, clientY }] as unknown as Touch[]
+  return { touches: at, changedTouches: at }
+}

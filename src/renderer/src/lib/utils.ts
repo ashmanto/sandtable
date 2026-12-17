@@ -9,6 +9,9 @@ export function cn(...inputs: ClassValue[]): string {
 /** Keeps an event from reaching the card or row around it. */
 export const stop = (e: React.SyntheticEvent): void => e.stopPropagation()
 
+/** Handlers that keep a press from starting a drag of the card around it, by pointer, mouse, or touch. */
+export const noDrag = { onPointerDown: stop, onMouseDown: stop, onTouchStart: stop }
+
 /** The ID of the option at `at` in the listbox whose ID is `list`. */
 export const optionId = (list: string, at: number): string => `${list}-${at}`
 
