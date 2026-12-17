@@ -112,6 +112,62 @@ describe('ensureWorktree', () => {
     expect(git(result.path, 'rev-parse', 'HEAD')).toBe(ahead)
   })
 
+  const lockRace = {
+    stdout: '',
+    stderr:
+      "error: cannot lock ref 'refs/remotes/origin/main': is at 1e30431cbd93271e00fb3f54f71c34ff28224e07 but expected 7acfb881f4f07d5bc5d169d92b831dca1e42f981",
+    code: 1
+  }
+  const fetchCalls = (): number =>
+    vi.mocked(run).mock.calls.filter((c) => c[1].includes('fetch')).length
+
+  it('fetches again when another fetch moved the ref first', async () => {
+    const ahead = pushToOrigin()
+    const real = (await vi.importActual<typeof import('../env/tools')>('../env/tools')).run
+    let first = true
+    vi.mocked(run).mockImplementation(async (...a) => {
+      if (first && a[1].includes('fetch')) {
+        first = false
+        return lockRace
+      }
+      return real(...a)
+    })
+    const result = await ensureWorktree(repo, '12-race').finally(() =>
+      vi.mocked(run).mockImplementation(real)
+    )
+    expect(result.fetchError).toBeUndefined()
+    expect(fetchCalls()).toBe(2)
+    expect(git(result.path, 'rev-parse', 'HEAD')).toBe(ahead)
+  })
+
+  it('reports the second error when the fetch races twice', async () => {
+    const real = (await vi.importActual<typeof import('../env/tools')>('../env/tools')).run
+    vi.mocked(run).mockImplementation(async (...a) =>
+      a[1].includes('fetch') ? lockRace : real(...a)
+    )
+    const result = await ensureWorktree(repo, '13-race').finally(() =>
+      vi.mocked(run).mockImplementation(real)
+    )
+    expect(result.fetchError).toMatch(/cannot lock ref .* but expected/)
+    expect(fetchCalls()).toBe(2)
+  })
+
+  it("doesn't fetch again when a stale lock file blocks the ref", async () => {
+    const real = (await vi.importActual<typeof import('../env/tools')>('../env/tools')).run
+    const stale = {
+      stdout: '',
+      stderr:
+        "error: cannot lock ref 'refs/remotes/origin/main': Unable to create '/x/.git/refs/remotes/origin/main.lock': File exists.",
+      code: 1
+    }
+    vi.mocked(run).mockImplementation(async (...a) => (a[1].includes('fetch') ? stale : real(...a)))
+    const result = await ensureWorktree(repo, '14-stale').finally(() =>
+      vi.mocked(run).mockImplementation(real)
+    )
+    expect(result.fetchError).toMatch(/File exists/)
+    expect(fetchCalls()).toBe(1)
+  })
+
   it('runs one fetch at a time per repo', async () => {
     const real = (await vi.importActual<typeof import('../env/tools')>('../env/tools')).run
     let inFlight = 0
@@ -138,6 +194,7 @@ describe('ensureWorktree', () => {
     git(repo, 'remote', 'set-url', 'origin', path.join(root, 'missing.git'))
     const result = await ensureWorktree(repo, '10-offline')
     expect(result.fetchError).toMatch(/does not appear to be a git repository/)
+    expect(fetchCalls()).toBe(1)
     expect(git(result.path, 'rev-parse', 'HEAD')).toBe(git(repo, 'rev-parse', 'origin/main'))
   })
 

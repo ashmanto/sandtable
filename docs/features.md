@@ -451,7 +451,8 @@ refusal, a notification title, or a format example.
 - Each extra repo gets a worktree on the same branch and is added with `--add-dir`, and
   **Resume** reopens them all.
 - Before it makes a branch, Sandtable fetches the repo's default branch from GitHub, so the branch
-  starts from the latest code.
+  starts from the latest code. If another fetch of the same repo updates the default branch at the
+  same moment, Sandtable tries once more before it warns.
 - If the fetch fails, for example when you're offline, the branch starts from your local copy, and
   the card and the ticket view say why while the session runs.
 - If the repo has no `origin/HEAD` that `git remote set-head origin --auto` can recover, the
