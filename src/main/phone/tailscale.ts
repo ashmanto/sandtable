@@ -72,31 +72,43 @@ export function phoneAccess(deps: {
 } {
   const queue = serial()
   let found: Found = { installed: false, signedIn: false, https: false }
+  let host: string | undefined
   let port: number | undefined
-  let serving = false
+  let served: { bin: string; host?: string } | undefined
   let serveError: string | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
 
-  const open = async (): Promise<void> => {
-    port ??= await deps.server.listen()
+  const read = async (): Promise<void> => {
     found = await tailscaleState(deps.run, deps.bins)
-    if (serving || !found.bin || !found.signedIn || !found.https) return
-    serveError = await serveOn(deps.run, found.bin, port)
-    serving = !serveError
+    host = found.host ?? host
   }
-  const stop = async (): Promise<void> => {
-    if (serving && found.bin) await serveOff(deps.run, found.bin)
-    serving = false
+  const open = async (): Promise<void> => {
+    clearTimeout(retry)
+    serveError = undefined
+    port ??= await deps.server.listen()
+    await read()
+    if (!served && found.bin && found.signedIn && found.https) {
+      serveError = await serveOn(deps.run, found.bin, port)
+      if (!serveError) served = { bin: found.bin, host: found.host }
+    }
+    if (!served) retry = setTimeout(() => void queue(openIfOn), 60_000).unref()
+  }
+  const openIfOn = async (): Promise<void> => (deps.on() ? open() : undefined)
+  const unserve = async (): Promise<void> => {
+    clearTimeout(retry)
+    if (served) await serveOff(deps.run, served.bin)
+    served = undefined
   }
 
   return {
-    start: () => queue(async () => (deps.on() ? open() : undefined)),
+    start: () => queue(openIfOn),
     setOn: (on) =>
       queue(async () => {
         if (on) {
           deps.save(true)
           return open()
         }
-        await stop()
+        await unserve()
         serveError = undefined
         if (port !== undefined) await deps.server.close()
         port = undefined
@@ -104,16 +116,20 @@ export function phoneAccess(deps: {
       }),
     status: () =>
       queue(async () => {
-        found = await tailscaleState(deps.run, deps.bins)
+        await read()
         const { bin: _, ...tailscale } = found
+        const name = served && (served.host ?? host)
         return {
           on: deps.on(),
           tailscale,
-          ...(serving && found.host && { address: `https://${found.host}:8443` }),
+          ...(name && { address: `https://${name}:8443` }),
           ...(serveError && { serveError })
         }
       }),
-    hosts: () => (found.host ? [found.host] : []),
-    stop
+    hosts: () => {
+      const name = served?.host ?? host
+      return name ? [name] : []
+    },
+    stop: () => queue(unserve)
   }
 }

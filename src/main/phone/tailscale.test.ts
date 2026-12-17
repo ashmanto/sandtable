@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, type Mock } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { RunFn } from '../env/tools'
 import { phoneAccess, serveOff, serveOn, tailscaleState } from './tailscale'
 
@@ -16,11 +16,11 @@ const status = (over: object = {}): string =>
 function fakeRun(
   answers: { installed?: string[]; status?: string; serve?: { stdout?: string; code: number } } = {}
 ): Mock<RunFn> & { calls: [string, string[]][] } {
-  const installed = answers.installed ?? BINS
   const calls: [string, string[]][] = []
   const run = vi.fn<RunFn>(async (file, args) => {
     calls.push([file, args])
-    if (!installed.includes(file)) return { stdout: '', stderr: `spawn ${file} ENOENT`, code: -1 }
+    if (!(answers.installed ?? BINS).includes(file))
+      return { stdout: '', stderr: `spawn ${file} ENOENT`, code: -1 }
     if (args[0] === 'status') return { stdout: answers.status ?? status(), stderr: '', code: 0 }
     return { stdout: '', stderr: '', ...answers.serve, code: answers.serve?.code ?? 0 }
   })
@@ -213,5 +213,73 @@ describe('phoneAccess', () => {
     await phone.setOn(true)
     await phone.stop()
     expect(serves(run).at(-1)).toEqual(['serve', '--https=8443', 'off'])
+  })
+
+  it('keeps answering the served name and turns serve off after a failed read', async () => {
+    const answers: Parameters<typeof fakeRun>[0] = {}
+    const run = fakeRun(answers)
+    const { phone } = access(run)
+    await phone.setOn(true)
+    answers.status = 'failed to connect to local tailscaled'
+    await phone.status()
+    expect(phone.hosts()).toEqual(['mac.tail1234.ts.net'])
+    answers.installed = []
+    await phone.status()
+    expect(phone.hosts()).toEqual(['mac.tail1234.ts.net'])
+    await phone.setOn(false)
+    expect(run.calls.at(-1)).toEqual(['tailscale', ['serve', '--https=8443', 'off']])
+  })
+
+  it('stop waits for a serve in progress, then turns it off', async () => {
+    const base = fakeRun()
+    let release = (): void => undefined
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const run: RunFn = async (file, args) => {
+      if (args[1] === '--bg') await gate
+      return base(file, args)
+    }
+    const { phone } = access(run)
+    const on = phone.setOn(true)
+    await vi.waitFor(() => expect(base.calls.at(-1)?.[1][0]).toBe('status'))
+    const stopped = phone.stop()
+    release()
+    await Promise.all([on, stopped])
+    expect(serves(base).at(-1)).toEqual(['serve', '--https=8443', 'off'])
+  })
+
+  describe('retrying serve', () => {
+    afterEach(() => void vi.useRealTimers())
+
+    it('retries every minute while on and not served, clearing a stale error', async () => {
+      vi.useFakeTimers()
+      const answers: Parameters<typeof fakeRun>[0] = {
+        serve: { stdout: 'Serve is not enabled on your tailnet.', code: 1 }
+      }
+      const run = fakeRun(answers)
+      const { phone } = access(run, true, 5123)
+      await phone.start()
+      expect((await phone.status()).serveError).toBe('Serve is not enabled on your tailnet.')
+      answers.status = status({ BackendState: 'NeedsLogin' })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(await phone.status()).not.toHaveProperty('serveError')
+      answers.status = undefined
+      answers.serve = undefined
+      run.calls.length = 0
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(serves(run)).toEqual([['serve', '--bg', '--https=8443', 'http://127.0.0.1:5123']])
+      expect((await phone.status()).address).toBe('https://mac.tail1234.ts.net:8443')
+    })
+
+    it('stops retrying once turned off', async () => {
+      vi.useFakeTimers()
+      const run = fakeRun({ status: status({ BackendState: 'NeedsLogin' }) })
+      const { phone, server } = access(run, true)
+      await phone.start()
+      await phone.setOn(false)
+      run.calls.length = 0
+      await vi.advanceTimersByTimeAsync(180_000)
+      expect(run.calls).toEqual([])
+      expect(server.listen).toHaveBeenCalledTimes(1)
+    })
   })
 })
