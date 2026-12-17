@@ -648,7 +648,12 @@ async function start(): Promise<void> {
   access = phoneAccess({
     server: phone,
     run: (file, args) => run(file, args, { ...process.env, PATH: toolsPath }, 10_000),
-    bins: ['tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale'],
+    bins: [
+      'tailscale',
+      ...(process.env.SANDTABLE_TOOLS_PATH
+        ? []
+        : ['/Applications/Tailscale.app/Contents/MacOS/Tailscale'])
+    ],
     on: () => phoneSetting.on,
     save: (on) => {
       phoneSetting = { ...phoneSetting, on }

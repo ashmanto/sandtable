@@ -20,6 +20,8 @@ import { LeftoverList } from './LeftoverList'
 import { CommandBox } from './SetupGuide'
 import { Problem } from './StepFlow'
 import { SettingSwitch } from './SettingSwitch'
+import { card, Row } from './SettingRow'
+import { PhoneAccess } from './PhoneAccess'
 import { Segmented } from './Segmented'
 import { BackView } from './ViewHeader'
 
@@ -28,34 +30,6 @@ const themes: [Theme, string][] = [
   ['light', 'Light'],
   ['dark', 'Dark']
 ]
-
-const card = 'flex items-center gap-4 rounded-card bg-card p-4'
-
-function Row({
-  id,
-  label,
-  help,
-  children
-}: {
-  id: string
-  label: string
-  help?: React.ReactNode
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div className={card}>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <label htmlFor={id}>{label}</label>
-        {help && (
-          <span id={`${id}-help`} className="text-xs text-fg-2">
-            {help}
-          </span>
-        )}
-      </span>
-      {children}
-    </div>
-  )
-}
 
 const SIGNED_IN = { true: 'Signed in', false: 'Not signed in', null: "Can't check" }
 
@@ -373,6 +347,10 @@ export function Settings({ onBack }: { onBack: () => void }): React.JSX.Element 
         <section className="m-6 flex max-w-130 flex-col gap-2">
           <h2 className="font-medium">Notifications</h2>
           <Notifications />
+        </section>
+        <section className="m-6 flex max-w-130 flex-col gap-2">
+          <h2 className="font-medium">Phone access</h2>
+          <PhoneAccess />
         </section>
       </div>
     </BackView>

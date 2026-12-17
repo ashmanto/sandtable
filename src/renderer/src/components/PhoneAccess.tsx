@@ -1,0 +1,191 @@
+import { useEffect, useState } from 'react'
+import { clock, shortTime } from '../../../shared/time'
+import type { PhoneDevice, PhoneStatus, TailscaleState } from '../../../shared/types'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { useRun } from '@/hooks/useRun'
+import { cn, textLink } from '@/lib/utils'
+import { isWeb } from '@/lib/webTransport'
+import { card, Row } from './SettingRow'
+import { CommandBox } from './SetupGuide'
+import { Problem, Spinner } from './StepFlow'
+
+type Device = Omit<PhoneDevice, 'hash'>
+type Code = { code: string; expiresAt: string; known: string[] }
+
+function TailscaleFix({ tailscale: t }: { tailscale: TailscaleState }): React.ReactNode {
+  if (!t.installed)
+    return (
+      <>
+        <p className="text-fg-2">Install Tailscale on your Mac and on your phone.</p>
+        <CommandBox command="brew install --cask tailscale" />
+      </>
+    )
+  if (t.error) return <Problem title={t.error} />
+  if (!t.signedIn) return <p className="text-fg-2">Open Tailscale and sign in.</p>
+  if (!t.https)
+    return (
+      <p className="text-fg-2">
+        Turn on MagicDNS and HTTPS Certificates in the{' '}
+        <a
+          href="https://login.tailscale.com/admin/dns"
+          target="_blank"
+          rel="noreferrer"
+          className={textLink}
+        >
+          Tailscale admin console
+        </a>
+        , under DNS.
+      </p>
+    )
+  return null
+}
+
+/** Settings' Phone access: the switch, Tailscale setup, pairing, and paired phones; on a phone, only the phones. */
+export function PhoneAccess(): React.JSX.Element {
+  const api = window.sandtable.phone
+  const web = isWeb()
+  const [status, setStatus] = useState<PhoneStatus | null>(null)
+  const [devices, setDevices] = useState<Device[]>([])
+  const [code, setCode] = useState<Code | null>(null)
+  const { error, pending, busy, run } = useRun()
+
+  useEffect(() => {
+    void run(async () => {
+      const [list, now] = await Promise.all([api.devices(), web ? null : api.status()])
+      setDevices(list)
+      setStatus(now)
+    })
+  }, [api, web, run])
+
+  useEffect(() => {
+    if (!code) return
+    const poll = setInterval(
+      () =>
+        void api.devices().then(
+          (list) => {
+            setDevices(list)
+            if (list.some((d) => !code.known.includes(d.id))) setCode(null)
+          },
+          () => {}
+        ),
+      3000
+    )
+    const expire = setTimeout(() => setCode(null), Date.parse(code.expiresAt) - Date.now())
+    return () => {
+      clearInterval(poll)
+      clearTimeout(expire)
+    }
+  }, [api, code])
+
+  const turn = (on: boolean): Promise<boolean> =>
+    run(async () => {
+      setStatus((s) => s && { ...s, on })
+      if (!on) setCode(null)
+      try {
+        await api.setOn(on)
+      } finally {
+        setStatus(await api.status())
+      }
+    })
+  const checkAgain = (): Promise<boolean> =>
+    run(async () => {
+      await api.setOn(true)
+      setStatus(await api.status())
+    }, 'check')
+  const pair = (): Promise<boolean> =>
+    run(async () => setCode({ ...(await api.newCode()), known: devices.map((d) => d.id) }))
+  const remove = (id: string): Promise<boolean> =>
+    run(async () => {
+      await api.removeDevice(id)
+      setDevices(await api.devices())
+    })
+
+  return (
+    <>
+      {status && (
+        <Row
+          id="phone-access"
+          label="Use Sandtable from your phone"
+          help="Reach this Mac's Sandtable from anywhere through Tailscale. Only phones you pair can use it."
+        >
+          <Switch
+            id="phone-access"
+            aria-describedby="phone-access-help"
+            checked={status.on}
+            disabled={pending}
+            onCheckedChange={(on) => void turn(on)}
+          />
+        </Row>
+      )}
+      {status?.on &&
+        (status.address ? (
+          <div className={cn(card, 'flex-col items-stretch gap-3')}>
+            <p className="text-fg-2">
+              Open this address on your phone, with Tailscale signed in to the same account.
+            </p>
+            <CommandBox command={status.address} />
+            {code ? (
+              <p role="status" className="flex items-baseline gap-3">
+                <span className="font-mono text-lg tracking-widest tabular-nums">{code.code}</span>
+                <span className="text-xs text-fg-2">Expires at {clock(code.expiresAt)}</span>
+              </p>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start"
+                disabled={pending}
+                onClick={() => void pair()}
+              >
+                Pair a phone
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className={cn(card, 'flex-col items-stretch gap-3')}>
+            <TailscaleFix tailscale={status.tailscale} />
+            {status.serveError && <Problem title={status.serveError} />}
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              disabled={pending}
+              onClick={() => void checkAgain()}
+            >
+              {busy === 'check' ? (
+                <>
+                  <Spinner />
+                  Checking…
+                </>
+              ) : (
+                'Check again'
+              )}
+            </Button>
+          </div>
+        ))}
+      {devices.map((d) => (
+        <div key={d.id} role="group" aria-label={d.name} className={card}>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate">{d.name}</span>
+            <span className="text-xs text-fg-2">
+              {d.lastSeen
+                ? `Last seen ${shortTime(d.lastSeen)}`
+                : `Paired ${shortTime(d.pairedAt)}`}
+            </span>
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`Remove ${d.name}`}
+            disabled={pending}
+            onClick={() => void remove(d.id)}
+          >
+            Remove
+          </Button>
+        </div>
+      ))}
+      {error && <Problem title={error} />}
+    </>
+  )
+}

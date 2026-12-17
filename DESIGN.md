@@ -2063,6 +2063,24 @@ them through Tailwind classes and never name a raw color.
   last row reads "Banners, alerts, and the lock screen are set in macOS." in `fg-2`, with an
   outline small **Open Notification Settings** button on the right. If System Settings doesn't open, its error shows under the rows
   in `danger` on `danger-soft`.
+- **Phone access** has a row in the **Sleep** style: **Use Sandtable from your phone**, with the
+  helper "Reach this Mac's Sandtable from anywhere through Tailscale. Only phones you pair can use
+  it." Its switch is off by default and disabled while a change saves.
+  - While it's on and Tailscale isn't ready, a `card` under it holds the first missing piece in
+    `fg-2`: "Install Tailscale on your Mac and on your phone." with the setup guide's command box
+    for `brew install --cask tailscale`; "Open Tailscale and sign in."; or "Turn on MagicDNS and
+    HTTPS Certificates in the Tailscale admin console, under DNS." with **Tailscale admin console**
+    as an `accent-bright` link to its DNS page. A Tailscale or `tailscale serve` error shows in
+    `danger` on `danger-soft` instead. An outline small **Check again** ends the card, reading
+    "Checking…" with a spinner while it runs.
+  - When it's ready, the card reads "Open this address on your phone, with Tailscale signed in to
+    the same account." in `fg-2`, then the address in the command box, then an outline small
+    **Pair a phone**. The code takes the button's place: 18 px monospace digits with wide tracking,
+    then "Expires at 14:32" in 11 px `fg-2`, announced as a status.
+  - Each paired phone is its own `card`, in the **Claude Code accounts** style: the name in `fg`,
+    "Last seen Oct 25, 14:32" (or "Paired …" before its first visit) in 11 px `fg-2` under it,
+    and an outline small **Remove**. A failed call shows in `danger` on `danger-soft` under them.
+  - On the phone the section holds only the paired phones.
 
 ## Usage
 

@@ -63,6 +63,7 @@ The following list is an overview. For the full list, see [What works today](doc
 - A **Usage** page with token use, estimated API cost, and ticket throughput by week, and live
   token use for running sessions.
 - Remote Control, so you can use a session from claude.ai or the Claude app.
+- Phone access: pair your phone and use Sandtable from it, anywhere, over Tailscale.
 - Light and dark modes.
 
 ## Screenshots
@@ -105,6 +106,8 @@ ticket drafting, are in [the screenshots folder](docs/screenshots).
   CLI (`brew tap atlassian/homebrew-acli && brew install acli`), signed in with
   `acli jira auth login --web`.
 - For Remote Control: `claude` signed in with a claude.ai subscription, not an API key.
+- For phone access (optional): Tailscale on the Mac and the phone, signed in to the same
+  tailnet, with MagicDNS and HTTPS Certificates on.
 - For a Claude Code account other than **Default**, or when `CLAUDE_CONFIG_DIR` is set: tmux 3.2
   or later.
 

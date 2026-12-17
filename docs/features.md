@@ -1553,6 +1553,7 @@ refusal, a notification title, or a format example.
 - **Back** returns you to where you were, and choosing anything else in the sidebar also leaves
   it.
 - **Remote Control** has its own section; see [Remote Control](#remote-control).
+- **Phone access** has its own section; see [Phone access](#phone-access).
 
 ### Appearance
 
@@ -1633,6 +1634,22 @@ refusal, a notification title, or a format example.
   or error shows on its row and doesn't stop the rest.
 - While any leftover exists, the board header shows **To clean up** with the count. It opens the
   same list for every project in a panel, which can't close while a cleanup runs.
+
+## Phone access
+
+- **Use Sandtable from your phone** in **Settings > Phone access** (off by default) serves
+  Sandtable to your phone through `tailscale serve`, at `https://<mac>.<tailnet>.ts.net:8443`.
+  Sandtable remembers the setting and serves again at each launch.
+- While it's on and Tailscale isn't ready, Settings names the first missing piece: Tailscale not
+  installed (with `brew install --cask tailscale` and **Copy**), not signed in, or MagicDNS and
+  HTTPS Certificates off (with a link to the admin console's DNS page). **Check again** retries.
+- When it's ready, Settings shows the address with **Copy**. **Pair a phone** shows a 6-digit
+  one-time code that expires after 10 minutes; the phone asks for it once, and the code goes away
+  when a phone pairs or it expires.
+- Settings lists each paired phone with when it was last seen. **Remove** unpairs it at once, from
+  the Mac or from a phone, and that phone asks for a new code.
+- A paired phone gets the same app as the Mac window, live. Calls that need the Mac, such as
+  choosing a folder or turning phone access on, answer "This works only on your Mac."
 
 ## Setup guide
 
