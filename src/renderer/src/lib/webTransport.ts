@@ -1,0 +1,49 @@
+import type { Transport } from '../../../shared/bridge'
+
+let web = false
+
+/** Whether the app runs in a browser over the web transport, not in Sandtable's window. */
+export const isWeb = (): boolean => web
+
+/** A transport that posts each call to `/api/<channel>` and reads pushes from one event stream. */
+export function webTransport(
+  fetchFn: typeof fetch = fetch,
+  events: () => EventSource = () => new EventSource('/api/events')
+): Transport & { onUnauthorized(cb: () => void): void } {
+  web = true
+  let unauthorized = (): void => {}
+  const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
+  let stream: EventSource | undefined
+
+  const post = async (channel: string, args: unknown[]): Promise<unknown> => {
+    const res = await fetchFn(`/api/${channel}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ args })
+    })
+    const body = (await res.json().catch(() => ({}))) as { value?: unknown; error?: string }
+    if (res.status === 401) unauthorized()
+    if (!res.ok) throw new Error(body.error ?? `Request failed: ${res.status}`)
+    return body.value
+  }
+
+  return {
+    invoke: post,
+    send: (channel, args) => void post(channel, args).catch(() => {}),
+    listen: (channel, cb) => {
+      if (!stream) {
+        stream = events()
+        stream.onmessage = (e) => {
+          const msg = JSON.parse(e.data) as { channel: string; args: unknown[] }
+          listeners.get(msg.channel)?.forEach((fn) => fn(...msg.args))
+        }
+      }
+      const set = listeners.get(channel) ?? new Set()
+      listeners.set(channel, set.add(cb))
+      return () => void set.delete(cb)
+    },
+    onUnauthorized: (cb) => {
+      unauthorized = cb
+    }
+  }
+}

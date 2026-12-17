@@ -39,7 +39,8 @@ make install                     # on master: pull, build the app, run the pre-p
   (`sync.ts`), session launch and the start flow (`launch.ts`), project and account saving
   (`projects.ts`), and Autopilot's starts and post-merge cleanup (`autopilot.ts`) as modules, and
   `channels.ts` maps each IPC channel to its method.
-- `src/preload/`: exposes `src/shared/api.ts` to the renderer as `window.sandtable`.
+- `src/preload/`: exposes `src/shared/api.ts` to the renderer as `window.sandtable`, built by
+  `buildApi` in `src/shared/bridge.ts` over an IPC transport.
 - `src/renderer/`: the React UI. It talks to the main process only through `window.sandtable`.
 - `src/shared/`: types and pure helpers used by both sides.
 
