@@ -1,0 +1,169 @@
+import { randomUUID } from 'crypto'
+import { readFile } from 'fs/promises'
+import { createServer, type IncomingMessage, type ServerResponse } from 'http'
+import type { AddressInfo } from 'net'
+import { extname, join, sep } from 'path'
+import {
+  SIDEBAR_WIDTH,
+  type Handlers,
+  type PushArgs,
+  type PushChannel,
+  type WindowFrame
+} from '../../shared/api'
+import { callHandler } from '../ipc'
+import type { Terminals } from '../terminal'
+
+type PhoneAuth = { deviceOf(cookieHeader?: string): unknown }
+
+/** Calls that open something on the Mac, so a phone is refused them. */
+export const MAC_ONLY: ReadonlySet<string> = new Set([
+  'projects.pickFolder',
+  'projects.pickEditor',
+  'sessions.openFolder',
+  'app.openNotificationSettings'
+])
+
+/** Calls that would overwrite the desk's last view or sidebar, so a phone's are dropped. */
+export const IGNORED_ON_PHONE: ReadonlySet<string> = new Set([
+  'app.saveView',
+  'app.setSidebarHidden',
+  'app.setSidebarWidth'
+])
+
+const DESK_ONLY_PUSHES: ReadonlySet<string> = new Set(['app.onFrame', 'app.onSwipe'])
+
+const PHONE_FRAME: WindowFrame = {
+  fullScreen: true,
+  sidebarHidden: true,
+  sidebarWidth: SIDEBAR_WIDTH.default
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2'
+}
+
+const json = (res: ServerResponse, status: number, body: unknown): void =>
+  void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+
+const readBody = async (req: IncomingMessage): Promise<string> => {
+  const chunks: Buffer[] = []
+  for await (const chunk of req) chunks.push(chunk as Buffer)
+  return Buffer.concat(chunks).toString()
+}
+
+/** The phone's HTTP server on 127.0.0.1: the built renderer, `POST /api/<channel>`, and pushes on `GET /api/events`. */
+export function createPhoneServer(deps: {
+  handlers: Handlers
+  waiting: Set<string>
+  ready: Promise<void>
+  rendererDir: string
+  newTerminals: (send: (id: string, data: string) => void) => Terminals
+  auth: PhoneAuth
+}): {
+  listen(): Promise<number>
+  close(): Promise<void>
+  push<C extends PushChannel>(channel: C, ...args: PushArgs<C>): void
+} {
+  const clients = new Map<string, { stream: ServerResponse; handlers: Handlers }>()
+  const write = (res: ServerResponse, message: unknown): void =>
+    void res.write(`data: ${JSON.stringify(message)}\n\n`)
+
+  const serveFile = async (res: ServerResponse, path: string): Promise<void> => {
+    try {
+      const file = join(deps.rendererDir, decodeURIComponent(path === '/' ? '/index.html' : path))
+      if (!file.startsWith(deps.rendererDir + sep)) throw new Error('Outside the renderer')
+      const body = await readFile(file)
+      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
+      res.end(body)
+    } catch {
+      res.writeHead(404).end()
+    }
+  }
+
+  const openStream = (req: IncomingMessage, res: ServerResponse): void => {
+    const id = randomUUID()
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+    const terminals = deps.newTerminals((sessionId, data) =>
+      write(res, { channel: 'terminal.onData', args: [sessionId, data] })
+    )
+    clients.set(id, {
+      stream: res,
+      handlers: {
+        ...deps.handlers,
+        'terminal.open': terminals.open,
+        'terminal.write': terminals.write,
+        'terminal.resize': terminals.resize,
+        'terminal.close': terminals.close
+      }
+    })
+    req.on('close', () => {
+      clients.delete(id)
+      terminals.closeAll()
+    })
+    write(res, { client: id })
+  }
+
+  const answer = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    channel: string
+  ): Promise<void> => {
+    if (!Object.hasOwn(deps.handlers, channel))
+      return json(res, 404, { error: `Unknown call ${channel}` })
+    if (MAC_ONLY.has(channel)) return json(res, 400, { error: 'This works only on your Mac.' })
+    if (IGNORED_ON_PHONE.has(channel)) return void res.writeHead(204).end()
+    if (channel === 'app.frame') return json(res, 200, { value: PHONE_FRAME })
+    const header = req.headers['x-sandtable-client']
+    const client = typeof header === 'string' ? clients.get(header) : undefined
+    if (channel.startsWith('terminal.') && !client)
+      return json(res, 400, { error: 'Open the event stream before the terminal.' })
+    try {
+      const { args = [] } = JSON.parse(await readBody(req)) as { args?: unknown }
+      if (!Array.isArray(args)) throw new Error('The call needs an args list.')
+      const handlers = client?.handlers ?? deps.handlers
+      const value = await callHandler(
+        { handlers, waiting: deps.waiting },
+        channel,
+        args,
+        deps.ready
+      )
+      json(res, 200, { value })
+    } catch (err) {
+      json(res, 400, { error: (err as Error).message })
+    }
+  }
+
+  const server = createServer((req, res) => {
+    const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
+    if (!path.startsWith('/api/')) return void serveFile(res, path)
+    if (deps.auth.deviceOf(req.headers.cookie) === undefined)
+      return json(res, 401, { error: "This phone isn't paired." })
+    if (path === '/api/events' && req.method === 'GET') return openStream(req, res)
+    if (req.method !== 'POST') return json(res, 405, { error: 'Use POST.' })
+    void answer(req, res, path.slice('/api/'.length))
+  })
+
+  return {
+    listen: () =>
+      new Promise((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port))
+      }),
+    close: () =>
+      new Promise((resolve) => {
+        server.closeAllConnections()
+        server.close(() => resolve())
+      }),
+    push: (channel, ...args) => {
+      if (DESK_ONLY_PUSHES.has(channel)) return
+      for (const { stream } of clients.values()) write(stream, { channel, args })
+    }
+  }
+}

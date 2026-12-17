@@ -33,11 +33,11 @@ describe('webTransport', () => {
 
   it('posts a send without waiting for it', () => {
     const fetchFn = vi.fn(async () => reply(200, {}))
-    webTransport(fetchFn as typeof fetch).send('terminal.write', ['s1', 'ls'])
-    expect(fetchFn).toHaveBeenCalledWith('/api/terminal.write', {
+    webTransport(fetchFn as typeof fetch).send('app.saveDraft', ['s1', { text: 'ls' }])
+    expect(fetchFn).toHaveBeenCalledWith('/api/app.saveDraft', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: '{"args":["s1","ls"]}'
+      body: '{"args":["s1",{"text":"ls"}]}'
     })
   })
 
@@ -79,5 +79,72 @@ describe('webTransport', () => {
     stream.emit({ channel: 'board.onChange', args: ['p2'] })
     expect(onBoard).toHaveBeenCalledTimes(1)
     expect(onBoard2).toHaveBeenCalledWith('p2')
+  })
+
+  it('calls onUnauthorized on a 401 to a send', async () => {
+    const t = webTransport(async () => reply(401, { error: 'Not paired' }))
+    const cb = vi.fn()
+    t.onUnauthorized(cb)
+    t.send('app.saveDraft', ['s1', { text: 'ls' }])
+    await vi.waitFor(() => expect(cb).toHaveBeenCalledOnce())
+  })
+
+  it('rejects with the status when the error body is not JSON', async () => {
+    const fetchFn = async (): Promise<Response> => new Response('Bad Gateway', { status: 502 })
+    await expect(webTransport(fetchFn).invoke('board.get', ['p1'])).rejects.toThrow(
+      'Request failed: 502'
+    )
+  })
+
+  it('ignores a pushed message without args', () => {
+    const stream = new FakeEvents()
+    const t = webTransport(fetch, () => stream as unknown as EventSource)
+    const onSettings = vi.fn()
+    t.listen('app.onSettings', onSettings)
+    stream.emit({ channel: 'app.onSettings' })
+    expect(onSettings).toHaveBeenCalledWith()
+  })
+
+  it('sends the client ID the event stream gave, and waits for it before a terminal call', async () => {
+    const stream = new FakeEvents()
+    const events = vi.fn(() => stream as unknown as EventSource)
+    const fetchFn = vi.fn(async () => reply(200, {}))
+    const t = webTransport(fetchFn as typeof fetch, events)
+    const onBoard = vi.fn()
+    t.listen('board.onChange', onBoard)
+
+    const open = t.invoke('terminal.open', ['s1', 80, 24])
+    await Promise.resolve()
+    expect(fetchFn).not.toHaveBeenCalled()
+    stream.emit({ client: 'c1' })
+    await open
+    expect(onBoard).not.toHaveBeenCalled()
+    expect(fetchFn).toHaveBeenCalledWith('/api/terminal.open', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-sandtable-client': 'c1' },
+      body: '{"args":["s1",80,24]}'
+    })
+    await t.invoke('board.get', ['p1'])
+    expect(fetchFn).toHaveBeenLastCalledWith('/api/board.get', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-sandtable-client': 'c1' },
+      body: '{"args":["p1"]}'
+    })
+    expect(events).toHaveBeenCalledOnce()
+  })
+
+  it('opens the event stream for a terminal call made before any listener', async () => {
+    const stream = new FakeEvents()
+    const events = vi.fn(() => stream as unknown as EventSource)
+    const fetchFn = vi.fn(async () => reply(200, {}))
+    const open = webTransport(fetchFn as typeof fetch, events).invoke('terminal.open', [
+      's1',
+      80,
+      24
+    ])
+    expect(events).toHaveBeenCalledOnce()
+    stream.emit({ client: 'c1' })
+    await open
+    expect(fetchFn).toHaveBeenCalledOnce()
   })
 })

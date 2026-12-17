@@ -14,11 +14,31 @@ export function webTransport(
   let unauthorized = (): void => {}
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
   let stream: EventSource | undefined
+  let client: string | undefined
+  let gotClient = (): void => {}
+  const clientKnown = new Promise<void>((resolve) => (gotClient = resolve))
+
+  const connect = (): void => {
+    if (stream) return
+    stream = events()
+    stream.onmessage = (e) => {
+      const msg = JSON.parse(e.data) as { client?: string; channel?: string; args?: unknown[] }
+      if (msg.client) return void ((client = msg.client), gotClient())
+      listeners.get(msg.channel ?? '')?.forEach((fn) => fn(...(msg.args ?? [])))
+    }
+  }
 
   const post = async (channel: string, args: unknown[]): Promise<unknown> => {
+    if (channel.startsWith('terminal.')) {
+      connect()
+      await clientKnown
+    }
     const res = await fetchFn(`/api/${channel}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(client ? { 'x-sandtable-client': client } : {})
+      },
       body: JSON.stringify({ args })
     })
     const body = (await res.json().catch(() => ({}))) as { value?: unknown; error?: string }
@@ -31,13 +51,7 @@ export function webTransport(
     invoke: post,
     send: (channel, args) => void post(channel, args).catch(() => {}),
     listen: (channel, cb) => {
-      if (!stream) {
-        stream = events()
-        stream.onmessage = (e) => {
-          const msg = JSON.parse(e.data) as { channel: string; args: unknown[] }
-          listeners.get(msg.channel)?.forEach((fn) => fn(...msg.args))
-        }
-      }
+      connect()
       const set = listeners.get(channel) ?? new Set()
       listeners.set(channel, set.add(cb))
       return () => void set.delete(cb)

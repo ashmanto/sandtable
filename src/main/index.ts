@@ -81,7 +81,8 @@ import {
 import { quitAfter } from './quit'
 import { createStore, serial } from './store'
 import { createSyncCache } from './syncCache'
-import { createTerminals } from './terminal'
+import { createPhoneServer } from './phone/server'
+import { createTerminals, type Terminals } from './terminal'
 import {
   loadSettings,
   limitAlerts,
@@ -96,8 +97,11 @@ let win: BrowserWindow | null = null
 let pendingOpen: LastView | 'settings' | null = null
 let rendererStarted = false
 let lastCrashReload = -Infinity
-const send = <C extends PushChannel>(channel: C, ...args: PushArgs<C>): void =>
+let phone: ReturnType<typeof createPhoneServer> | undefined
+const send = <C extends PushChannel>(channel: C, ...args: PushArgs<C>): void => {
   win?.webContents.send(channel, ...args)
+  if (channel !== 'terminal.onData') phone?.push(channel, ...args)
+}
 const notifications = new Set<Notification>()
 const dockBadge = createDockBadge((text) => app.dock?.setBadge(text))
 app.on('did-become-active', () => dockBadge.setActive(true))
@@ -224,12 +228,14 @@ async function start(): Promise<void> {
   const toolsPath = process.env.SANDTABLE_TOOLS_PATH ?? process.env.PATH ?? ''
   const tools = await findTools(toolsPath)
 
-  const terminals = createTerminals({
-    tmuxBin: tools.paths.tmux ?? 'tmux',
-    session: (id) => orch.session(id),
-    send: (id, data) => send('terminal.onData', id, data),
-    spawn
-  })
+  const newTerminals = (toRenderer: (id: string, data: string) => void): Terminals =>
+    createTerminals({
+      tmuxBin: tools.paths.tmux ?? 'tmux',
+      session: (id) => orch.session(id),
+      send: toRenderer,
+      spawn
+    })
+  const terminals = newTerminals((id, data) => send('terminal.onData', id, data))
   const dataDir = app.getPath('userData')
   const windowState = createWindowState(join(dataDir, 'window-state.json'))
   await windowState.load()
@@ -537,7 +543,7 @@ async function start(): Promise<void> {
     const res = await (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options))
     return res.canceled ? null : (res.filePaths[0] ?? null)
   }
-  registerIpc({
+  const handlers = registerIpc({
     orch,
     terminals,
     ready,
@@ -606,6 +612,13 @@ async function start(): Promise<void> {
       'app.draft': drafts.get,
       'app.saveDraft': drafts.save
     }
+  })
+  phone = createPhoneServer({
+    ...handlers,
+    ready,
+    rendererDir: join(__dirname, '../renderer'),
+    newTerminals,
+    auth: { deviceOf: () => ({}) }
   })
   openWindow()
 }

@@ -43,24 +43,45 @@ export const isMainFrame = (e: IpcMainInvokeEvent | IpcMainEvent): boolean =>
 export const reloadAfterCrash = (reason: string, lastReload: number, now: number): boolean =>
   reason !== 'clean-exit' && now - lastReload >= 10_000
 
-/** Registers the IPC handlers behind `window.sandtable`. */
+/** Every channel's handler, and the channels that wait for the store to load. */
+export function buildHandlers(deps: {
+  orch: Orchestrator
+  terminals: Terminals
+  app: AppHandlers
+}): { handlers: Handlers; waiting: Set<string> } {
+  const waiting = waitingHandlers(deps.orch, deps.terminals)
+  return { handlers: { ...waiting, ...deps.app }, waiting: new Set(Object.keys(waiting)) }
+}
+
+/** Runs a channel's handler with `args`, first waiting for `ready` on a waiting channel. */
+export async function callHandler(
+  h: { handlers: Handlers; waiting: Set<string> },
+  channel: string,
+  args: unknown[],
+  ready: Promise<void>
+): Promise<unknown> {
+  if (!Object.hasOwn(h.handlers, channel)) throw new Error(`Unknown call ${channel}`)
+  const fn = (h.handlers as Record<string, (...args: unknown[]) => unknown>)[channel]
+  if (h.waiting.has(channel)) await ready
+  return fn(...args)
+}
+
+/** Registers the IPC handlers behind `window.sandtable` and returns them for the phone server. */
 export function registerIpc(deps: {
   orch: Orchestrator
   terminals: Terminals
   ready: Promise<void>
   app: AppHandlers
-}): void {
-  const waiting = waitingHandlers(deps.orch, deps.terminals)
-  const handlers: Handlers = { ...waiting, ...deps.app }
-  for (const [channel, fn] of Object.entries(handlers) as [
+}): ReturnType<typeof buildHandlers> {
+  const h = buildHandlers(deps)
+  for (const [channel, fn] of Object.entries(h.handlers) as [
     keyof Handlers,
     (...args: unknown[]) => unknown
   ][]) {
-    const wait = channel in waiting
     if (channel in sends)
       ipcMain.on(channel, (e, ...args) => {
         if (!isMainFrame(e)) return
-        if (!wait) return void fn(...args)
+        if (!h.waiting.has(channel)) return void fn(...args)
         void deps.ready
           .then(
             () => fn(...args),
@@ -72,8 +93,8 @@ export function registerIpc(deps: {
       ipcMain.handle(channel, async (e, ...args) => {
         if (!isMainFrame(e))
           throw new Error(`Sandtable refused ${channel} from a frame other than its window`)
-        if (wait) await deps.ready
-        return fn(...args)
+        return callHandler(h, channel, args, deps.ready)
       })
   }
+  return h
 }

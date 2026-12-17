@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Orchestrator } from './orchestrator'
 import type { Terminals } from './terminal'
-import { isMainFrame, registerIpc, reloadAfterCrash, type AppHandlers } from './ipc'
+import {
+  buildHandlers,
+  callHandler,
+  isMainFrame,
+  registerIpc,
+  reloadAfterCrash,
+  type AppHandlers
+} from './ipc'
 
 type Listener = (
   event: { senderFrame: unknown; sender: { mainFrame: unknown } },
@@ -183,6 +190,43 @@ describe('registerIpc', () => {
     await new Promise((resolve) => setTimeout(resolve))
     for (const fn of [t.orch, t.terminals, t.app].flatMap(Object.values))
       expect(fn).not.toHaveBeenCalled()
+  })
+})
+
+describe('buildHandlers and callHandler', () => {
+  const build = (): ReturnType<typeof buildHandlers> & { orch: Orchestrator } => {
+    const orch = stubs<Orchestrator>()
+    return { orch, ...buildHandlers({ orch, terminals: stubs<Terminals>(), app: appHandlers() }) }
+  }
+
+  it('marks the store and terminal channels as waiting and the app ones not', () => {
+    const { waiting } = build()
+    expect(waiting.has('board.get')).toBe(true)
+    expect(waiting.has('terminal.open')).toBe(true)
+    expect(waiting.has('app.theme')).toBe(false)
+    expect(waiting.has('projects.pickFolder')).toBe(false)
+  })
+
+  it('waits for the store only on a waiting channel', async () => {
+    const h = build()
+    let loaded = (): void => undefined
+    const ready = new Promise<void>((resolve) => (loaded = resolve))
+    await expect(callHandler(h, 'app.theme', [], ready)).resolves.toBe('dark')
+    const board = callHandler(h, 'board.get', ['p1'], ready)
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(h.orch.getBoard).not.toHaveBeenCalled()
+    loaded()
+    await expect(board).resolves.toBe('getBoard')
+    expect(h.orch.getBoard).toHaveBeenCalledWith('p1')
+  })
+
+  it('rejects a channel it has no handler for', async () => {
+    await expect(callHandler(build(), 'nope.nothing', [], Promise.resolve())).rejects.toThrow(
+      'Unknown call nope.nothing'
+    )
+    await expect(callHandler(build(), 'toString', [], Promise.resolve())).rejects.toThrow(
+      'Unknown call toString'
+    )
   })
 })
 
