@@ -60,6 +60,7 @@ const start = async (
 ): Promise<{
   base: string
   push: ReturnType<typeof createPhoneServer>['push']
+  dropDevice: ReturnType<typeof createPhoneServer>['dropDevice']
   call: (channel: string, args: unknown[], headers?: Record<string, string>) => Promise<Response>
 }> => {
   const dir = await mkdtemp(join(tmpdir(), 'sandtable-phone-'))
@@ -83,6 +84,7 @@ const start = async (
   return {
     base,
     push: server.push,
+    dropDevice: server.dropDevice,
     call: (channel, args, headers = {}) =>
       fetch(`${base}/api/${channel}`, {
         method: 'POST',
@@ -93,10 +95,11 @@ const start = async (
 }
 
 const events = async (
-  base: string
+  base: string,
+  headers: Record<string, string> = {}
 ): Promise<{ client: string; next: () => Promise<string>; drop: () => void }> => {
   const abort = new AbortController()
-  const res = await fetch(`${base}/api/events`, { signal: abort.signal })
+  const res = await fetch(`${base}/api/events`, { signal: abort.signal, headers })
   expect(res.headers.get('content-type')).toBe('text/event-stream')
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
   let buffered = ''
@@ -347,5 +350,33 @@ describe('createPhoneServer', () => {
       names.push(auth.saved().at(-1)?.name)
     }
     expect(names).toEqual(['iPad', 'Phone'])
+  })
+
+  it("ends a removed device's event stream and leaves other devices' open", async () => {
+    const auth = realAuth()
+    const cookie = (): string => `sandtable_device=${auth.pair(auth.newCode().code, 'iPhone')}`
+    const kept = cookie()
+    const removed = cookie()
+    const { base, push, dropDevice } = await start({ auth })
+    const a = await events(base, { cookie: kept })
+    const b = await events(base, { cookie: removed })
+    const id = auth.saved()[1].id
+    auth.remove(id)
+    dropDevice(id)
+    await expect(b.next()).rejects.toThrow('The event stream ended')
+    push('board.onChange', 'p1')
+    expect(await a.next()).toBe('data: {"channel":"board.onChange","args":["p1"]}')
+  })
+
+  it('refuses a pairing request over 1 KB', async () => {
+    const auth = realAuth()
+    const { base } = await start({ auth })
+    const { code } = auth.newCode()
+    const res = await fetch(`${base}/pair`, {
+      method: 'POST',
+      body: JSON.stringify({ code, pad: 'x'.repeat(1024) })
+    })
+    expect(res.status).toBe(413)
+    expect(auth.saved()).toEqual([])
   })
 })

@@ -27,6 +27,7 @@ export function webTransport(
     stream.onerror = () => {
       if (stream?.readyState !== CLOSED) return
       stream = undefined
+      post('app.frame', []).catch(() => {})
       setTimeout(connect, 2000)
     }
     stream.onmessage = (e) => {

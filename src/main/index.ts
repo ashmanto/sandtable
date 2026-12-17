@@ -626,7 +626,10 @@ async function start(): Promise<void> {
       'app.saveDraft': drafts.save,
       'phone.newCode': phoneAuth.newCode,
       'phone.devices': () => phoneSetting.devices.map(({ hash: _, ...device }) => device),
-      'phone.removeDevice': phoneAuth.remove
+      'phone.removeDevice': (id) => {
+        phoneAuth.remove(id)
+        phone?.dropDevice(id)
+      }
     }
   })
   phone = createPhoneServer({

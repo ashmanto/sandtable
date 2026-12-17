@@ -203,6 +203,27 @@ describe('webTransport', () => {
     }
   })
 
+  it('shows pairing when the server ends the stream for good and the phone is no longer paired', async () => {
+    vi.useFakeTimers()
+    try {
+      const stream = new FakeEvents()
+      const fetchFn = vi.fn(async () => reply(401, { error: "This phone isn't paired." }))
+      const t = webTransport(fetchFn as typeof fetch, () => stream as unknown as EventSource)
+      const unauthorized = vi.fn()
+      t.onUnauthorized(unauthorized)
+      t.listen('board.onChange', vi.fn())
+      stream.emit({ client: 'c1' })
+      stream.readyState = 2
+      stream.onerror?.()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchFn).toHaveBeenCalledOnce()
+      expect(fetchFn).toHaveBeenCalledWith('/api/app.frame', expect.anything())
+      expect(unauthorized).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('reloads the page when a reconnected event stream gives a new client ID', () => {
     const stream = new FakeEvents()
     const reload = vi.fn()

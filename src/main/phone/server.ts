@@ -57,9 +57,16 @@ const TYPES: Record<string, string> = {
 const json = (res: ServerResponse, status: number, body: unknown): void =>
   void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 
-const readBody = async (req: IncomingMessage): Promise<string> => {
+const TOO_LARGE = new Error('The request is too large.')
+
+const readBody = async (req: IncomingMessage, limit = Infinity): Promise<string> => {
   const chunks: Buffer[] = []
-  for await (const chunk of req) chunks.push(chunk as Buffer)
+  let size = 0
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length
+    if (size > limit) throw TOO_LARGE
+    chunks.push(chunk as Buffer)
+  }
   return Buffer.concat(chunks).toString()
 }
 
@@ -90,8 +97,10 @@ export function createPhoneServer(deps: {
   listen(): Promise<number>
   close(): Promise<void>
   push<C extends PushChannel>(channel: C, ...args: PushArgs<C>): void
+  /** Ends the event streams, and with them the terminals, of a removed device. */
+  dropDevice(id: string): void
 } {
-  const clients = new Map<string, { stream: ServerResponse; handlers: Handlers }>()
+  const clients = new Map<string, { device: string; stream: ServerResponse; handlers: Handlers }>()
   let keepAlive: ReturnType<typeof setInterval> | undefined
   const write = (res: ServerResponse, message: unknown): void =>
     void res.write(`data: ${JSON.stringify(message)}\n\n`)
@@ -108,13 +117,14 @@ export function createPhoneServer(deps: {
     }
   }
 
-  const openStream = (res: ServerResponse): void => {
+  const openStream = (res: ServerResponse, device: string): void => {
     const id = randomUUID()
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
     const terminals = deps.newTerminals((sessionId, data) =>
       write(res, { channel: 'terminal.onData', args: [sessionId, data] })
     )
     clients.set(id, {
+      device,
       stream: res,
       handlers: { ...deps.handlers, ...terminalHandlers(terminals) }
     })
@@ -157,12 +167,13 @@ export function createPhoneServer(deps: {
 
   const pair = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
-      const { code } = JSON.parse(await readBody(req)) as { code?: unknown }
+      const { code } = JSON.parse(await readBody(req, 1024)) as { code?: unknown }
       const token =
         typeof code === 'string' && deps.auth.pair(code, deviceName(req.headers['user-agent']))
       if (!token) return json(res, 403, { error: "That code didn't work." })
       res.writeHead(204, { 'set-cookie': `sandtable_device=${token}; ${COOKIE}` }).end()
-    } catch {
+    } catch (err) {
+      if (err === TOO_LARGE) return json(res, 413, { error: TOO_LARGE.message })
       json(res, 400, { error: 'The pairing needs a code.' })
     }
   }
@@ -176,9 +187,9 @@ export function createPhoneServer(deps: {
     const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
     if (path === '/pair' && req.method === 'POST') return void pair(req, res)
     if (!path.startsWith('/api/')) return void serveFile(res, path)
-    if (deps.auth.deviceOf(req.headers.cookie) === undefined)
-      return json(res, 401, { error: "This phone isn't paired." })
-    if (path === '/api/events' && req.method === 'GET') return openStream(res)
+    const device = deps.auth.deviceOf(req.headers.cookie)
+    if (!device) return json(res, 401, { error: "This phone isn't paired." })
+    if (path === '/api/events' && req.method === 'GET') return openStream(res, device.id)
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST.' })
     void answer(req, res, path.slice('/api/'.length))
   })
@@ -203,6 +214,9 @@ export function createPhoneServer(deps: {
     push: (channel, ...args) => {
       if (DESK_ONLY_PUSHES.has(channel)) return
       for (const { stream } of clients.values()) write(stream, { channel, args })
+    },
+    dropDevice: (id) => {
+      for (const client of clients.values()) if (client.device === id) client.stream.end()
     }
   }
 }
