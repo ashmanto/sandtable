@@ -5,7 +5,9 @@ const reply = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 class FakeEvents {
+  readyState = 1
   onmessage: ((e: MessageEvent) => void) | null = null
+  onerror: (() => void) | null = null
   emit(data: unknown): void {
     this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(data) }))
   }
@@ -174,6 +176,31 @@ describe('webTransport', () => {
       '{"args":["k",{"text":"c"}]}'
     ])
     expect(cb).toHaveBeenCalledOnce()
+  })
+
+  it('opens a new event stream 2 s after the server ends one for good, then reloads', () => {
+    vi.useFakeTimers()
+    try {
+      const streams = [new FakeEvents(), new FakeEvents()]
+      const events = vi.fn(() => streams[events.mock.calls.length - 1] as unknown as EventSource)
+      const reload = vi.fn()
+      const t = webTransport(fetch, events, reload)
+      t.listen('board.onChange', vi.fn())
+      streams[0].emit({ client: 'c1' })
+      streams[0].onerror?.()
+      vi.advanceTimersByTime(5_000)
+      expect(events).toHaveBeenCalledOnce()
+      streams[0].readyState = 2
+      streams[0].onerror?.()
+      vi.advanceTimersByTime(1_999)
+      expect(events).toHaveBeenCalledOnce()
+      vi.advanceTimersByTime(1)
+      expect(events).toHaveBeenCalledTimes(2)
+      streams[1].emit({ client: 'c2' })
+      expect(reload).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('reloads the page when a reconnected event stream gives a new client ID', () => {

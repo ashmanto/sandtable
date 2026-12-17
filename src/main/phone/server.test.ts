@@ -146,6 +146,8 @@ describe('createPhoneServer', () => {
     const stream = await events(base)
     push('app.onFrame', { fullScreen: false, sidebarHidden: false, sidebarWidth: 300 })
     push('app.onSwipe', 'left')
+    push('app.onOpen', { projectId: 'p1' } as Parameters<typeof push<'app.onOpen'>>[1])
+    push('app.onSettings')
     push('board.onChange', 'p1')
     expect(await stream.next()).toBe('data: {"channel":"board.onChange","args":["p1"]}')
   })

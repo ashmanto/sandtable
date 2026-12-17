@@ -4,6 +4,16 @@ import { ORCHESTRATOR_CHANNELS, type OrchestratorChannel, type WaitingChannel } 
 import type { Orchestrator } from './orchestrator'
 import type { Terminals } from './terminal'
 
+/** The handlers for the `terminal.*` channels, backed by one set of terminals. */
+export const terminalHandlers = (
+  t: Terminals
+): Pick<Handlers, Extract<WaitingChannel, `terminal.${string}`>> => ({
+  'terminal.open': t.open,
+  'terminal.write': t.write,
+  'terminal.resize': t.resize,
+  'terminal.close': t.close
+})
+
 const waitingHandlers = (
   orch: Orchestrator,
   terminals: Terminals
@@ -14,10 +24,7 @@ const waitingHandlers = (
     ...(Object.fromEntries(
       Object.entries(ORCHESTRATOR_CHANNELS).map(([channel, method]) => [channel, methods[method]])
     ) as Pick<Handlers, OrchestratorChannel>),
-    'terminal.open': terminals.open,
-    'terminal.write': terminals.write,
-    'terminal.resize': terminals.resize,
-    'terminal.close': terminals.close
+    ...terminalHandlers(terminals)
   }
 }
 

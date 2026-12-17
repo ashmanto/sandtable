@@ -10,7 +10,7 @@ import {
   type PushChannel,
   type WindowFrame
 } from '../../shared/api'
-import { callHandler } from '../ipc'
+import { callHandler, terminalHandlers } from '../ipc'
 import type { Terminals } from '../terminal'
 
 type PhoneAuth = { deviceOf(cookieHeader?: string): unknown }
@@ -30,7 +30,12 @@ export const IGNORED_ON_PHONE: ReadonlySet<string> = new Set([
   'app.setSidebarWidth'
 ])
 
-const DESK_ONLY_PUSHES: ReadonlySet<string> = new Set(['app.onFrame', 'app.onSwipe'])
+const DESK_ONLY_PUSHES: ReadonlySet<string> = new Set([
+  'app.onFrame',
+  'app.onSwipe',
+  'app.onOpen',
+  'app.onSettings'
+])
 
 const PHONE_FRAME: WindowFrame = {
   fullScreen: true,
@@ -88,7 +93,7 @@ export function createPhoneServer(deps: {
     }
   }
 
-  const openStream = (req: IncomingMessage, res: ServerResponse): void => {
+  const openStream = (res: ServerResponse): void => {
     const id = randomUUID()
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
     const terminals = deps.newTerminals((sessionId, data) =>
@@ -96,15 +101,9 @@ export function createPhoneServer(deps: {
     )
     clients.set(id, {
       stream: res,
-      handlers: {
-        ...deps.handlers,
-        'terminal.open': terminals.open,
-        'terminal.write': terminals.write,
-        'terminal.resize': terminals.resize,
-        'terminal.close': terminals.close
-      }
+      handlers: { ...deps.handlers, ...terminalHandlers(terminals) }
     })
-    req.on('close', () => {
+    res.on('close', () => {
       clients.delete(id)
       terminals.closeAll()
     })
@@ -146,7 +145,7 @@ export function createPhoneServer(deps: {
     if (!path.startsWith('/api/')) return void serveFile(res, path)
     if (deps.auth.deviceOf(req.headers.cookie) === undefined)
       return json(res, 401, { error: "This phone isn't paired." })
-    if (path === '/api/events' && req.method === 'GET') return openStream(req, res)
+    if (path === '/api/events' && req.method === 'GET') return openStream(res)
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST.' })
     void answer(req, res, path.slice('/api/'.length))
   })

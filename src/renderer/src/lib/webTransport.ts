@@ -1,6 +1,7 @@
 import type { Transport } from '../../../shared/bridge'
 
 let web = false
+const CLOSED = 2
 
 /** Whether the app runs in a browser over the web transport, not in Sandtable's window. */
 export const isWeb = (): boolean => web
@@ -23,6 +24,11 @@ export function webTransport(
   const connect = (): void => {
     if (stream) return
     stream = events()
+    stream.onerror = () => {
+      if (stream?.readyState !== CLOSED) return
+      stream = undefined
+      setTimeout(connect, 2000)
+    }
     stream.onmessage = (e) => {
       const msg = JSON.parse(e.data) as { client?: string; channel?: string; args?: unknown[] }
       if (msg.client && client) return reload()
