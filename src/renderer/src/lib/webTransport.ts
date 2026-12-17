@@ -8,13 +8,15 @@ export const isWeb = (): boolean => web
 /** A transport that posts each call to `/api/<channel>` and reads pushes from one event stream. */
 export function webTransport(
   fetchFn: typeof fetch = fetch,
-  events: () => EventSource = () => new EventSource('/api/events')
+  events: () => EventSource = () => new EventSource('/api/events'),
+  reload: () => void = () => location.reload()
 ): Transport & { onUnauthorized(cb: () => void): void } {
   web = true
   let unauthorized = (): void => {}
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
   let stream: EventSource | undefined
   let client: string | undefined
+  let sending: Promise<unknown> = Promise.resolve()
   let gotClient = (): void => {}
   const clientKnown = new Promise<void>((resolve) => (gotClient = resolve))
 
@@ -23,6 +25,7 @@ export function webTransport(
     stream = events()
     stream.onmessage = (e) => {
       const msg = JSON.parse(e.data) as { client?: string; channel?: string; args?: unknown[] }
+      if (msg.client && client) return reload()
       if (msg.client) return void ((client = msg.client), gotClient())
       listeners.get(msg.channel ?? '')?.forEach((fn) => fn(...(msg.args ?? [])))
     }
@@ -49,7 +52,8 @@ export function webTransport(
 
   return {
     invoke: post,
-    send: (channel, args) => void post(channel, args).catch(() => {}),
+    send: (channel, args) =>
+      void (sending = sending.then(() => post(channel, args)).catch(() => {})),
     listen: (channel, cb) => {
       connect()
       const set = listeners.get(channel) ?? new Set()

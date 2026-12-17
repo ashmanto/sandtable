@@ -31,14 +31,17 @@ describe('webTransport', () => {
     })
   })
 
-  it('posts a send without waiting for it', () => {
+  it('posts a send without returning anything to wait for', async () => {
     const fetchFn = vi.fn(async () => reply(200, {}))
-    webTransport(fetchFn as typeof fetch).send('app.saveDraft', ['s1', { text: 'ls' }])
-    expect(fetchFn).toHaveBeenCalledWith('/api/app.saveDraft', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{"args":["s1",{"text":"ls"}]}'
-    })
+    const sent = webTransport(fetchFn as typeof fetch).send('app.saveDraft', ['s1', { text: 'ls' }])
+    expect(sent).toBeUndefined()
+    await vi.waitFor(() =>
+      expect(fetchFn).toHaveBeenCalledWith('/api/app.saveDraft', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{"args":["s1",{"text":"ls"}]}'
+      })
+    )
   })
 
   it("rejects with the server's error", async () => {
@@ -146,5 +149,41 @@ describe('webTransport', () => {
     stream.emit({ client: 'c1' })
     await open
     expect(fetchFn).toHaveBeenCalledOnce()
+  })
+
+  it('starts each send only after the one before it settled, even a failed one', async () => {
+    let first: (r: Response) => void = () => undefined
+    const fetchFn = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => (first = resolve)))
+      .mockImplementationOnce(async () => reply(401, { error: 'Not paired' }))
+      .mockImplementation(async () => reply(200, {}))
+    const t = webTransport(fetchFn as typeof fetch)
+    const cb = vi.fn()
+    t.onUnauthorized(cb)
+    t.send('app.saveDraft', ['k', { text: 'a' }])
+    t.send('app.saveDraft', ['k', { text: 'b' }])
+    t.send('app.saveDraft', ['k', { text: 'c' }])
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(fetchFn).toHaveBeenCalledOnce()
+    first(reply(500, { error: 'boom' }))
+    await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(3))
+    expect(fetchFn.mock.calls.map(([, init]) => (init as RequestInit).body)).toEqual([
+      '{"args":["k",{"text":"a"}]}',
+      '{"args":["k",{"text":"b"}]}',
+      '{"args":["k",{"text":"c"}]}'
+    ])
+    expect(cb).toHaveBeenCalledOnce()
+  })
+
+  it('reloads the page when a reconnected event stream gives a new client ID', () => {
+    const stream = new FakeEvents()
+    const reload = vi.fn()
+    const t = webTransport(fetch, () => stream as unknown as EventSource, reload)
+    t.listen('board.onChange', vi.fn())
+    stream.emit({ client: 'c1' })
+    expect(reload).not.toHaveBeenCalled()
+    stream.emit({ client: 'c2' })
+    expect(reload).toHaveBeenCalledOnce()
   })
 })

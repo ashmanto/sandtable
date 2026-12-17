@@ -72,6 +72,7 @@ export function createPhoneServer(deps: {
   push<C extends PushChannel>(channel: C, ...args: PushArgs<C>): void
 } {
   const clients = new Map<string, { stream: ServerResponse; handlers: Handlers }>()
+  let keepAlive: ReturnType<typeof setInterval> | undefined
   const write = (res: ServerResponse, message: unknown): void =>
     void res.write(`data: ${JSON.stringify(message)}\n\n`)
 
@@ -154,10 +155,16 @@ export function createPhoneServer(deps: {
     listen: () =>
       new Promise((resolve, reject) => {
         server.once('error', reject)
-        server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port))
+        server.listen(0, '127.0.0.1', () => {
+          keepAlive = setInterval(() => {
+            for (const { stream } of clients.values()) stream.write(':\n\n')
+          }, 25_000)
+          resolve((server.address() as AddressInfo).port)
+        })
       }),
     close: () =>
       new Promise((resolve) => {
+        clearInterval(keepAlive)
         server.closeAllConnections()
         server.close(() => resolve())
       }),

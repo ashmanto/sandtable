@@ -157,6 +157,18 @@ describe('createPhoneServer', () => {
     expect(await stream.next()).toBe('data: {"channel":"board.onChange","args":["p1"]}')
   })
 
+  it('keeps an idle event stream alive with a comment every 25 s', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const { base } = await start()
+      const stream = await events(base)
+      vi.advanceTimersByTime(25_000)
+      expect(await stream.next()).toBe(':')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('gives each client its own terminals', async () => {
     const made: { terminals: Terminals; send: (id: string, data: string) => void }[] = []
     const newTerminals = vi.fn((send: (id: string, data: string) => void) => {
