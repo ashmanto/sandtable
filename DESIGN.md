@@ -490,14 +490,16 @@ them through Tailwind classes and never name a raw color.
   pads in from the top, bottom, and left safe areas, has no **Resize sidebar** separator, keeps
   focus inside, and closes on Escape, a tap on the scrim, **Close sidebar**, or any control in it
   that goes somewhere: a project, a session's row, **Add project**, **New session**, a routine,
-  **Settings**, **Usage**, **Go back**, or **Go forward**.
+  **Settings**, **Usage**, **Go back**, or **Go forward**. Escape, the scrim, and **Close
+  sidebar** return focus to **Show sidebar**; a control that goes somewhere leaves focus to the
+  new screen.
 - In the drawer, the strip's **Hide sidebar** becomes **Close sidebar**, same icon, with no
   shortcut in its tooltip. Project rows, session rows, and headings are 44 px tall, and every
   button in the drawer, **New session** and the icon buttons included, is at least 44 px tall;
   the desk sidebar keeps its sizes.
 - In a browser, the sidebar is this drawer at every width, since the Mac's window keeps its own
-  sidebar setting. Above 559 px the rest stays the desk layout: the panel keeps its 8 px margin,
-  and **Show sidebar** keeps its 28 px `PanelLeft` button followed by **Go back** and **Go
+  sidebar setting, and the window pads in from the safe areas at every width. Above 559 px the
+  rest stays the desk layout: the panel keeps its 8 px margin on `window`, and **Show sidebar** keeps its 28 px `PanelLeft` button followed by **Go back** and **Go
   forward**.
 - Text fields, text areas, and selects are 16 px on the phone so iOS doesn't zoom into them, and a
   tap shows no highlight flash; the desk keeps its sizes.

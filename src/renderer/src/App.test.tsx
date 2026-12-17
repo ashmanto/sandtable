@@ -1243,11 +1243,40 @@ describe('App on the web at a wide viewport', () => {
     web.on = false
   })
 
-  it('opens the sidebar as a drawer from Show sidebar', async () => {
-    render(<App />)
+  it('opens the sidebar as a drawer from Show sidebar, inside the safe areas', async () => {
+    const { container } = render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'Show sidebar' }))
     const drawer = await screen.findByRole('dialog', { name: 'Sidebar' })
     expect(within(drawer).getByRole('navigation')).toBeInTheDocument()
     expect(api.app.setSidebarHidden).not.toHaveBeenCalled()
+    expect(container.firstChild).toHaveClass('pt-[env(safe-area-inset-top)]', 'bg-window')
+  })
+
+  it('returns focus to Show sidebar when Escape or Close sidebar closes the drawer', async () => {
+    render(<App />)
+    const show = await screen.findByRole('button', { name: 'Show sidebar' })
+    await userEvent.click(show)
+    await screen.findByRole('dialog', { name: 'Sidebar' })
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(show).toHaveFocus()
+    await userEvent.click(show)
+    const drawer = await screen.findByRole('dialog', { name: 'Sidebar' })
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Close sidebar' }))
+    expect(show).toHaveFocus()
+  })
+
+  it('leaves focus to the new screen when the drawer closes on a project', async () => {
+    vi.mocked(api.projects.list).mockResolvedValue([
+      project,
+      { ...project, id: 'p2', name: 'Other' }
+    ])
+    render(<App />)
+    const show = await screen.findByRole('button', { name: 'Show sidebar' })
+    await userEvent.click(show)
+    const drawer = await screen.findByRole('dialog', { name: 'Sidebar' })
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Other' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(show).not.toHaveFocus()
   })
 })

@@ -15,7 +15,7 @@ export type Nav = { back?: () => void; forward?: () => void }
 /** What a view's header needs from the window: room for the window controls, Show sidebar with Back and Forward and the Needs you count while the sidebar is hidden, the panel's width rounded down to a breakpoint, and whether it's the phone layout. */
 export const HeaderFrame = createContext<{
   inset: boolean
-  showSidebar?: () => void
+  showSidebar?: (e: React.MouseEvent<HTMLElement>) => void
   nav?: Nav
   needsYou: number
   width: number

@@ -34,8 +34,8 @@ type Screen = { route: Route | null; page: Page }
 
 const panel = 'm-2 flex min-w-0 flex-1 overflow-hidden rounded-card border bg-panel'
 const shell = 'flex h-dvh overflow-hidden bg-window'
-const phoneShell =
-  'bg-panel pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]'
+const safeAreas =
+  'pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]'
 const phonePanel = 'm-0 rounded-none border-0'
 
 const homeRoute = (projects: Project[]): Route =>
@@ -120,11 +120,14 @@ function App(): React.JSX.Element | null {
   })
   const phone = usePhone()
   const drawerOnly = phone || isWeb()
-  const [drawer, setDrawer] = useState(false)
+  const shellClass = cn(shell, drawerOnly && safeAreas, phone && 'bg-panel')
+  const [drawer, setDrawer] = useState<boolean | 'away'>(false)
+  const opener = useRef<HTMLElement | null>(null)
+  const leave = (): void => setDrawer((d) => (d === true ? 'away' : d))
   const closing =
     <A extends unknown[]>(fn: (...args: A) => void) =>
     (...args: A): void => {
-      setDrawer(false)
+      leave()
       fn(...args)
     }
 
@@ -221,7 +224,7 @@ function App(): React.JSX.Element | null {
   })
   const queue = useRef(Promise.resolve())
   const go = (step: 1 | -1): void => {
-    setDrawer(false)
+    leave()
     const views = new Map<string, Promise<Pick<BoardView, 'tickets' | 'sessions'>>>()
     const viewOf = (id: string): Promise<Pick<BoardView, 'tickets' | 'sessions'>> => {
       if (!views.has(id))
@@ -333,7 +336,7 @@ function App(): React.JSX.Element | null {
     )
   if (guide)
     return (
-      <div className={cn(shell, phone && phoneShell)}>
+      <div className={shellClass}>
         <HeaderFrame value={{ inset: !phone && !frame.fullScreen, needsYou: 0, width, phone }}>
           <main ref={measure} className={cn(panel, phone && phonePanel)}>
             <div hidden={page === 'settings'} className="contents">
@@ -355,7 +358,10 @@ function App(): React.JSX.Element | null {
   const header = drawerOnly
     ? {
         inset: false,
-        showSidebar: () => setDrawer(true),
+        showSidebar: (e: React.MouseEvent<HTMLElement>) => {
+          opener.current = e.currentTarget
+          setDrawer(true)
+        },
         needsYou,
         width,
         phone,
@@ -415,13 +421,18 @@ function App(): React.JSX.Element | null {
     />
   )
   return (
-    <div className={cn(shell, phone && phoneShell)}>
+    <div className={shellClass}>
       {drawerOnly ? (
-        <Sheet open={drawer} onOpenChange={setDrawer}>
+        <Sheet open={drawer === true} onOpenChange={setDrawer}>
           <SheetContent
             side="left"
             scrim
             aria-describedby={undefined}
+            onCloseAutoFocus={(e) => {
+              if (drawer === 'away') return
+              e.preventDefault()
+              opener.current?.focus()
+            }}
             className="w-75 bg-window pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] data-[state=open]:duration-(--speed-slow)"
           >
             <SheetTitle className="sr-only">Sidebar</SheetTitle>
