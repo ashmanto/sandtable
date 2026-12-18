@@ -78,14 +78,19 @@ export function vapidHeader(endpoint: string, keys: KeyObject, subject: string, 
   return `vapid t=${unsigned}.${sig.toString('base64url')}, k=${point(keys).toString('base64url')}`
 }
 
-/** Whether `sub` is a Web Push subscription with an `https:` endpoint and both keys. */
+const bytes = (value: unknown): Buffer =>
+  Buffer.from(typeof value === 'string' ? value : '', 'base64url')
+
+/** Whether `sub` is a Web Push subscription with an `https:` endpoint, a P-256 point, and a 16-byte secret. */
 export const isSubscription = (sub: unknown): sub is WebPushSubscription => {
   const s = sub as Partial<WebPushSubscription> | undefined
+  const p256dh = bytes(s?.keys?.p256dh)
   try {
     return (
       new URL(s?.endpoint ?? '').protocol === 'https:' &&
-      typeof s?.keys?.p256dh === 'string' &&
-      typeof s.keys.auth === 'string'
+      p256dh.length === 65 &&
+      p256dh[0] === 4 &&
+      bytes(s?.keys?.auth).length === 16
     )
   } catch {
     return false
@@ -140,7 +145,8 @@ export function createPhonePush(deps: {
       const subject = deps.subject()
       const { on, devices } = deps.setting()
       if (!on || !subject) return
-      const payload = Buffer.from(JSON.stringify({ title, body, view }))
+      const short = Array.from(body).slice(0, 1000).join('')
+      const payload = Buffer.from(JSON.stringify({ title, body: short, view }))
       const now = (deps.now ?? (() => new Date()))()
       await Promise.all(
         devices.map(async ({ id, push }) => {
@@ -154,7 +160,8 @@ export function createPhonePush(deps: {
                 'Content-Type': 'application/octet-stream',
                 Authorization: vapidHeader(push.endpoint, key(), subject, now)
               },
-              body: new Uint8Array(encryptPayload(push.keys, payload))
+              body: new Uint8Array(encryptPayload(push.keys, payload)),
+              signal: AbortSignal.timeout(10_000)
             })
             if (res.status === 404 || res.status === 410) setPush(id, undefined, push.endpoint)
             else if (!res.ok)

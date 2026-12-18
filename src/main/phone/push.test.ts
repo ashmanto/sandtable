@@ -145,6 +145,15 @@ describe('createPhonePush', () => {
     expect(() => push.subscribe('d1', { endpoint: 'https://a.b/x' })).toThrow(
       "That isn't a push subscription."
     )
+    const good = sub('https://a.b/x')
+    for (const keys of [
+      { ...good.keys, p256dh: 'BA' },
+      { ...good.keys, p256dh: `BQ${good.keys.p256dh.slice(2)}` },
+      { ...good.keys, auth: 'AA' }
+    ])
+      expect(() => push.subscribe('d1', { ...good, keys })).toThrow(
+        "That isn't a push subscription."
+      )
     expect(setting().devices).toEqual([device('d1')])
   })
 
@@ -166,6 +175,15 @@ describe('createPhonePush', () => {
       Authorization: expect.stringMatching(/^vapid t=.+, k=.+$/)
     })
     expect((init.body as Buffer).length).toBeGreaterThan(86)
+    expect(init.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('cuts a long body to 1000 characters before encrypting it', async () => {
+    const { push, fetchFn } = setup({ devices: [device('d1', sub('https://a.push/1'))] })
+    await push.send('t', 'x'.repeat(5000))
+    const payload = JSON.stringify({ title: 't', body: 'x'.repeat(1000) })
+    const body = (fetchFn.mock.calls[0][1] as RequestInit).body as Uint8Array
+    expect(body.length).toBe(21 + 65 + payload.length + 1 + 16)
   })
 
   it('drops a subscription that answers 404 or 410 and keeps the others', async () => {

@@ -1655,9 +1655,10 @@ refusal, a notification title, or a format example.
   Mac window's view, sidebar, or board syncing.
 - While a phone shows a session's terminal, tmux fits the session to the screen used last, so the
   Mac's terminal for it can reflow to the phone's width until you use it again.
-- While phone access is on, each notification the Mac shows also goes to every paired phone that
-  turned on **Notifications** in **Settings > Phone access** (from the Home Screen app only), with
-  the same title and body; tapping it opens the same view. A removed phone stops getting them.
+- While phone access is on, each notification also goes to every paired phone that turned on
+  **Notifications** in **Settings > Phone access** (Home Screen app, iOS 16.4 or later); tapping it
+  opens the same view. **Don't notify while Sandtable is in front** quiets the phone only while
+  you're also active at the Mac. A removed phone stops getting them.
 - In a browser, the sidebar leaves the layout: **Show sidebar** at the start of every view's
   header opens it as a drawer, next to the total that needs you.
 - On a phone, the board's columns are pages you swipe between, under a bar of the columns with

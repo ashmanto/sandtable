@@ -40,8 +40,10 @@ const isDevice = (d: Partial<Record<keyof PhoneDevice, unknown>>): d is PhoneDev
   text(d.name) &&
   text(d.hash) &&
   text(d.pairedAt) &&
-  (d.lastSeen === undefined || text(d.lastSeen)) &&
-  (d.push === undefined || isSubscription(d.push))
+  (d.lastSeen === undefined || text(d.lastSeen))
+
+const withoutBadPush = ({ push, ...device }: PhoneDevice): PhoneDevice =>
+  isSubscription(push) ? { ...device, push } : device
 
 /** Reads the saved settings, using the default for any that are missing or can't be read. */
 export async function loadSettings(file: string): Promise<AppSettings> {
@@ -66,7 +68,9 @@ export async function loadSettings(file: string): Promise<AppSettings> {
     lastFolder: typeof saved.lastFolder === 'string' ? saved.lastFolder : undefined,
     phone: {
       on: flag(saved.phone?.on, false),
-      devices: Array.isArray(saved.phone?.devices) ? saved.phone.devices.filter(isDevice) : [],
+      devices: Array.isArray(saved.phone?.devices)
+        ? saved.phone.devices.filter(isDevice).map(withoutBadPush)
+        : [],
       ...(text(saved.phone?.vapid?.d) &&
         text(saved.phone.vapid.x) &&
         text(saved.phone.vapid.y) && { vapid: saved.phone.vapid as webcrypto.JsonWebKey })
@@ -95,6 +99,13 @@ export const notificationOptions = (
   focused: boolean
 ): { silent: boolean } | null =>
   !settings.notify || (settings.quietWhenFocused && focused) ? null : { silent: !settings.sound }
+
+/** Whether a paired phone gets a notification: whenever they're on, unless Quiet when focused holds while you're active at a focused Sandtable window. */
+export const phoneNotified = (
+  settings: NotificationSettings,
+  focused: boolean,
+  active: boolean
+): boolean => settings.notify && !(settings.quietWhenFocused && focused && active)
 
 const WINDOWS = [
   ['fiveHour', '5-hour'],

@@ -6,6 +6,7 @@ import {
   Menu,
   Notification,
   nativeTheme,
+  powerMonitor,
   powerSaveBlocker,
   safeStorage,
   screen,
@@ -92,6 +93,7 @@ import {
   loadSettings,
   limitAlerts,
   notificationOptions,
+  phoneNotified,
   pickerStart,
   saveSettings
 } from './settings'
@@ -437,8 +439,11 @@ async function start(): Promise<void> {
     events: { watchEvents, readLastState, readAsking, readBackground, countNeedsYou },
     remoteControl: () => remoteControl,
     notify: (title, body, view) => {
-      const options = notificationOptions(notifyPrefs, BrowserWindow.getFocusedWindow() !== null)
+      const focused = BrowserWindow.getFocusedWindow() !== null
+      const options = notificationOptions(notifyPrefs, focused)
       if (options) showNotification(title, body, options, view)
+      const active = powerMonitor.getSystemIdleState(120) === 'active'
+      if (phoneNotified(notifyPrefs, focused, active)) void phonePush.send(title, body, view)
     },
     draft: drafts.get,
     dataDir,
@@ -467,8 +472,10 @@ async function start(): Promise<void> {
   const limitsSent = new Map<string, number>()
   orch.onStatus((sessionId, status, account) => {
     send('sessions.onStatus', sessionId, status)
-    for (const a of limitAlerts(status, notifyPrefs, limitsSent, new Date(), account))
+    for (const a of limitAlerts(status, notifyPrefs, limitsSent, new Date(), account)) {
       showNotification(a.title, a.body, { silent: a.silent })
+      void phonePush.send(a.title, a.body)
+    }
   })
   function showNotification(
     title: string,
@@ -476,7 +483,6 @@ async function start(): Promise<void> {
     options: { silent: boolean },
     view?: LastView
   ): void {
-    void phonePush.send(title, body, view)
     const onClick = (): void => void (view && openView(view))
     const n = new Notification({ title, body, ...options })
     notifications.add(n)

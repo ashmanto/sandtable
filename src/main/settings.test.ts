@@ -7,6 +7,7 @@ import {
   limitAlerts,
   loadSettings,
   notificationOptions,
+  phoneNotified,
   pickerStart,
   saveSettings
 } from './settings'
@@ -20,6 +21,9 @@ beforeEach(async () => {
 afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true })
 })
+
+const p256dh = `BA${'A'.repeat(85)}`
+const auth = 'A'.repeat(22)
 
 const notifications: NotificationSettings = {
   notify: true,
@@ -58,7 +62,7 @@ describe('settings', () => {
             hash: 'cd',
             pairedAt: '2026-12-17T10:00:00.000Z',
             lastSeen: '2026-12-17T11:00:00.000Z',
-            push: { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'BA', auth: 'AA' } }
+            push: { endpoint: 'https://web.push.apple.com/x', keys: { p256dh, auth } }
           }
         ],
         vapid: { kty: 'EC', crv: 'P-256', d: 'd', x: 'x', y: 'y' }
@@ -85,11 +89,19 @@ describe('settings', () => {
     expect(await loadSettings(file)).toEqual(defaults)
     await fs.writeFile(
       file,
-      '{"phone":{"devices":[{"id":"d1","name":"iPhone","hash":"ab","pairedAt":"t","push":{"endpoint":3}}],"vapid":{"d":1}}}'
+      '{"phone":{"devices":[{"id":"d1","name":"iPhone","hash":3,"pairedAt":"t"}],"vapid":{"d":1}}}'
     )
     expect(await loadSettings(file)).toEqual(defaults)
     await fs.writeFile(file, 'not json')
     expect(await loadSettings(file)).toEqual(defaults)
+  })
+
+  it("drops a saved phone's broken push subscription but keeps the phone", async () => {
+    const file = join(dir, 'settings.json')
+    const phone = { id: 'd1', name: 'iPhone', hash: 'ab', pairedAt: 't' }
+    const bad = { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'BA', auth } }
+    await fs.writeFile(file, JSON.stringify({ phone: { devices: [{ ...phone, push: bad }] } }))
+    expect((await loadSettings(file)).phone.devices).toEqual([phone])
   })
 })
 
@@ -111,6 +123,20 @@ describe('notificationOptions', () => {
     const quiet = { ...notifications, quietWhenFocused: true }
     expect(notificationOptions(quiet, true)).toBeNull()
     expect(notificationOptions(quiet, false)).toEqual({ silent: false })
+  })
+})
+
+describe('phoneNotified', () => {
+  it('notifies the phone whenever notifications are on', () => {
+    expect(phoneNotified(notifications, true, true)).toBe(true)
+    expect(phoneNotified({ ...notifications, notify: false }, false, false)).toBe(false)
+  })
+
+  it('keeps quiet when focused only while you are at the focused Mac', () => {
+    const quiet = { ...notifications, quietWhenFocused: true }
+    expect(phoneNotified(quiet, true, true)).toBe(false)
+    expect(phoneNotified(quiet, true, false)).toBe(true)
+    expect(phoneNotified(quiet, false, true)).toBe(true)
   })
 })
 
