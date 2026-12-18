@@ -1640,10 +1640,14 @@ refusal, a notification title, or a format example.
 
 - **Use Sandtable from your phone** in **Settings > Phone access** (off by default) serves
   Sandtable to your phone through `tailscale serve`, at `https://<mac>.<tailnet>.ts.net:8443`.
-  Sandtable remembers the setting and serves again at each launch.
+  Sandtable remembers the setting and serves again at each launch. If turning it off fails,
+  Settings shows what Tailscale said.
+- After a crash, the address keeps pointing at the Mac until Sandtable starts again. Anything else
+  you serve on this Mac's Tailscale name can receive a paired phone's sign-in.
 - While it's on and Tailscale isn't ready, Settings names the first missing piece: Tailscale not
-  installed (with `brew install --cask tailscale` and **Copy**), not signed in, or MagicDNS and
-  HTTPS Certificates off (with a link to the admin console's DNS page). **Check again** retries.
+  installed (with `brew install --cask tailscale` and **Copy**), not connected, waiting for this
+  Mac's approval in the admin console, not signed in, or MagicDNS and HTTPS Certificates off (with
+  a link to the admin console's DNS page). **Check again** retries.
 - When it's ready, Settings shows the address with **Copy**. **Pair a phone** shows a 6-digit
   one-time code that expires after 10 minutes or 5 wrong tries; the phone asks for it once, and
   the code goes away when a phone pairs or it expires.

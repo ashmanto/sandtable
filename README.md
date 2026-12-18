@@ -108,7 +108,7 @@ ticket drafting, are in [the screenshots folder](docs/screenshots).
   `acli jira auth login --web`.
 - For Remote Control: `claude` signed in with a claude.ai subscription, not an API key.
 - For phone access (optional): Tailscale on the Mac and the phone, signed in to the same
-  tailnet, with MagicDNS and HTTPS Certificates on.
+  tailnet, with MagicDNS and HTTPS Certificates on, and iOS 16.4 or later for notifications.
 - For a Claude Code account other than **Default**, or when `CLAUDE_CONFIG_DIR` is set: tmux 3.2
   or later.
 

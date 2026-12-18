@@ -65,7 +65,8 @@ describe('settings', () => {
             push: { endpoint: 'https://web.push.apple.com/x', keys: { p256dh, auth } }
           }
         ],
-        vapid: { kty: 'EC', crv: 'P-256', d: 'd', x: 'x', y: 'y' }
+        vapid: { kty: 'EC', crv: 'P-256', d: 'd', x: 'x', y: 'y' },
+        served: true
       }
     }
     await saveSettings(file, saved)

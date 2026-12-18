@@ -44,6 +44,7 @@ const homeScreen = (
     configurable: true
   })
   vi.stubGlobal('Notification', { permission, requestPermission: vi.fn(async () => asked) })
+  vi.stubGlobal('PushManager', class {})
   return { register, subscribe }
 }
 const sub = { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'BA', auth: 'AA' } }
@@ -234,6 +235,36 @@ describe('PhoneAccess', () => {
     const row = await screen.findByRole('group', { name: 'Notifications' })
     expect(await within(row).findByText('On')).toBeInTheDocument()
     expect(api.phone.subscribe).toHaveBeenCalledWith(sub)
+  })
+
+  it('says which iOS notifications need instead of failing on an older one', async () => {
+    web.on = true
+    const api = fakeSandtable()
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+    render(<PhoneAccess />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on' }))
+    expect(await screen.findByText('Notifications need iOS 16.4 or later.')).toBeInTheDocument()
+    expect(api.phone.subscribe).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Stopped', 'Open Tailscale and connect.'],
+    ['NeedsMachineAuth', 'Approve this Mac in the Tailscale admin console, under Machines.'],
+    ['NeedsLogin', 'Open Tailscale and sign in.']
+  ])('says what Tailscale needs when it is %s', async (state, text) => {
+    const api = fakeSandtable()
+    vi.mocked(api.phone.status).mockResolvedValue(status({ installed: true, state }))
+    render(<PhoneAccess />)
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
+  it('shows a failure to stop publishing after Phone access is off', async () => {
+    const api = fakeSandtable()
+    vi.mocked(api.phone.status).mockResolvedValue(
+      status(READY, { on: false, serveError: 'permission denied' })
+    )
+    render(<PhoneAccess />)
+    expect(await screen.findByText('permission denied')).toBeInTheDocument()
   })
 
   it('has no Notifications row on the Mac', async () => {

@@ -489,6 +489,8 @@ export type PhoneDevice = {
 export type TailscaleState = {
   installed: boolean
   signedIn: boolean
+  /** Tailscale's `BackendState`, such as `Running`, `Stopped`, or `NeedsMachineAuth`. */
+  state?: string
   https: boolean
   host?: string
   error?: string

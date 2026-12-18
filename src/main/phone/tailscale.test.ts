@@ -14,7 +14,12 @@ const status = (over: object = {}): string =>
   })
 
 function fakeRun(
-  answers: { installed?: string[]; status?: string; serve?: { stdout?: string; code: number } } = {}
+  answers: {
+    installed?: string[]
+    status?: string
+    serve?: { stdout?: string; code: number }
+    off?: { stderr?: string; code: number }
+  } = {}
 ): Mock<RunFn> & { calls: [string, string[]][] } {
   const calls: [string, string[]][] = []
   const run = vi.fn<RunFn>(async (file, args) => {
@@ -22,6 +27,8 @@ function fakeRun(
     if (!(answers.installed ?? BINS).includes(file))
       return { stdout: '', stderr: `spawn ${file} ENOENT`, code: -1 }
     if (args[0] === 'status') return { stdout: answers.status ?? status(), stderr: '', code: 0 }
+    if (args.at(-1) === 'off')
+      return { stdout: '', stderr: '', ...answers.off, code: answers.off?.code ?? 0 }
     return { stdout: '', stderr: '', ...answers.serve, code: answers.serve?.code ?? 0 }
   })
   return Object.assign(run, { calls })
@@ -47,6 +54,11 @@ describe('tailscaleState', () => {
     expect(await tailscaleState(run, BINS)).toMatchObject({ installed: true, signedIn: false })
   })
 
+  it.each(['Stopped', 'NeedsMachineAuth'])('carries the %s state', async (state) => {
+    const run = fakeRun({ status: status({ BackendState: state }) })
+    expect(await tailscaleState(run, BINS)).toMatchObject({ signedIn: false, state })
+  })
+
   it('reports HTTPS certificates off', async () => {
     const run = fakeRun({ status: status({ CertDomains: null }) })
     expect(await tailscaleState(run, BINS)).toMatchObject({ signedIn: true, https: false })
@@ -56,6 +68,7 @@ describe('tailscaleState', () => {
     expect(await tailscaleState(fakeRun(), BINS)).toEqual({
       installed: true,
       signedIn: true,
+      state: 'Running',
       https: true,
       host: 'mac.tail1234.ts.net',
       bin: 'tailscale'
@@ -88,15 +101,21 @@ describe('serve', () => {
 
   it('turns 8443 off', async () => {
     const run = fakeRun()
-    await serveOff(run, 'tailscale')
+    expect(await serveOff(run, 'tailscale')).toBeUndefined()
     expect(run.calls).toEqual([['tailscale', ['serve', '--https=8443', 'off']]])
+  })
+
+  it('returns what tailscale said when turning 8443 off fails', async () => {
+    const run = fakeRun({ off: { stderr: 'permission denied', code: 1 } })
+    expect(await serveOff(run, 'tailscale')).toBe('permission denied')
   })
 })
 
 function access(
   run: RunFn,
   on = false,
-  port = 5123
+  port = 5123,
+  wasServed = false
 ): {
   phone: ReturnType<typeof phoneAccess>
   server: { listen: Mock<() => Promise<number>>; close: Mock<() => Promise<void>> }
@@ -113,7 +132,9 @@ function access(
     run,
     bins: BINS,
     on: () => setting,
-    save: (value) => void order.push(`save ${(setting = value)}`)
+    save: (value) => void order.push(`save ${(setting = value)}`),
+    served: () => wasServed,
+    saveServed: (value) => void order.push(`served ${(wasServed = value)}`)
   })
   return { phone, server, order }
 }
@@ -127,7 +148,9 @@ describe('phoneAccess', () => {
     await access(run, true, 5123).phone.start()
     await access(run, true, 6001).phone.start()
     expect(serves(run)).toEqual([
+      ['serve', '--https=8443', 'off'],
       ['serve', '--bg', '--https=8443', 'http://127.0.0.1:5123'],
+      ['serve', '--https=8443', 'off'],
       ['serve', '--bg', '--https=8443', 'http://127.0.0.1:6001']
     ])
   })
@@ -144,11 +167,20 @@ describe('phoneAccess', () => {
     const run = fakeRun()
     const { phone, order } = access(run)
     await phone.setOn(true)
-    expect(order).toEqual(['save true', 'listen'])
-    expect(serves(run)).toHaveLength(1)
+    expect(order).toEqual(['save true', 'listen', 'served true'])
+    expect(serves(run)).toEqual([
+      ['serve', '--https=8443', 'off'],
+      ['serve', '--bg', '--https=8443', 'http://127.0.0.1:5123']
+    ])
     expect(await phone.status()).toEqual({
       on: true,
-      tailscale: { installed: true, signedIn: true, https: true, host: 'mac.tail1234.ts.net' },
+      tailscale: {
+        installed: true,
+        signedIn: true,
+        state: 'Running',
+        https: true,
+        host: 'mac.tail1234.ts.net'
+      },
       address: 'https://mac.tail1234.ts.net:8443'
     })
     expect(phone.hosts()).toEqual(['mac.tail1234.ts.net'])
@@ -201,8 +233,28 @@ describe('phoneAccess', () => {
     order.length = 0
     await phone.setOn(false)
     expect(serves(run).at(-1)).toEqual(['serve', '--https=8443', 'off'])
-    expect(order).toEqual(['close', 'save false'])
+    expect(order).toEqual(['served false', 'close', 'save false'])
     expect(await phone.status()).not.toHaveProperty('address')
+  })
+
+  it('shows a failure to turn serve off and keeps the served flag', async () => {
+    const run = fakeRun()
+    const { phone, order } = access(run)
+    await phone.setOn(true)
+    run.mockImplementation(fakeRun({ off: { stderr: 'permission denied', code: 1 } }))
+    order.length = 0
+    await phone.setOn(false)
+    expect(order).toEqual(['close', 'save false'])
+    expect(await phone.status()).toMatchObject({ on: false, serveError: 'permission denied' })
+  })
+
+  it('turns off a leftover 8443 entry at launch while off, then clears the flag', async () => {
+    const run = fakeRun()
+    const { phone, server, order } = access(run, false, 5123, true)
+    await phone.start()
+    expect(serves(run)).toEqual([['serve', '--https=8443', 'off']])
+    expect(order).toEqual(['served false'])
+    expect(server.listen).not.toHaveBeenCalled()
   })
 
   it('stop turns serve off only while serving', async () => {
@@ -240,7 +292,7 @@ describe('phoneAccess', () => {
     }
     const { phone } = access(run)
     const on = phone.setOn(true)
-    await vi.waitFor(() => expect(base.calls.at(-1)?.[1][0]).toBe('status'))
+    await vi.waitFor(() => expect(base.calls.at(-1)?.[1]).toEqual(['serve', '--https=8443', 'off']))
     const stopped = phone.stop()
     release()
     await Promise.all([on, stopped])
@@ -266,7 +318,10 @@ describe('phoneAccess', () => {
       answers.serve = undefined
       run.calls.length = 0
       await vi.advanceTimersByTimeAsync(60_000)
-      expect(serves(run)).toEqual([['serve', '--bg', '--https=8443', 'http://127.0.0.1:5123']])
+      expect(serves(run)).toEqual([
+        ['serve', '--https=8443', 'off'],
+        ['serve', '--bg', '--https=8443', 'http://127.0.0.1:5123']
+      ])
       expect((await phone.status()).address).toBe('https://mac.tail1234.ts.net:8443')
     })
 

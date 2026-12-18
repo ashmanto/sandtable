@@ -26,7 +26,16 @@ function TailscaleFix({
       </>
     )
   if (t.error) return <Problem title={t.error} />
-  if (!t.signedIn) return <p className="text-fg-2">Open Tailscale and sign in.</p>
+  if (!t.signedIn)
+    return (
+      <p className="text-fg-2">
+        {t.state === 'Stopped'
+          ? 'Open Tailscale and connect.'
+          : t.state === 'NeedsMachineAuth'
+            ? 'Approve this Mac in the Tailscale admin console, under Machines.'
+            : 'Open Tailscale and sign in.'}
+      </p>
+    )
   if (!t.https)
     return (
       <p className="text-fg-2">
@@ -52,6 +61,8 @@ const fromBase64url = (key: string): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 
 async function subscribeHere(phone: SandtableApi['phone']): Promise<void> {
+  if (!('PushManager' in window && 'Notification' in window))
+    throw new Error('Notifications need iOS 16.4 or later.')
   if ((await Notification.requestPermission()) !== 'granted')
     throw new Error('Allow notifications for Sandtable in Settings > Notifications on this phone.')
   await navigator.serviceWorker.register('/sw.js')
@@ -63,7 +74,7 @@ async function subscribeHere(phone: SandtableApi['phone']): Promise<void> {
   await phone.subscribe(sub.toJSON() as WebPushSubscription)
 }
 
-/** Settings' Phone access: the switch, Tailscale setup, pairing, and paired phones; on a phone, only the phones. */
+/** Settings' Phone access: the switch, Tailscale setup, pairing, and paired phones; in a browser, notifications and the paired phones. */
 export function PhoneAccess(): React.JSX.Element {
   const api = window.sandtable.phone
   const web = isWeb()
@@ -131,7 +142,7 @@ export function PhoneAccess(): React.JSX.Element {
         <Row
           id="phone-access"
           label="Use Sandtable from your phone"
-          help="Reach this Mac's Sandtable from anywhere through Tailscale. Only phones you pair can use it."
+          help="Reach this Mac's Sandtable from anywhere through Tailscale. Only phones you pair can use it. Anything else you serve on this Mac's Tailscale name can receive their sign-in."
         >
           <Switch
             id="phone-access"
@@ -142,6 +153,7 @@ export function PhoneAccess(): React.JSX.Element {
           />
         </Row>
       )}
+      {status && !status.on && status.serveError && <Problem title={status.serveError} />}
       {status?.on &&
         (status.address ? (
           <div className={cn(card, 'flex-col items-stretch gap-3')}>

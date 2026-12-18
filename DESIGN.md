@@ -2138,10 +2138,13 @@ them through Tailwind classes and never name a raw color.
   in `danger` on `danger-soft`.
 - **Phone access** has a row in the **Sleep** style: **Use Sandtable from your phone**, with the
   helper "Reach this Mac's Sandtable from anywhere through Tailscale. Only phones you pair can use
-  it." Its switch is off by default and disabled while a change saves.
+  it. Anything else you serve on this Mac's Tailscale name can receive their sign-in." Its switch
+  is off by default and disabled while a change saves.
   - While it's on and Tailscale isn't ready, a `card` under it holds the first missing piece in
     `fg-2`: "Install Tailscale on your Mac and on your phone." with the setup guide's command box
-    for `brew install --cask tailscale`; "Open Tailscale and sign in."; or "Turn on MagicDNS and
+    for `brew install --cask tailscale`; "Open Tailscale and connect." when Tailscale is off;
+    "Approve this Mac in the Tailscale admin console, under Machines." when it awaits approval;
+    "Open Tailscale and sign in."; or "Turn on MagicDNS and
     HTTPS Certificates in the Tailscale admin console, under DNS." with **Tailscale admin console**
     as an `accent-bright` link to its DNS page. A Tailscale or `tailscale serve` error shows in
     `danger` on `danger-soft` instead. With nothing missing and no address yet, it reads "Tailscale
@@ -2157,11 +2160,14 @@ them through Tailwind classes and never name a raw color.
     and an outline small **Remove**. They load on their own, so they show while Tailscale's state
     is still read or after reading it failed. A failed call shows in `danger` on `danger-soft`
     under them.
-  - On the phone the section holds a **Notifications** `card` and the paired phones. The card
+  - While it's off, a failure to stop publishing the address shows what Tailscale said in `danger`
+    on `danger-soft` under the switch.
+  - In a browser the section holds a **Notifications** `card` and the paired phones. The card
     reads **Notifications** in `fg` with an 11 px `fg-2` line under it: "Add Sandtable to your
     Home Screen first" outside the Home Screen app, else "Get the Mac's notifications on this
     phone" and an outline small **Turn on**, which reads **On** in `fg-2` once the phone
-    subscribed. A refusal shows in `danger` on `danger-soft` under the phones.
+    subscribed. A refusal shows in `danger` on `danger-soft` under the phones, and on iOS before
+    16.4 **Turn on** shows "Notifications need iOS 16.4 or later." there.
 
 ## Usage
 

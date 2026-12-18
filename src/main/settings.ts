@@ -7,8 +7,13 @@ import type { Account, NotificationSettings, PhoneDevice, Theme } from '../share
 import { isSubscription } from './phone/push'
 import { writeAtomic } from './store'
 
-/** Phone access: whether it's on, the paired devices, and the key that signs their pushes. */
-export type PhoneSetting = { on: boolean; devices: PhoneDevice[]; vapid?: webcrypto.JsonWebKey }
+/** Phone access: whether it's on, the paired devices, the key that signs their pushes, and whether Tailscale publishes it. */
+export type PhoneSetting = {
+  on: boolean
+  devices: PhoneDevice[]
+  vapid?: webcrypto.JsonWebKey
+  served?: boolean
+}
 
 type AppSettings = {
   theme: Theme
@@ -30,7 +35,12 @@ type Saved = {
   notifications?: Record<string, unknown>
   remoteControl?: unknown
   lastFolder?: unknown
-  phone?: { on?: unknown; devices?: unknown; vapid?: { d?: unknown; x?: unknown; y?: unknown } }
+  phone?: {
+    on?: unknown
+    devices?: unknown
+    vapid?: { d?: unknown; x?: unknown; y?: unknown }
+    served?: unknown
+  }
 }
 
 const text = (value: unknown): value is string => typeof value === 'string'
@@ -73,7 +83,8 @@ export async function loadSettings(file: string): Promise<AppSettings> {
         : [],
       ...(text(saved.phone?.vapid?.d) &&
         text(saved.phone.vapid.x) &&
-        text(saved.phone.vapid.y) && { vapid: saved.phone.vapid as webcrypto.JsonWebKey })
+        text(saved.phone.vapid.y) && { vapid: saved.phone.vapid as webcrypto.JsonWebKey }),
+      ...(saved.phone?.served === true && { served: true })
     }
   }
 }

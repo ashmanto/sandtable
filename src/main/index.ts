@@ -689,6 +689,11 @@ async function start(): Promise<void> {
     save: (on) => {
       phoneSetting = { ...phoneSetting, on }
       saveSetting('Phone access')
+    },
+    served: () => phoneSetting.served === true,
+    saveServed: (served) => {
+      phoneSetting = { ...phoneSetting, served }
+      saveSetting('Phone access')
     }
   })
   access.start().catch((err) => console.error('Sandtable could not turn on Phone access', err))

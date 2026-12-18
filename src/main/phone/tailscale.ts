@@ -25,6 +25,7 @@ export async function tailscaleState(run: RunFn, bins: string[]): Promise<Found>
     return {
       installed: true,
       signedIn: answer.BackendState === 'Running',
+      ...(typeof answer.BackendState === 'string' && { state: answer.BackendState }),
       https: Array.isArray(answer.CertDomains) && answer.CertDomains.length > 0,
       ...(host && { host }),
       bin
@@ -33,14 +34,8 @@ export async function tailscaleState(run: RunFn, bins: string[]): Promise<Found>
   return { installed: false, signedIn: false, https: false }
 }
 
-/** Publishes `port` at the tailnet name on 8443; what tailscale said when it fails. */
-export async function serveOn(run: RunFn, bin: string, port: number): Promise<string | undefined> {
-  const { stdout, stderr, code } = await run(bin, [
-    'serve',
-    '--bg',
-    '--https=8443',
-    `http://127.0.0.1:${port}`
-  ])
+const serve = async (run: RunFn, bin: string, args: string[]): Promise<string | undefined> => {
+  const { stdout, stderr, code } = await run(bin, ['serve', ...args])
   if (code === 0) return undefined
   return (
     [stdout.trim(), stderr.trim()].filter(Boolean).join('\n') ||
@@ -48,10 +43,13 @@ export async function serveOn(run: RunFn, bin: string, port: number): Promise<st
   )
 }
 
-/** Stops publishing 8443, leaving any other serve config alone. */
-export async function serveOff(run: RunFn, bin: string): Promise<void> {
-  await run(bin, ['serve', '--https=8443', 'off'])
-}
+/** Publishes `port` at the tailnet name on 8443; what tailscale said when it fails. */
+export const serveOn = (run: RunFn, bin: string, port: number): Promise<string | undefined> =>
+  serve(run, bin, ['--bg', '--https=8443', `http://127.0.0.1:${port}`])
+
+/** Stops publishing 8443, leaving any other serve config alone; what tailscale said when it fails. */
+export const serveOff = (run: RunFn, bin: string): Promise<string | undefined> =>
+  serve(run, bin, ['--https=8443', 'off'])
 
 /** Phone access: the server runs while the setting is on, and Tailscale publishes it when ready. */
 export function phoneAccess(deps: {
@@ -60,8 +58,11 @@ export function phoneAccess(deps: {
   bins: string[]
   on(): boolean
   save(on: boolean): void
+  /** Whether a run of Sandtable left 8443 published. */
+  served(): boolean
+  saveServed(served: boolean): void
 }): {
-  /** Turns phone access on at launch when the setting is on. */
+  /** Turns phone access on at launch when the setting is on, or turns off 8443 a crashed run left published. */
   start(): Promise<void>
   status(): Promise<PhoneStatus>
   setOn(on: boolean): Promise<void>
@@ -88,28 +89,40 @@ export function phoneAccess(deps: {
     port ??= await deps.server.listen()
     await read()
     if (!served && found.bin && found.signedIn && found.https) {
+      await serveOff(deps.run, found.bin)
       serveError = await serveOn(deps.run, found.bin, port)
-      if (!serveError) served = { bin: found.bin, host: found.host }
+      if (!serveError) {
+        served = { bin: found.bin, host: found.host }
+        deps.saveServed(true)
+      }
     }
     if (!served) retry = setTimeout(() => void queue(openIfOn), 60_000).unref()
   }
   const openIfOn = async (): Promise<void> => (deps.on() ? open() : undefined)
-  const unserve = async (): Promise<void> => {
+  const unserve = async (): Promise<string | undefined> => {
     clearTimeout(retry)
-    if (served) await serveOff(deps.run, served.bin)
+    if (!served) return undefined
+    const error = await serveOff(deps.run, served.bin)
     served = undefined
+    if (!error) deps.saveServed(false)
+    return error
   }
 
   return {
-    start: () => queue(openIfOn),
+    start: () =>
+      queue(async () => {
+        if (deps.on()) return open()
+        if (!deps.served()) return
+        await read()
+        if (found.bin && !(serveError = await serveOff(deps.run, found.bin))) deps.saveServed(false)
+      }),
     setOn: (on) =>
       queue(async () => {
         if (on) {
           deps.save(true)
           return open()
         }
-        await unserve()
-        serveError = undefined
+        serveError = await unserve()
         if (port !== undefined) await deps.server.close()
         port = undefined
         deps.save(false)
@@ -130,6 +143,6 @@ export function phoneAccess(deps: {
       const name = served?.host ?? host
       return name ? [name] : []
     },
-    stop: () => queue(unserve)
+    stop: () => queue(async () => void (await unserve()))
   }
 }
