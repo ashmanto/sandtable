@@ -1,7 +1,8 @@
 import { ChevronRight, SquareTerminal } from 'lucide-react'
 import { useId, useState } from 'react'
-import { noteLine, type Reply, workSummary } from '@/lib/replies'
-import { cn } from '@/lib/utils'
+import { stepText } from '@/lib/activity'
+import { noteLine, type Reply, type WorkEntry, workSummary } from '@/lib/replies'
+import { cn, plural } from '@/lib/utils'
 import type { ConversationEntry } from '../../../shared/types'
 import { Spinner } from './StepFlow'
 import { Md } from './TabContent'
@@ -90,6 +91,36 @@ function ToolRow({ entry, reveal }: { entry: Tool; reveal: boolean }): React.JSX
   )
 }
 
+const kinds: Record<string, string> = {
+  Read: 'read',
+  Edit: 'edit',
+  Write: 'edit',
+  MultiEdit: 'edit',
+  NotebookEdit: 'edit',
+  Grep: 'search',
+  Glob: 'search',
+  Bash: 'run'
+}
+
+const looks: Record<string, string> = {
+  read: 'h-3 w-[5px] rounded-[2px] bg-accent-bright',
+  edit: 'h-3 w-[5px] rounded-[2px] bg-added',
+  search: 'h-3 w-[5px] rounded-[2px] bg-fg-3',
+  run: 'h-3 w-[5px] rounded-[2px] bg-fg-4',
+  other: 'h-3 w-[5px] rounded-[2px] bg-line-2',
+  failed: 'h-4 w-[5px] rounded-[2px] bg-danger',
+  note: 'h-4 w-0.5 rounded-[1px] bg-fg-2'
+}
+
+const kindOf = (entry: WorkEntry): string =>
+  entry.kind === 'assistant'
+    ? 'note'
+    : entry.error
+      ? 'failed'
+      : Object.hasOwn(kinds, entry.name)
+        ? kinds[entry.name]
+        : 'other'
+
 /** A reply's notes and tool calls as one bar that sums them up and opens to each in order. */
 export function WorkBar({
   reply,
@@ -107,47 +138,86 @@ export function WorkBar({
   const tools = reply.work.flatMap(({ entry }) => (entry.kind === 'tool' ? [entry] : []))
   const failed = tools.filter((t) => t.error).length
   const notes = reply.work.flatMap(({ entry }) => (entry.kind === 'assistant' ? [entry] : []))
+  const last = reply.work[reply.work.length - 1].entry
+  const summary = workSummary(tools)
   return (
     <div className="overflow-hidden rounded-sm bg-surface-2 text-xs ring-1 ring-line">
       <button
         aria-expanded={open}
-        aria-labelledby={`${id}-head`}
+        aria-label={failed > 0 ? `${summary}, ${failed} failed` : summary}
         aria-describedby={!open && notes.length ? `${id}-notes` : undefined}
         className="highlight flex w-full flex-col text-left hover:bg-surface-3"
         onClick={() => setOpen((o) => !o)}
       >
-        <span id={`${id}-head`} className="flex min-h-8 w-full items-center gap-2 px-2.5 text-fg-2">
+        <span className="flex min-h-8 w-full items-center gap-2 px-2.5 text-fg-2">
           <span aria-hidden className="grid size-3.5 shrink-0 place-items-center text-fg-3">
             {working ? <Spinner /> : <SquareTerminal className="size-3.5" />}
           </span>
-          <span data-find-skip className="min-w-0 flex-[0_1_auto] truncate">
-            {workSummary(tools)}
-          </span>
-          <span className="ml-auto flex shrink-0 items-center gap-2">
-            {failed > 0 && (
-              <span data-find-skip className="text-danger">
-                {failed} failed
-              </span>
-            )}
-            <Chevron open={open} />
-          </span>
-        </span>
-        {!open && notes.length > 0 && (
           <span
-            id={`${id}-notes`}
-            data-find-skip
-            className="-mt-1 flex w-full flex-col pr-2.5 pb-1.5 pl-8 text-[12px] leading-5 text-fg-3"
+            aria-hidden
+            data-strip
+            className="flex h-4 min-w-0 flex-1 justify-end overflow-hidden"
           >
-            {notes.map((n, i) => (
-              <span key={i} className="truncate">
-                {noteLine(n.text)}
-              </span>
-            ))}
+            <span className="mr-auto flex shrink-0 items-end gap-0.5">
+              {reply.work.map(({ at, entry }, i) => {
+                const kind = kindOf(entry)
+                return (
+                  <span
+                    key={at}
+                    data-mark={kind}
+                    title={
+                      entry.kind === 'tool'
+                        ? `${entry.name}: ${entry.summary}${entry.error ? ' (failed)' : ''}`
+                        : noteLine(entry.text)
+                    }
+                    className={cn(
+                      'origin-bottom',
+                      looks[kind],
+                      working && 'mark-in',
+                      working &&
+                        i === reply.work.length - 1 &&
+                        entry.kind === 'tool' &&
+                        entry.output === null &&
+                        'soft-pulse'
+                    )}
+                  />
+                )
+              })}
+            </span>
           </span>
-        )}
+          {failed > 0 && (
+            <span data-find-skip className="shrink-0 text-danger">
+              {failed} failed
+            </span>
+          )}
+          <span data-find-skip className="shrink-0 text-fg-3 tabular-nums">
+            {plural(tools.length, 'call')}
+          </span>
+          <Chevron open={open} />
+        </span>
+        <span className="-mt-1 flex w-full flex-col pr-2.5 pb-1.5 pl-8 text-fg-3">
+          <span data-find-skip className="truncate">
+            {working && last.kind === 'tool'
+              ? stepText({ tool: last.name, target: last.summary, at: null })
+              : summary}
+          </span>
+          {!open && notes.length > 0 && (
+            <span id={`${id}-notes`} data-find-skip className="flex flex-col text-[12px] leading-5">
+              {notes.map((n, i) => (
+                <span key={i} className="truncate">
+                  {noteLine(n.text)}
+                </span>
+              ))}
+            </span>
+          )}
+        </span>
       </button>
       {(open || reveal) && (
-        <div data-fold hidden={!open} className="border-t border-line">
+        <div
+          data-fold
+          hidden={!open}
+          className="animate-in border-t border-line duration-200 ease-(--ease-out-cubic) fade-in slide-in-from-top-1 motion-reduce:animate-none"
+        >
           {reply.work.map(({ at, entry }, i) => (
             <div key={at} className="border-t border-line first:border-t-0">
               {entry.kind === 'tool' ? (

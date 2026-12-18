@@ -291,6 +291,82 @@ describe('SessionConversation', () => {
     expect(bar.querySelector('.lucide-loader-circle')).not.toBeNull()
   })
 
+  it('draws one mark per call and note, in order, with words for each', async () => {
+    loaded([
+      { kind: 'user', text: 'Go' },
+      tool('Read', 'a.ts'),
+      { kind: 'assistant', text: 'Plan: **fix** it\n\nmore' },
+      { ...tool('Bash', 'npm test'), error: true } as ConversationEntry,
+      tool('Edit', 'b.ts'),
+      tool('Grep', 'foo'),
+      tool('WebFetch', 'https://x.dev'),
+      { kind: 'assistant', text: 'Done' }
+    ])
+    show(idle)
+    const bar = await screen.findByRole('button', {
+      name: 'Read 1 file, edited 1 file, ran 1 command, searched once, used 1 other tool, 1 failed'
+    })
+    const marks = [...bar.querySelectorAll('[data-mark]')]
+    expect(marks.map((m) => m.getAttribute('data-mark'))).toEqual([
+      'read',
+      'note',
+      'failed',
+      'edit',
+      'search',
+      'other'
+    ])
+    expect(marks[0]).toHaveAttribute('title', 'Read: a.ts')
+    expect(marks[1]).toHaveAttribute('title', 'Plan: fix it')
+    expect(marks[2]).toHaveAttribute('title', 'Bash: npm test (failed)')
+    expect(bar.querySelector('[data-strip]')).toHaveAttribute('aria-hidden', 'true')
+    expect(bar).toHaveTextContent('5 calls')
+    expect(bar).toHaveTextContent('1 failed')
+    expect(bar).toHaveTextContent('Read 1 file, edited 1 file, ran 1 command')
+  })
+
+  it('keeps the newest marks in view when the strip overflows', async () => {
+    loaded([{ kind: 'user', text: 'Go' }, tool('Bash', 'ls'), { kind: 'assistant', text: 'Done' }])
+    show(idle)
+    const bar = await screen.findByRole('button', { name: 'Ran 1 command' })
+    const strip = bar.querySelector('[data-strip]')!
+    expect(strip).toHaveClass('justify-end', 'overflow-hidden')
+    expect(strip.firstElementChild).toHaveClass('mr-auto', 'shrink-0')
+  })
+
+  it('captions the live call and pulses its mark while Claude works on it', () => {
+    const live = [
+      { kind: 'user', text: 'Go' },
+      tool('Read', 'a.ts'),
+      tool('Bash', 'npm test', null)
+    ] satisfies ConversationEntry[]
+    render(view('running', live))
+    const bar = screen.getByRole('button', { name: 'Read 1 file, ran 1 command' })
+    expect(bar).toHaveTextContent('Running npm test')
+    const marks = bar.querySelectorAll('[data-mark]')
+    expect(marks[1]).toHaveClass('mark-in', 'soft-pulse')
+    expect(marks[0]).not.toHaveClass('soft-pulse')
+  })
+
+  it('captions the summary when the live reply ends on a note, with no pulse', () => {
+    render(
+      view('running', [
+        { kind: 'user', text: 'Go' },
+        tool('Bash', 'ls'),
+        { kind: 'assistant', text: 'Checking' }
+      ])
+    )
+    const bar = screen.getByRole('button', { name: 'Ran 1 command' })
+    expect(bar).not.toHaveTextContent('Running ls')
+    expect(bar.querySelector('.soft-pulse')).toBeNull()
+  })
+
+  it('draws a finished reply without motion', async () => {
+    loaded(noted)
+    show(idle)
+    const bar = await screen.findByRole('button', { name: 'Ran 1 command' })
+    expect(bar.querySelector('.mark-in')).toBeNull()
+  })
+
   it('offers Copy on code in notes inside an open bar', async () => {
     loaded([
       tool('Bash', 'ls'),
@@ -371,9 +447,9 @@ describe('SessionConversation', () => {
       await screen.findByText('Go')
       expect(rows().map((r) => r.slice(0, 31))).toEqual([
         'YouGo',
-        'ClaudeRead 1 file',
+        'Claude1 callRead 1 file',
         'Automatic review · round 1 of 3',
-        'ClaudeRead 1 file',
+        'Claude1 callRead 1 file',
         'Automatic review · round 3 of 3'
       ])
     })

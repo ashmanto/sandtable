@@ -194,6 +194,10 @@ them through Tailwind classes and never name a raw color.
   hear keeps the line's own words for the whole turn, so a step change isn't announced; the step's
   words stay readable by browsing. With reduced motion the shimmer, the flip, the tilt, and the
   rise stop, and a new step's words only fade in.
+- On the newest reply's work bar while Claude works, each mark grows up from its bottom and fades
+  in over 260 ms with `ease-out-quart`, and the newest mark pulses while its call runs. An open work
+  bar's body fades in and slides down 4 px over 200 ms with `ease-out-cubic`. With reduced motion
+  the marks and the body appear at once and the pulse stops.
 - The activity strip's earlier steps open and close by growing their row from nothing to their
   height over 200 ms with `ease-out-cubic`, and its chevron turns over 150 ms with `ease-out-quart`,
   like the sidebar's chevrons; with reduced motion both happen at once.
@@ -211,8 +215,9 @@ them through Tailwind classes and never name a raw color.
   both happen at once.
 - With reduced motion, transforms drop: every slide, rise, or scale becomes a short opacity fade,
   carets and switch thumbs jump, conversations jump to their end, the find bar and command palette
-  appear at once, spinners stand still, the working line's shimmer and tool key stop, and
-  **Reviewing**'s icon stops pulsing.
+  appear at once, spinners stand still, the working line's shimmer and tool key stop, the work
+  bar's marks and open body appear at once, and **Reviewing**'s icon and the work bar's newest mark
+  stop pulsing.
 
 ## Layout
 
@@ -1250,13 +1255,22 @@ them through Tailwind classes and never name a raw color.
   - A reply with at least one tool call puts everything but its answer in one work bar, the **Work
     bar** direction picked from a prototype: `surface-2` fill, a 1 px `line` ring, `radius` corners.
     Its 32 px header, in 11 px text, holds a `SquareTerminal` icon in `fg-3`, a spinner in its place
-    while Claude still works on the newest reply, then a summary in `fg-2`, such as "Read 2 files,
-    edited 2 files, ran 5 commands, searched once" (read and edited count distinct files, then "ran
-    N commands", "searched once" or "searched N times", "used N other tools"), truncated so that "N
-    failed" in `danger`, when a call failed, and the chevron on the right stay visible. Closed, the
-    first paragraph of each of Claude's messages in the bar follows under the header in 12 px
-    `fg-3`, as plain text on one line each, truncated. The whole closed bar is one button named by
-    its summary. The chevron points right, and down while the bar is open. Open, the bar lists its
+    while Claude still works on the newest reply, then a strip of marks, one per call and message in
+    order, bottom-aligned 2 px apart: a call is 5 × 12 px with 2 px corners, `accent-bright` for
+    Read, `added` for Edit, Write, MultiEdit, and NotebookEdit, `fg-3` for Grep and Glob, `fg-4` for
+    Bash, and `line-2` for any other tool; a failed call is 16 px tall in `danger`; a message is a
+    2 × 16 px `fg-2` line. Each mark's tooltip names it, "Bash: npm test", with " (failed)" for a
+    failed call, or the message's first line. When the strip overflows it keeps the newest marks
+    and clips the oldest at its left. Then "N failed" in `danger`, when a call failed, "N calls" in
+    tabular `fg-3`, and the chevron. Under the header, a caption in 11 px `fg-3` on one line,
+    truncated: the live step, such as "Running npm test", while Claude works on the newest reply
+    and its last entry is a call, otherwise a summary, such as "Read 2 files, edited 2 files, ran 5
+    commands, searched once" (read and edited count distinct files, then "ran N commands",
+    "searched once" or "searched N times", "used N other tools"). Closed, the first paragraph of
+    each of Claude's messages in the bar follows under the caption in 12 px `fg-3`, as plain text on
+    one line each, truncated. The whole closed bar is one button named by its summary, with ", N
+    failed" when a call failed, so its name doesn't change with the caption. The chevron points
+    right, and down while the bar is open. Open, the bar lists its
     messages in full in 13 px `fg-2` Markdown, with **Copy** on their code blocks and tables, and
     its calls in order, separated by `line` rules: each call an 11 px row with a chevron, the tool
     name in monospace, its summary in `fg-2`, truncated, and **Error** in `danger` when it failed.
