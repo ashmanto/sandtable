@@ -8,6 +8,7 @@ import {
   fakeSandtable,
   jiraProject,
   linearProject,
+  onPhone,
   project,
   ticket
 } from '../test/fixtures'
@@ -1996,6 +1997,26 @@ describe('AddProject', () => {
       await userEvent.click(screen.getByRole('button', { name: /Review/ }))
       expect(screen.queryByRole('button', { name: 'Choose editor' })).toBeNull()
       expect(screen.getByRole('button', { name: 'Clear editor' })).toBeInTheDocument()
+    })
+
+    it('puts the steps in a row above the step on a phone, so the step keeps the width', async () => {
+      onPhone()
+      try {
+        render(<AddProject {...props} project={project} />)
+        const steps = screen.getByRole('list', { name: 'Steps' })
+        expect(steps).toHaveClass('overflow-x-auto', 'border-b')
+        expect(steps).not.toHaveClass('w-55')
+        await userEvent.click(within(steps).getByRole('button', { name: /Name/ }))
+        expect(within(steps).getByRole('button', { name: /Name/ })).toHaveAttribute(
+          'aria-current',
+          'step'
+        )
+        expect(screen.getByRole('button', { name: 'Continue' }).closest('footer')).toHaveClass(
+          'px-4'
+        )
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
   })
 })

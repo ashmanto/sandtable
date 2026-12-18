@@ -423,13 +423,14 @@ export function SessionConversation({
   }, [open])
 
   useEffect(() => {
-    if (active && (sheet.current?.hasAttribute('inert') ?? true)) box.current?.focus()
-  }, [active])
+    if (!phone && active && (sheet.current?.hasAttribute('inert') ?? true)) box.current?.focus()
+  }, [active, phone])
 
   const carded = !!prompt
   useEffect(() => {
-    if (!carded && active && document.activeElement === document.body) box.current?.focus()
-  }, [carded, active])
+    if (!phone && !carded && active && document.activeElement === document.body)
+      box.current?.focus()
+  }, [carded, active, phone])
 
   useEffect(() => {
     if (open && drawer.typing) hide.current?.focus()

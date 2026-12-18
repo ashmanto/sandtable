@@ -25,7 +25,8 @@ export function ViewHeader({
   return (
     <header
       className={cn(
-        'drag flex h-11 shrink-0 items-center gap-3 px-4 whitespace-nowrap',
+        'drag flex shrink-0 items-center gap-3 px-4 whitespace-nowrap',
+        phone ? 'h-14 text-base' : 'h-11',
         inset && 'pl-22',
         narrow && 'gap-2'
       )}

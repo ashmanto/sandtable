@@ -8,7 +8,7 @@ import type {
   SessionCommand,
   SessionRecord
 } from '../../../shared/types'
-import { fakeSandtable, session, status } from '../test/fixtures'
+import { fakeSandtable, onPhone, session, status } from '../test/fixtures'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
 import { rowsOf, workSummary } from '@/lib/replies'
 import { useSessionView } from '@/lib/sessionView'
@@ -19,6 +19,12 @@ vi.mock('@/lib/replies', async (actual) => {
   const real = await actual<typeof import('@/lib/replies')>()
   return { ...real, rowsOf: vi.fn(real.rowsOf), workSummary: vi.fn(real.workSummary) }
 })
+
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
 
 vi.mock('./Terminal', () => ({
   Terminal: ({ active }: { active?: boolean }) => (
@@ -1286,6 +1292,20 @@ describe('SessionConversation', () => {
     expect(box()).not.toHaveFocus()
     rerender(<Live session={idle} active />)
     expect(box()).toHaveFocus()
+  })
+
+  it('leaves the composer unfocused on a phone when it becomes active, so the keyboard stays down', () => {
+    onPhone()
+    web.on = true
+    try {
+      const { rerender } = render(<Live session={idle} active={false} />)
+      rerender(<Live session={idle} active />)
+      expect(box()).not.toHaveFocus()
+      expect(document.activeElement).toBe(document.body)
+    } finally {
+      web.on = false
+      vi.unstubAllGlobals()
+    }
   })
 
   const mine: ConversationEntry[] = [

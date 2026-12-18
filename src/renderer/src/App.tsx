@@ -19,6 +19,7 @@ import { applyDraft } from '@/lib/composerDrafts'
 import { isWeb } from '@/lib/webTransport'
 import { useBoard } from './hooks/useBoard'
 import { usePhone } from './hooks/usePhone'
+import { useEdgeSwipe } from './hooks/useEdgeSwipe'
 import { SIDEBAR_WIDTH, type BoardView, type WindowFrame } from '../../shared/api'
 import {
   TICKET_TABS,
@@ -125,6 +126,7 @@ function App(): React.JSX.Element | null {
   const [drawer, setDrawer] = useState<boolean | 'away'>(false)
   const opener = useRef<HTMLElement | null>(null)
   const leave = (): void => setDrawer(away)
+  useEdgeSwipe(phone && drawer !== true, () => setDrawer(true))
   const closing =
     <A extends unknown[]>(fn: (...args: A) => void) =>
     (...args: A): void => {

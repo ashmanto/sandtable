@@ -1189,6 +1189,20 @@ describe('App on a phone', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
   })
 
+  it('opens the drawer on a swipe from the left edge, and not on one from the middle', async () => {
+    render(<App />)
+    await screen.findByRole('button', { name: 'Show sidebar' })
+    const swipe = (from: number, to: number): void => {
+      fireEvent.touchStart(document, { touches: [{ clientX: from, clientY: 300 }] })
+      fireEvent.touchMove(document, { touches: [{ clientX: to, clientY: 310 }] })
+      fireEvent.touchEnd(document, { changedTouches: [{ clientX: to, clientY: 310 }] })
+    }
+    swipe(150, 260)
+    expect(screen.queryByRole('dialog', { name: 'Sidebar' })).toBeNull()
+    swipe(8, 90)
+    expect(await screen.findByRole('dialog', { name: 'Sidebar' })).toBeInTheDocument()
+  })
+
   it('shows the Needs you total in the header as its icon and number, named in words', async () => {
     render(<App />)
     const count = await within(await screen.findByRole('banner')).findByRole('img', {

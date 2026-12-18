@@ -499,11 +499,15 @@ them through Tailwind classes and never name a raw color.
   layout at any width and zoom. The panel fills the screen on `panel` with no margin,
   border, or rounded corners, padded in from the safe areas on every side, and no header leaves
   room for window controls.
+- On a phone, every view's header is 56 px tall with 16 px text, and a menu's rows are at least
+  44 px tall.
 - The sidebar leaves the layout. Every view's header starts with a ghost 44 px **Show sidebar**
   button with a 20 px `Menu` icon, 4 px from the screen's edge, its tooltip without a shortcut,
   then the total "3 need you" (or "1 needs you") in `amber` on `amber-soft` after its
   `CircleAlert` icon when any session needs you, then the `line` rule. **Go back** and **Go forward** stay in the
   sidebar's strip.
+- On a phone, one finger that starts within 24 px of the screen's left edge and moves 40 px right,
+  more across than down, also opens the drawer, and the page under it doesn't scroll.
 - **Show sidebar** opens the sidebar as a 300 px drawer from the left edge, on `window` with
   `shadow-lg`, over the `scrim`. It slides in over 350 ms on `ease-drawer` and out over 150 ms,
   while the scrim fades over 250 ms; under reduced motion both appear and go at once. The drawer
@@ -1130,7 +1134,8 @@ them through Tailwind classes and never name a raw color.
   **Conversation**, **Details**, or **Changes**, or on the default tab when that tab isn't there,
   as **Conversation** with no session or **Changes** with no worktree. **Start** and **Resume**
   switch to **Conversation**. Selecting **Conversation** focuses the composer, the terminal
-  while the drawer is open, or the terminal in the **Terminal** view.
+  while the drawer is open, or the terminal in the **Terminal** view. On a phone it leaves the
+  composer unfocused, so the keyboard stays down until you tap the composer.
 - Every tab stays mounted behind the others, so the session's terminal keeps its scrollback while
   another tab is showing. While another tab is selected and the session needs you, the
   **Conversation** tab shows the **Needs you** chip, or **Reviewing** while an automatic review
@@ -2336,6 +2341,9 @@ them through Tailwind classes and never name a raw color.
   - Visited step with a problem: the problem, such as "Enter a name".
   - Step not reached: "Not started", in `fg-3`, disabled.
     You can jump to any step you've visited when every step before it is complete.
+- On a phone, the rail is a row above the step that scrolls sideways, with a `line` rule under it,
+  each step its circle and name, its summary only in its accessible name. The content and the
+  footer sit 16 px from the sides, and the content 20 px from the top.
 - The content column is up to 600 px wide with 32 px and 40 px padding: an 18 px heading, a
   `fg-2` lede, then the step. A footer holds **Back** (ghost, from step 2 on), a hint that names
   what blocks the step, **Cancel** (outline), and **Continue**, or **Save** on the last step

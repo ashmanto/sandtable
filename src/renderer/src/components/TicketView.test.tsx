@@ -2066,7 +2066,14 @@ describe('TicketView on a phone', () => {
     expect(api.sessions.clearNeedsYou).toHaveBeenCalledWith(s.id)
   })
 
-  it('shows the Needs you total as its icon and number, with 8 px gaps, so the title keeps room', () => {
+  it('makes the More actions rows 44 px', async () => {
+    renderView(boardView({ tickets: [blocked], sessions: [session(t.key)] }), vi.fn(), t.key, 767)
+    await userEvent.click(within(header()).getByRole('button', { name: 'More actions' }))
+    const menu = await screen.findByRole('menu')
+    expect(menu).toHaveClass('[&_[role^=menuitem]]:min-h-11')
+  })
+
+  it('shows the Needs you total as its icon and number, with 8 px gaps, in a 56 px header with 16 px text', () => {
     render(
       <HeaderFrame
         value={{ inset: false, needsYou: 3, width: 767, phone: true, showSidebar: vi.fn() }}
@@ -2083,7 +2090,7 @@ describe('TicketView on a phone', () => {
       </HeaderFrame>
     )
     expect(within(header()).getByRole('img', { name: '3 need you' })).toHaveTextContent(/^3$/)
-    expect(header()).toHaveClass('gap-2')
+    expect(header()).toHaveClass('gap-2', 'h-14', 'text-base')
     expect(
       within(header()).getByRole('heading', { name: 'Fix the thing' }).parentElement
     ).toHaveClass('gap-2')
