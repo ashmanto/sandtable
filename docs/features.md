@@ -778,6 +778,23 @@ refusal, a notification title, or a format example.
 - Sandtable saves unsent drafts in its data folder, under `drafts/`, and deletes a session's draft
   with its worktree.
 
+### Composer status
+
+- After **Terminal**, the composer shows the model and effort Claude Code reports, such as
+  "Opus 5.5 · High", without the effort on a phone. Its menu lists the four models and five
+  efforts, with the current ones checked and the permission mode under them.
+- Once Claude Code reports them, a ring with the context window's percentage follows, and on a
+  subscription "5h 31%" for the 5-hour limit. Their tips add the tokens used, the reset time, and
+  the 7-day limit.
+- A chip warns from 80% context or from 90% of the limit, and screen readers hear "nearly full" or
+  "near limit".
+- From 80% context, "Context nearly full." above the composer offers **Prepare to compact**, which
+  asks Claude to write what it needs to carry on to `notes/<session>.md` in Sandtable's data folder.
+- **Compact** then types `/compact` keeping that file. Both wait until Claude stops working and
+  you've answered it, and stay disabled after a click until the conversation moves on.
+- The session's `--settings` file allows Read and Edit of that one notes file, so Claude doesn't
+  ask, and the file is deleted when the worktree is removed.
+
 ### Images
 
 - To send an image, paste it or drop it on the composer. PNG, JPEG, GIF, and WebP images up to 10
@@ -844,12 +861,6 @@ refusal, a notification title, or a format example.
   context window is and, on a subscription, how much of the 5-hour and 7-day limits is used and
   when each resets.
 - Each meter warns from 80% context or from 90% of a limit.
-- From 80% context on a live session, **Prepare to compact** asks Claude to write what it needs to
-  carry on to `notes/<session>.md` in Sandtable's data folder.
-- **Compact** then types `/compact` keeping that file. Both wait until Claude stops working and
-  you've answered it, and stay disabled after a click until the conversation moves on.
-- The session's `--settings` file allows Read and Edit of that one notes file, so Claude doesn't
-  ask, and the file is deleted when the worktree is removed.
 - Folded rows show this session's tokens, API price estimate, elapsed time, API time, and
   compactions, and the model, effort, and permission mode.
 - A **Where** row shows the worktree, removed worktree, or main checkout, its branch, repos, and
@@ -1292,7 +1303,7 @@ refusal, a notification title, or a format example.
   same effort.
 - A routine's editor has the same **Effort** choices after **Project**, which follows the project's
   effort at each run and is the choice for a routine saved without one.
-- The composer's model chip shows the effort Claude Code reports.
+- The composer's model chip shows the effort Claude Code reports, such as "Opus 5.5 · High".
 - On a live session, the composer's model chip switches the effort. Sandtable restarts Claude Code
   in the same conversation at it, never while Claude works or asks you something, and saves it for
   **Resume**. It doesn't change your Claude Code defaults.

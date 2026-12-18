@@ -30,6 +30,7 @@ import { Composer, FollowScroller, Working } from './ChatParts'
 import { CommandPalette } from './CommandPalette'
 import { FindBar, type Mine, YourMessages } from './ConversationTools'
 import { QuestionCard } from './QuestionCard'
+import { CompactLine, SessionChips } from './SessionChips'
 import { Spinner } from './StepFlow'
 import { Loading, Md, Message, Said } from './TabContent'
 import { Terminal } from './Terminal'
@@ -814,6 +815,7 @@ export function SessionConversation({
                   ))}
                 </ul>
               )}
+              {live && <CompactLine session={session} entries={entries ?? []} />}
               {live ? (
                 <Composer
                   value={text}
@@ -895,6 +897,11 @@ export function SessionConversation({
                   >
                     Terminal
                   </Button>
+                  <SessionChips
+                    session={session}
+                    permissionMode={conversation.facts.permissionMode}
+                    phone={phone}
+                  />
                   {suggestion && (
                     <span
                       aria-hidden

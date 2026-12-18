@@ -1,6 +1,5 @@
 import { ChevronRight, MessagesSquare, SquareTerminal } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
-import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,19 +25,20 @@ import {
 } from '@/lib/usage'
 import { cn, plural, textLink, visible } from '@/lib/utils'
 import { isWeb } from '@/lib/webTransport'
-import { isPrepared } from '../../../shared/compact'
 import { AUTOPILOT, folderRepo, isLive, tokenCapOf } from '../../../shared/sessions'
 import { appName, isApp } from '../../../shared/editors'
 import {
   CONTEXT_WARN,
   LIMIT_WARN,
   resetsText,
+  shown,
   type LimitWindow,
   type SessionStatus
 } from '../../../shared/sessionStatus'
 import { clock } from '../../../shared/time'
 import {
   modelLabel,
+  permissionModeLabel,
   type ConversationEntry,
   type Project,
   type PullRequestState,
@@ -65,14 +65,7 @@ export type GaugesPanelProps = {
   onProjectSaved?: () => void
 }
 
-const MODES: Record<string, string> = {
-  default: 'Default',
-  acceptEdits: 'Accept edits',
-  plan: 'Plan',
-  bypassPermissions: 'Bypass permissions'
-}
 const since = (iso: string): number => Date.now() - Date.parse(iso)
-const shown = (w: LimitWindow | null): w is LimitWindow => !!w && w.resetsAt > Date.now()
 const full = (pct: number): boolean => Math.round(pct) >= CONTEXT_WARN
 const near = (s: SessionStatus | null, live: boolean): string | null =>
   s?.contextPct != null && full(s.contextPct)
@@ -233,54 +226,6 @@ function useWork(id: string, running: boolean, removed: boolean): Work {
   return work
 }
 
-type Step = 'prepare' | 'compact'
-
-function Compact({
-  session,
-  entries
-}: {
-  session: SessionRecord
-  entries: ConversationEntry[]
-}): React.JSX.Element {
-  const { error, pending, run } = useRun()
-  const [sent, setSent] = useState<{ at: number; step: Step } | null>(null)
-  const latched = sent && !entries.slice(sent.at).some((e) => e.kind !== 'user')
-  const step = latched ? sent.step : isPrepared(entries) ? 'compact' : 'prepare'
-  const why = session.asking
-    ? 'After you answer Claude'
-    : session.state === 'running'
-      ? 'After Claude stops working'
-      : latched
-        ? step === 'compact'
-          ? 'Compacting…'
-          : 'Sent'
-        : null
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-2">
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={!!why || pending}
-          onClick={() =>
-            void run(() => window.sandtable.sessions.compact(session.id, step)).then(
-              (ok) => ok && setSent({ at: entries.length, step })
-            )
-          }
-        >
-          {step === 'compact' ? 'Compact' : 'Prepare to compact'}
-        </Button>
-        {why && <span className="text-fg-3">{why}</span>}
-      </div>
-      {error && (
-        <p role="alert" className="text-danger">
-          {error}
-        </p>
-      )}
-    </div>
-  )
-}
-
 function OpenFolder({
   session,
   project,
@@ -358,8 +303,7 @@ function Panel({
   const price = priced ? `${money(pricedTotal(usage))}${hasUnpriced(usage) ? '*' : ''}` : fallback
   const gone = !live && !status
   const elapsed = gone ? null : (status?.durationMs ?? since(session.startedAt))
-  const mode =
-    live && facts.permissionMode ? (MODES[facts.permissionMode] ?? facts.permissionMode) : null
+  const mode = live && facts.permissionMode ? permissionModeLabel(facts.permissionMode) : null
   const modelName = status?.model ?? (session.model && modelLabel(session.model))
   const model = [modelName, status?.effort && `${status.effort} effort`].filter(Boolean).join(' · ')
   const agents = live
@@ -446,7 +390,6 @@ function Panel({
               word="Nearly full"
             />
           )}
-          {live && ctx !== null && full(ctx) && <Compact session={session} entries={entries} />}
           {live && (
             <>
               <Limit label="5-hour limit" w={status?.fiveHour ?? null} />

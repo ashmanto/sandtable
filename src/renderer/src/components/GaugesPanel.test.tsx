@@ -2,7 +2,6 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
-import { prepareText } from '../../../shared/compact'
 import type { SessionStatus } from '../../../shared/sessionStatus'
 import type {
   ConversationEntry,
@@ -120,66 +119,6 @@ describe('GaugesPanel', () => {
     expect(meter('Context window')).toHaveTextContent('Nearly full')
     expect(meter('5-hour limit')).toHaveTextContent('Near limit')
     expect(meter('7-day limit')).not.toHaveTextContent('Near limit')
-  })
-
-  it('offers Prepare to compact only once the context is nearly full', async () => {
-    await show(status({ contextPct: 79 }), { session: waiting })
-    expect(screen.queryByRole('button', { name: /compact/i })).not.toBeInTheDocument()
-  })
-
-  it('prepares, then compacts, each on a click', async () => {
-    await show(status({ contextPct: 84 }), { session: waiting })
-    await userEvent.click(screen.getByRole('button', { name: 'Prepare to compact' }))
-    expect(api.sessions.compact).toHaveBeenCalledWith('s1', 'prepare')
-    cleanup()
-    await show(status({ contextPct: 84 }), {
-      session: waiting,
-      entries: [
-        { kind: 'user', text: prepareText('/f') },
-        { kind: 'assistant', text: 'Ready' }
-      ]
-    })
-    await userEvent.click(screen.getByRole('button', { name: 'Compact' }))
-    expect(api.sessions.compact).toHaveBeenCalledWith('s1', 'compact')
-  })
-
-  it('stays disabled after a click until the conversation moves on', async () => {
-    const entries: ConversationEntry[] = [{ kind: 'user', text: prepareText('/f') }]
-    vi.mocked(api.sessions.status).mockResolvedValue(status({ contextPct: 84 }))
-    const props = { session: waiting, project, facts: facts(), entries }
-    const { rerender } = render(<GaugesPanel {...props} />)
-    await act(async () => {})
-    await userEvent.click(screen.getByRole('button', { name: 'Compact' }))
-    expect(screen.getByRole('button', { name: 'Compact' })).toBeDisabled()
-    expect(screen.getByText('Compacting…')).toBeInTheDocument()
-    const submitted: ConversationEntry[] = [...entries, { kind: 'user', text: '/compact Keep' }]
-    rerender(<GaugesPanel {...props} entries={submitted} />)
-    expect(screen.getByRole('button', { name: 'Compact' })).toBeDisabled()
-    const compacted: ConversationEntry[] = [
-      ...submitted,
-      { kind: 'compact', at: '', trigger: 'manual' }
-    ]
-    rerender(<GaugesPanel {...props} entries={compacted} />)
-    expect(screen.getByRole('button', { name: 'Prepare to compact' })).toBeEnabled()
-  })
-
-  it('disables compacting while Claude works or asks, and says why', async () => {
-    await show(status({ contextPct: 84 }))
-    expect(screen.getByRole('button', { name: 'Prepare to compact' })).toBeDisabled()
-    expect(screen.getByText('After Claude stops working')).toBeInTheDocument()
-    cleanup()
-    await show(status({ contextPct: 84 }), { session: { ...waiting, asking: true } })
-    expect(screen.getByRole('button', { name: 'Prepare to compact' })).toBeDisabled()
-    expect(screen.getByText('After you answer Claude')).toBeInTheDocument()
-  })
-
-  it('shows why compacting was refused', async () => {
-    vi.mocked(api.sessions.compact).mockRejectedValueOnce(
-      new Error('The session is still starting.')
-    )
-    await show(status({ contextPct: 84 }), { session: waiting })
-    await userEvent.click(screen.getByRole('button', { name: 'Prepare to compact' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('The session is still starting.')
   })
 
   it('shows a past reset without a percentage', async () => {

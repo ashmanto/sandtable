@@ -474,6 +474,30 @@ describe('SessionConversation', () => {
     })
   })
 
+  it('puts the session chips after Terminal in the composer, and the compact line above it', async () => {
+    vi.mocked(api.sessions.status).mockResolvedValue({
+      model: 'Opus 5.5',
+      effort: 'high',
+      contextPct: 84,
+      contextSize: 200_000,
+      contextUsed: 168_000,
+      fiveHour: null,
+      sevenDay: null,
+      costUsd: null,
+      durationMs: null,
+      apiDurationMs: null,
+      linesAdded: 0,
+      linesRemoved: 0,
+      background: []
+    })
+    loaded([{ kind: 'user', text: 'Go' }])
+    show(idle)
+    const chip = await screen.findByRole('button', { name: /Opus 5\.5, High effort/ })
+    expect(toggle().compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const compact = screen.getByRole('button', { name: 'Prepare to compact' })
+    expect(compact.compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('shows working with Stop', async () => {
     loaded([{ kind: 'user', text: 'Go' }])
     show({ ...idle, state: 'running' })

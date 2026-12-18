@@ -21,6 +21,9 @@ export type SessionStatus = {
   background: BackgroundTask[]
 }
 
+/** Whether a limit window is reported and hasn't reset yet. */
+export const shown = (w: LimitWindow | null): w is LimitWindow => !!w && w.resetsAt > Date.now()
+
 /** Context percent from which the meter warns. */
 export const CONTEXT_WARN = 80
 /** Rate-limit percent from which the meter warns. */

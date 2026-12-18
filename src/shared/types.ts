@@ -597,6 +597,16 @@ export type TranscriptFacts = {
   compactions: string[]
 }
 
+const MODES: Record<string, string> = {
+  default: 'Default',
+  acceptEdits: 'Accept edits',
+  plan: 'Plan',
+  bypassPermissions: 'Bypass permissions'
+}
+
+/** A Claude Code permission mode's name, such as "Accept edits". */
+export const permissionModeLabel = (mode: string): string => MODES[mode] ?? mode
+
 /** A conversation update: entries from index `from` replace the renderer's, and the latest facts; `missing` when a session that isn't live has no file. */
 export type ConversationChunk = {
   from: number

@@ -1322,6 +1322,34 @@ them through Tailwind classes and never name a raw color.
     Claude asks you something, the box is disabled and its placeholder reads
     "Answer Claude's question to send a message" while the question card shows, or "Answer Claude
     in the terminal first" without it.
+  - Chips follow **Terminal** in the composer's bottom bar, each a 24 px pill in 11 px tabular
+    figures on `fg` at 5% in `fg-2` (8% and `fg` on hover), 4 px between their parts. The model
+    chip reads the model Claude Code reports, or the session's picked one until it does, then `·`
+    and the effort word, such as "Opus 5.5 · High", then a 12 px chevron; on a phone the effort
+    word drops. Screen readers hear "Opus 5.5, High effort. Change model or effort". Once Claude
+    Code reports context, a chip with a 12 px ring, a `conic-gradient` of `currentColor` over
+    `line-2` filled to the percentage, and "42%" follows; once it reports a 5-hour limit that
+    hasn't reset, "5h 31%". Their tooltips read "Context window 42%" over "84K of 200K", and
+    "5-hour limit 31%" over "Resets 15:20" and, when reported, "7-day limit 61%". From 80% context
+    or 90% of the limit a chip turns `amber-soft` with `amber` text, and its accessible name,
+    such as "Context window 86% used", adds ", nearly full" or ", near limit".
+  - The model chip opens a 224 px menu: "Model for this session" in `fg-3` over radio items
+    **Fable**, **Opus**, **Sonnet**, and **Haiku**, a rule, "Effort" over **Low**, **Medium**,
+    **High**, **Extra high**, and **Max**, then, past a rule, an 11 px `fg-3` footer. The checked
+    model is the session's, or the one whose name starts the reported model; the checked effort
+    is the session's, or the reported one. The footer reads "Permissions: Accept edits" when the
+    transcript names a mode, "Change these after Claude stops working." while **Running**, or
+    "Answer Claude first." while Claude asks; the items are disabled in those two cases and while
+    a switch runs. Picking an unchecked item restarts Claude Code on it and closes the menu;
+    picking the checked one does nothing. A refusal shows in 11 px `danger` after the chips.
+  - From 80% context, a line 6 px above the composer reads "Context nearly full." in `amber`,
+    then an outline `xs` button: **Prepare to compact**, which asks Claude to write its goal,
+    decisions, changed files, open to-dos, and next step to a notes file in Sandtable's data
+    folder, then **Compact** once that message is the latest, which types `/compact` keeping the
+    notes file. A compaction or another message turns it back to **Prepare to compact**. While
+    Claude works or asks, it's disabled, with "After Claude stops working" or "After you answer
+    Claude" beside it in `fg-3`. After a click it stays disabled, with "Sent" or "Compacting…",
+    until a reply, tool call, or compaction lands. A refusal shows under it in `danger`.
   - While the field's text is `/` and any characters but a space, and you haven't pressed Esc
     since it last changed, the command palette, the **Palette** direction picked from a prototype,
     floats 6 px above the field, as wide as it and 250 px tall, on `raised` with `radius-card`
@@ -1760,14 +1788,6 @@ them through Tailwind classes and never name a raw color.
   limit, the fill is `amber` and "Nearly full" or "Near limit" shows under it in `amber`, so the
   word, not only the color, carries it. Each meter is a `meter` for screen readers, such as "46%
   used, 92K of 200K".
-- From 80% context on a live session, an outline `xs` button sits under the context meter:
-  **Prepare to compact**, which asks Claude to write its goal, decisions, changed files, open
-  to-dos, and next step to a notes file in Sandtable's data folder, then **Compact** once that
-  message is the latest, which types `/compact` keeping the notes file. A compaction or another
-  message turns it back to **Prepare to compact**. While Claude works or asks, it's disabled, with
-  "After Claude stops working" or "After you answer Claude" beside it in `fg-3`. After a click it
-  stays disabled, with "Sent" or "Compacting…", until a reply, tool call, or compaction lands. A refusal shows
-  under it in `danger`.
 - Folded rows follow, each a chevron, its title in weight 500, and a summary in `fg-3` on the
   right, truncated. The chevron points right, and down while the row is open; an open row's
   contents sit 20 px in, each `fg-3` label beside its `fg-2` value, truncated, except in

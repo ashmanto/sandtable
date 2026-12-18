@@ -66,7 +66,7 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
   shown in the draft.
 - Sandtable types into a live session only when you click **Send to session** or **Send all**, send from the
   composer, click **Stop** (Esc), turn on the **Remote Control** switch to type `/remote-control`, or click
-  **Prepare to compact** or **Compact** by the context meter, when an automatic review sends its
+  **Prepare to compact** or **Compact** above the composer, when an automatic review sends its
   **High** proposals, or when an Autopilot project's sync sends a **PR conflict** or **PR check**
   finding, asks Claude to open the pull request after the gate opens, asks Claude to push after
   a push waited for a review round that ended clean, or asks Claude to continue
