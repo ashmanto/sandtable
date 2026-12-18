@@ -630,6 +630,14 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     })
   }
 
+  const endRun = (s: SessionRecord): void => {
+    void cliServer?.close(s.id)
+    commandLists.delete(s.id)
+    eventCounts.delete(s.id)
+    setAsking(s, false)
+    setCompacting(s, false)
+  }
+
   const setState = (s: SessionRecord, next: SessionState, warning?: string): void => {
     const state = shownState(s, next)
     if (s.state === state) return
@@ -639,11 +647,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     if (state !== 'limitReached' && state !== 'apiError') delete s.stop
     if (state === 'running') reviewLoop.leaveRound(s.id)
     if (state === 'finished') {
-      void cliServer?.close(s.id)
-      commandLists.delete(s.id)
-      eventCounts.delete(s.id)
-      setAsking(s, false)
-      setCompacting(s, false)
+      endRun(s)
       if (warning) s.startWarning = warning
       else delete s.startWarning
     }
@@ -759,11 +763,31 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     return { removed: true }
   }
 
-  const end = async (sessionId: string): Promise<void> => {
-    const s = sessionById(sessionId)
+  const kill = async (s: SessionRecord): Promise<void> => {
     await deps.tmux.killTmux(s.tmuxName)
     if (await deps.tmux.hasTmux(s.tmuxName)) throw new Error("Couldn't end the session")
+  }
+
+  const end = async (sessionId: string): Promise<void> => {
+    const s = sessionById(sessionId)
+    await kill(s)
     setState(s, 'finished')
+  }
+
+  const restart = async (s: SessionRecord, apply: () => void): Promise<void> => {
+    const dir = folderOf(s)
+    resuming.add(s.id)
+    await kill(s).catch((err) => {
+      resuming.delete(s.id)
+      throw err
+    })
+    endRun(s)
+    await rm(statusFile(s.id), { force: true }).catch(() => {})
+    apply()
+    await relaunch(s, dir).catch((err) => {
+      setState(s, 'finished')
+      throw err
+    })
   }
 
   const clearFixedFolders = async (p: Project): Promise<boolean> => {
@@ -1356,7 +1380,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
           reviewLoop.pending(s.id) ||
           !(await reviewLoop.untouched(s))
         : !!(await deps.draft(sessionDraft(s.id)))),
-    cleanUp: (sessionId, end) => (end ? api.endAndRemove(sessionId) : removeWorktree(sessionId))
+    cleanUp: async (sessionId, end) => {
+      if (sending.has(sessionId) || resuming.has(sessionId)) throw new Error('Session is busy')
+      return end ? api.endAndRemove(sessionId) : removeWorktree(sessionId)
+    }
   })
 
   const { readLiveUsage, ...usageApi } = createUsageTracking({
@@ -1980,6 +2007,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         await assertSendable(s)
         if (!!s.remoteControl === on) return
         if (sending.has(s.id)) throw new Error('Already sending')
+        if (resuming.has(s.id)) throw new Error('Session is already resuming')
         s.remoteControl = true
         resuming.add(s.id)
         let pasted = false
@@ -2007,18 +2035,13 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       }
       if (s.state === 'running')
         throw new Error('Wait until the session needs you to turn Remote Control off')
-      const dir = folderOf(s)
-      resuming.add(s.id)
-      await end(sessionId).catch((err) => {
-        resuming.delete(s.id)
-        throw err
-      })
-      s.remoteControl = on
-      await relaunch(s, dir)
+      await restart(s, () => (s.remoteControl = on))
     },
 
     async setModel(sessionId: string, choice: { model?: Model; effort?: Effort }): Promise<void> {
       const s = sessionById(sessionId)
+      if (typeof choice !== 'object' || choice === null || Array.isArray(choice))
+        throw new Error('Not a model choice')
       assertModel(choice.model)
       assertEffort(choice.effort)
       const model = choice.model ?? s.model
@@ -2032,15 +2055,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       await assertSendable(s)
       if (s.state === 'running') throw new Error('Wait until Claude stops working.')
       assertFree()
-      const dir = folderOf(s)
-      resuming.add(s.id)
-      await end(sessionId).catch((err) => {
-        resuming.delete(s.id)
-        throw err
+      await restart(s, () => {
+        s.model = model
+        s.effort = effort
       })
-      s.model = model
-      s.effort = effort
-      await relaunch(s, dir)
     },
 
     async send(sessionId: string, text: string, images: string[] = []): Promise<string> {

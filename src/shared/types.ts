@@ -605,7 +605,8 @@ const MODES: Record<string, string> = {
 }
 
 /** A Claude Code permission mode's name, such as "Accept edits". */
-export const permissionModeLabel = (mode: string): string => MODES[mode] ?? mode
+export const permissionModeLabel = (mode: string): string =>
+  Object.hasOwn(MODES, mode) ? MODES[mode] : mode
 
 /** A conversation update: entries from index `from` replace the renderer's, and the latest facts; `missing` when a session that isn't live has no file. */
 export type ConversationChunk = {

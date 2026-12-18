@@ -641,6 +641,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     for (const s of watched)
       if (
         isLive(s) &&
+        !resuming.has(s.id) &&
         !names.has(s.tmuxName) &&
         (await deps.tmux.hasTmux(s.tmuxName).catch(() => null)) === false &&
         launches.get(s.id) === launched.get(s.id)
