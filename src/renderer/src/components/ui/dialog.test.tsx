@@ -45,12 +45,22 @@ describe('DialogContent', () => {
     expect(dialog).not.toHaveClass('h-[min(640px,calc(100vh-2rem))]')
   })
 
+  it('holds its body to the dialog width, so a row that cannot wrap truncates instead', () => {
+    open()
+    expect(document.querySelector('[data-slot="dialog-body"]')).toHaveClass(
+      'grid-cols-[minmax(0,1fr)]'
+    )
+  })
+
   it('puts a 44 px close button in reach at the top on a phone, clear of the safe area', () => {
     onPhone()
     web.on = true
     open()
     expect(screen.getByRole('button', { name: 'Close' })).toHaveClass(
       'top-[calc(env(safe-area-inset-top)+4px)] right-[calc(env(safe-area-inset-right)+4px)] size-11'
+    )
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass(
+      "[&_svg:not([class*='size-'])]:size-5"
     )
   })
 })

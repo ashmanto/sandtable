@@ -35,8 +35,8 @@ export function ViewHeader({
           <Tip label="Show sidebar" shortcut={phone ? undefined : '⌃⌘S'}>
             <Button
               variant="ghost"
-              size="icon-sm"
-              className={cn(phone && '-ml-3 size-11')}
+              size={phone ? 'icon-lg' : 'icon-sm'}
+              className={cn(phone && '-ml-3')}
               onClick={showSidebar}
             >
               {phone ? <Menu /> : <PanelLeft />}
@@ -104,8 +104,8 @@ export function BackView({
         <Tip label="Back">
           <Button
             variant="ghost"
-            size="icon-sm"
-            className={cn(phone && '-ml-2 size-11')}
+            size={phone ? 'icon-lg' : 'icon-sm'}
+            className={cn(phone && '-ml-2')}
             onClick={onBack}
           >
             <ArrowLeft />
@@ -155,8 +155,8 @@ export function MoreActions({
           <Button
             ref={buttonRef}
             variant="ghost"
-            size="icon-sm"
-            className={cn(phone && '-mr-3 size-11')}
+            size={phone ? 'icon-lg' : 'icon-sm'}
+            className={cn(phone && '-mr-3')}
             disabled={disabled}
           >
             <Ellipsis />

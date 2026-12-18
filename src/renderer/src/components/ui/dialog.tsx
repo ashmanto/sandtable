@@ -56,7 +56,10 @@ function DialogContent({
       >
         <div
           data-slot="dialog-body"
-          className={cn('relative grid min-h-0 gap-3 overflow-y-auto p-4', bodyClassName)}
+          className={cn(
+            'relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-4',
+            bodyClassName
+          )}
         >
           {children}
         </div>
@@ -65,11 +68,11 @@ function DialogContent({
             <DialogPrimitive.Close data-slot="dialog-close" asChild>
               <Button
                 variant="ghost"
-                size="icon-xs"
+                size={phone ? 'icon-lg' : 'icon-xs'}
                 className={cn(
                   'absolute top-3 right-3 text-fg-3',
                   phone &&
-                    'top-[calc(env(safe-area-inset-top)+4px)] right-[calc(env(safe-area-inset-right)+4px)] size-11'
+                    'top-[calc(env(safe-area-inset-top)+4px)] right-[calc(env(safe-area-inset-right)+4px)]'
                 )}
               >
                 <XIcon />

@@ -19,7 +19,8 @@ const sizes = {
   sm: 'h-6 gap-1 px-2 has-[>svg]:px-1.5',
   lg: 'h-9 px-4 has-[>svg]:px-3',
   'icon-xs': "size-6 rounded-full [&_svg:not([class*='size-'])]:size-3",
-  'icon-sm': 'size-7'
+  'icon-sm': 'size-7',
+  'icon-lg': "size-11 [&_svg:not([class*='size-'])]:size-5"
 }
 
 function Button({

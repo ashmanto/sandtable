@@ -885,8 +885,8 @@ export function TicketView({
           <Tip label="Back to board">
             <Button
               variant="ghost"
-              size="icon-sm"
-              className={cn(phone && '-mx-2 size-11')}
+              size={phone ? 'icon-lg' : 'icon-sm'}
+              className={cn(phone && '-mx-2')}
               onClick={onBack}
             >
               <ArrowLeft />

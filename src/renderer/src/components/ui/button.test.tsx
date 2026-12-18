@@ -21,4 +21,11 @@ describe('Button', () => {
     render(<Button size="sm">Send</Button>)
     expect(screen.getByRole('button', { name: 'Send' })).toHaveClass('h-6')
   })
+
+  it('makes a large icon button 44 px with a 20 px icon', () => {
+    render(<Button size="icon-lg" aria-label="Menu" />)
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveClass(
+      "size-11 [&_svg:not([class*='size-'])]:size-5"
+    )
+  })
 })
