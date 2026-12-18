@@ -237,23 +237,25 @@ describe('SessionConversation', () => {
     expect(bar.querySelector('.lucide-square-terminal')).not.toBeNull()
   })
 
+  const view = (
+    state: SessionRecord['state'],
+    entries: ConversationEntry[],
+    start = 0
+  ): React.JSX.Element => (
+    <SessionConversation
+      session={session('T1', { id: 's1', state })}
+      conversation={{
+        entries,
+        start,
+        facts: { todos: [], permissionMode: null, compactions: [] },
+        error: null,
+        missing: false
+      }}
+      panel={null}
+    />
+  )
+
   it("keeps the answer out of the bar until the new turn's first entry arrives", async () => {
-    const view = (
-      state: SessionRecord['state'],
-      entries: ConversationEntry[]
-    ): React.JSX.Element => (
-      <SessionConversation
-        session={session('T1', { id: 's1', state })}
-        conversation={{
-          entries,
-          start: 0,
-          facts: { todos: [], permissionMode: null, compactions: [] },
-          error: null,
-          missing: false
-        }}
-        panel={null}
-      />
-    )
     const { rerender } = render(view('idle', noted))
     const bar = screen.getByRole('button', { name: /Ran 1 command/ })
     rerender(view('running', noted))
@@ -261,6 +263,14 @@ describe('SessionConversation', () => {
     expect(bar.querySelector('.lucide-square-terminal')).not.toBeNull()
     rerender(view('running', [...noted, tool('Bash', 'npm run lint')]))
     expect(screen.getByText('Done').closest('button')).toBe(bar)
+    expect(bar.querySelector('.lucide-loader-circle')).not.toBeNull()
+  })
+
+  it('shows the newest reply as live when a new entry arrives at the entry cap', async () => {
+    const { rerender } = render(view('idle', noted))
+    rerender(view('running', [...noted.slice(1), { kind: 'assistant', text: 'Checking lint' }], 1))
+    const bar = screen.getByRole('button', { name: /Ran 1 command/ })
+    expect(screen.getByText('Checking lint').closest('button')).toBe(bar)
     expect(bar.querySelector('.lucide-loader-circle')).not.toBeNull()
   })
 

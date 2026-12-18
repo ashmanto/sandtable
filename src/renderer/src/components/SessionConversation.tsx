@@ -548,7 +548,8 @@ export function SessionConversation({
   const compacting = session.compacting
   const settled = session.state !== 'running' || !!compacting
   const [settledLength, setSettledLength] = useState(-1)
-  if (settled && entries && settledLength !== entries.length) setSettledLength(entries.length)
+  const seen = start + (entries?.length ?? 0)
+  if (settled && entries && settledLength !== seen) setSettledLength(seen)
   const time =
     activity &&
     (compacting
@@ -607,7 +608,7 @@ export function SessionConversation({
                 sessionId={session.id}
                 entries={entries}
                 query={query ?? ''}
-                ended={settled || entries.length === settledLength}
+                ended={settled || seen === settledLength}
                 rounds={(session.reviewRounds ?? []).flatMap(({ at, ...r }) =>
                   at === undefined || at < start ? [] : [{ ...r, at: at - start }]
                 )}
