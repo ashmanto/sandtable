@@ -155,9 +155,10 @@ refusal, a notification title, or a format example.
 - Issues with a live or unmerged session, and issues Sandtable changed in the last 2 minutes,
   always show.
 - The open project, every project with a live session, and every Autopilot project syncs every
-  minute while any part of the window shows. An Autopilot project also syncs every minute while
-  the window is hidden, minimized, or closed, until you quit Sandtable, as long as the Mac is
-  awake. Other projects show their last synced board until you open them.
+  minute while any part of the window shows. A paired phone that shows Sandtable keeps them
+  syncing too, along with the project open on it. An Autopilot project also syncs every minute
+  while the window is hidden, minimized, or closed, until you quit Sandtable, as long as the Mac
+  is awake. Other projects show their last synced board until you open them.
 - For a GitHub project, that minute's sync first sends a 1-point check and skips the rest when
   neither the board nor any issue or pull request in its repos was updated since the last sync.
   It runs in full at least every 30 minutes, so a change that updates none of them can show up to
@@ -1648,9 +1649,10 @@ refusal, a notification title, or a format example.
   the code goes away when a phone pairs or it expires.
 - Settings lists each paired phone with when it was last seen. **Remove** unpairs it at once, from
   the Mac or from a phone, and that phone asks for a new code.
-- A paired phone gets the same app as the Mac window, live. Calls that need the Mac, such as
-  choosing a folder or turning phone access on, answer "This works only on your Mac." A phone
-  doesn't change the Mac window's last view or sidebar.
+- A paired phone gets the same app as the Mac window, live, and a composer draft typed on one
+  shows on the others. Calls that need the Mac, such as choosing a folder or turning phone access
+  on, answer "This works only on your Mac." A phone keeps its own last view and doesn't change the
+  Mac window's view, sidebar, or board syncing.
 - While a phone shows a session's terminal, tmux fits the session to the screen used last, so the
   Mac's terminal for it can reflow to the phone's width until you use it again.
 - While phone access is on, each notification the Mac shows also goes to every paired phone that

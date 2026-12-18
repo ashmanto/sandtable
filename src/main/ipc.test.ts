@@ -7,6 +7,7 @@ import {
   isMainFrame,
   registerIpc,
   reloadAfterCrash,
+  viewerHandlers,
   type AppHandlers
 } from './ipc'
 
@@ -71,7 +72,6 @@ const appHandlers = (): AppHandlers => ({
   'app.setSidebarHidden': vi.fn(),
   'app.setSidebarWidth': vi.fn(),
   'app.draft': vi.fn(),
-  'app.saveDraft': vi.fn(),
   'phone.newCode': vi.fn(),
   'phone.devices': vi.fn(),
   'phone.removeDevice': vi.fn(),
@@ -99,6 +99,7 @@ const register = (ready: Promise<void>): Registered => {
   registerIpc({
     orch,
     terminals,
+    viewer: viewerHandlers({ orch, saveDraft: vi.fn() }, 'desk').handlers,
     ready,
     app
   })
@@ -203,7 +204,11 @@ describe('registerIpc', () => {
 describe('buildHandlers and callHandler', () => {
   const build = (): ReturnType<typeof buildHandlers> & { orch: Orchestrator } => {
     const orch = stubs<Orchestrator>()
-    return { orch, ...buildHandlers({ orch, terminals: stubs<Terminals>(), app: appHandlers() }) }
+    const viewer = viewerHandlers({ orch, saveDraft: vi.fn() }, 'desk').handlers
+    return {
+      orch,
+      ...buildHandlers({ orch, terminals: stubs<Terminals>(), viewer, app: appHandlers() })
+    }
   }
 
   it('marks the store and terminal channels as waiting and the app ones not', () => {
@@ -234,6 +239,50 @@ describe('buildHandlers and callHandler', () => {
     await expect(callHandler(build(), 'toString', [], Promise.resolve())).rejects.toThrow(
       'Unknown call toString'
     )
+  })
+})
+
+describe('viewerHandlers', () => {
+  const two = (): {
+    orch: Orchestrator
+    saveDraft: ReturnType<typeof vi.fn>
+    desk: ReturnType<typeof viewerHandlers>
+    phone: ReturnType<typeof viewerHandlers>
+  } => {
+    const orch = stubs<Orchestrator>()
+    const saveDraft = vi.fn()
+    return {
+      orch,
+      saveDraft,
+      desk: viewerHandlers({ orch, saveDraft }, 'desk'),
+      phone: viewerHandlers({ orch, saveDraft }, 'phone')
+    }
+  }
+
+  it("records each viewer's board and draft saves under its name", () => {
+    const { orch, saveDraft, phone } = two()
+    phone.handlers['board.watch']('p2', false)
+    expect(orch.watch).toHaveBeenCalledWith('p2', false, 'phone')
+    phone.handlers['app.saveDraft']('k', { text: 'hi' })
+    expect(saveDraft).toHaveBeenCalledWith('k', { text: 'hi' }, 'phone')
+  })
+
+  it("releases only the viewer's own conversation watches and board", async () => {
+    const { orch, desk, phone } = two()
+    await phone.handlers['sessions.watchConversation']('s1')
+    await phone.handlers['sessions.watchConversation']('s1')
+    await desk.handlers['sessions.watchConversation']('s1')
+    await desk.handlers['sessions.unwatchConversation']('s2')
+    expect(orch.unwatchConversation).not.toHaveBeenCalled()
+    desk.release()
+    expect(vi.mocked(orch.unwatchConversation).mock.calls).toEqual([['s1']])
+    expect(orch.unwatch).toHaveBeenCalledWith('desk')
+    vi.mocked(orch.unwatchConversation).mockClear()
+    await phone.handlers['sessions.unwatchConversation']('s1')
+    phone.release()
+    phone.release()
+    expect(vi.mocked(orch.unwatchConversation).mock.calls).toEqual([['s1'], ['s1']])
+    expect(orch.unwatch).toHaveBeenCalledWith('phone')
   })
 })
 

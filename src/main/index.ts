@@ -12,7 +12,7 @@ import {
   session
 } from 'electron'
 import { sidebarWidth, type PushArgs, type PushChannel, type WindowFrame } from '../shared/api'
-import type { LastView, Theme } from '../shared/types'
+import type { ComposerDraft, LastView, Theme } from '../shared/types'
 import { randomBytes } from 'crypto'
 import { url as inspectorUrl } from 'inspector'
 import { homedir } from 'os'
@@ -52,7 +52,7 @@ import { fetchTicketDetails } from './github/ticketDetails'
 import { failedLog, fetchPullRequests } from './github/pullRequest'
 import { autoMerge, mergePullRequest } from './github/autoMerge'
 import { postComment } from './github/comments'
-import { registerIpc, reloadAfterCrash } from './ipc'
+import { registerIpc, reloadAfterCrash, viewerHandlers } from './ipc'
 import { createDockBadge } from './dockBadge'
 import { createDrafts } from './drafts'
 import { createKeepAwake } from './keepAwake'
@@ -82,6 +82,7 @@ import {
 import { quitAfter } from './quit'
 import { createStore, serial } from './store'
 import { createSyncCache } from './syncCache'
+import { DESK_VIEWER } from './sync'
 import { createPhoneAuth } from './phone/auth'
 import { createPhonePush } from './phone/push'
 import { createPhoneServer } from './phone/server'
@@ -249,8 +250,7 @@ async function start(): Promise<void> {
     createWindow(windowState, () => {
       rendererStarted = false
       terminals.closeAll()
-      orch.unwatchAll()
-      orch.watch(null, false)
+      desk.release()
       sessionsChanged()
     })
 
@@ -445,6 +445,12 @@ async function start(): Promise<void> {
     claudeDir,
     claudeDirSet: process.env.CLAUDE_CONFIG_DIR !== undefined
   })
+  const saveDraft = (key: string, patch: Partial<ComposerDraft>, viewer: string): void => {
+    drafts.save(key, patch)
+    if (viewer !== DESK_VIEWER) win?.webContents.send('app.onDraft', key, patch)
+    phone?.pushExcept(viewer, 'app.onDraft', key, patch)
+  }
+  const desk = viewerHandlers({ orch, saveDraft }, DESK_VIEWER)
   const sessionsChanged = (): void => {
     keepAwake.update()
     const count = orch.needsYouCount()
@@ -575,6 +581,7 @@ async function start(): Promise<void> {
   const handlers = registerIpc({
     orch,
     terminals,
+    viewer: desk.handlers,
     ready,
     app: {
       'projects.pickFolder': pickFolder,
@@ -639,7 +646,6 @@ async function start(): Promise<void> {
       'app.setSidebarWidth': (width) =>
         void windowState.update({ sidebarWidth: sidebarWidth(width) }),
       'app.draft': drafts.get,
-      'app.saveDraft': drafts.save,
       'phone.newCode': phoneAuth.newCode,
       'phone.devices': () => phoneSetting.devices.map(({ hash: _, push: __, ...device }) => device),
       'phone.removeDevice': (id) => {
@@ -661,7 +667,8 @@ async function start(): Promise<void> {
     newTerminals,
     auth: phoneAuth,
     hosts: () => access?.hosts() ?? [],
-    subscribe: phonePush.subscribe
+    subscribe: phonePush.subscribe,
+    viewer: (id) => viewerHandlers({ orch, saveDraft }, id)
   })
   access = phoneAccess({
     server: phone,

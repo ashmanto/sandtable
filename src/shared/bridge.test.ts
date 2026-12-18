@@ -119,7 +119,8 @@ const keys = {
     'setSidebarHidden',
     'setSidebarWidth',
     'draft',
-    'saveDraft'
+    'saveDraft',
+    'onDraft'
   ],
   phone: ['newCode', 'devices', 'removeDevice', 'status', 'setOn', 'pushKey', 'subscribe']
 }

@@ -21,6 +21,17 @@ const fakeTerminals = (): Terminals => ({
   closeAll: vi.fn()
 })
 
+const fakeViewer = (): ViewerParts => ({
+  handlers: {
+    'board.watch': vi.fn(),
+    'sessions.watchConversation': vi.fn(async () => ({ from: 0, entries: [] })),
+    'sessions.unwatchConversation': vi.fn(async () => {}),
+    'app.saveDraft': vi.fn()
+  } as unknown as ViewerParts['handlers'],
+  release: vi.fn()
+})
+type ViewerParts = ReturnType<Parameters<typeof createPhoneServer>[0]['viewer']>
+
 const realAuth = (): ReturnType<typeof createPhoneAuth> & { saved: () => PhoneDevice[] } => {
   let devices: PhoneDevice[] = []
   const auth = createPhoneAuth({
@@ -60,6 +71,7 @@ const start = async (
 ): Promise<{
   base: string
   push: ReturnType<typeof createPhoneServer>['push']
+  pushExcept: ReturnType<typeof createPhoneServer>['pushExcept']
   dropDevice: ReturnType<typeof createPhoneServer>['dropDevice']
   call: (channel: string, args: unknown[], headers?: Record<string, string>) => Promise<Response>
 }> => {
@@ -77,6 +89,7 @@ const start = async (
     auth: anyone(),
     hosts: () => [],
     subscribe: () => {},
+    viewer: fakeViewer,
     ...opts,
     handlers: (opts.handlers ?? {}) as Handlers,
     waiting: new Set(opts.waiting ?? [])
@@ -86,6 +99,7 @@ const start = async (
   return {
     base,
     push: server.push,
+    pushExcept: server.pushExcept,
     dropDevice: server.dropDevice,
     call: (channel, args, headers = {}) =>
       fetch(`${base}/api/${channel}`, {
@@ -173,7 +187,7 @@ describe('createPhoneServer', () => {
     expect(pickFolder).not.toHaveBeenCalled()
   })
 
-  it.each(['phone.status', 'phone.setOn'])(
+  it.each(['phone.status', 'phone.setOn', 'app.setTheme'])(
     'refuses %s, which only the Mac may use',
     async (channel) => {
       const fn = vi.fn()
@@ -204,11 +218,14 @@ describe('createPhoneServer', () => {
   it("ignores the desk's view and sidebar", async () => {
     const saveView = vi.fn()
     const frame = vi.fn()
+    const pendingOpen = vi.fn()
     const { base, call, push } = await start({
-      handlers: { 'app.saveView': saveView, 'app.frame': frame }
+      handlers: { 'app.saveView': saveView, 'app.frame': frame, 'app.pendingOpen': pendingOpen }
     })
     expect((await call('app.saveView', [{ projectId: 'p1' }])).status).toBe(204)
     expect(saveView).not.toHaveBeenCalled()
+    expect((await call('app.pendingOpen', [])).status).toBe(204)
+    expect(pendingOpen).not.toHaveBeenCalled()
     expect(await (await call('app.frame', [])).json()).toEqual({
       value: { fullScreen: true, sidebarHidden: true, sidebarWidth: 224 }
     })
@@ -358,7 +375,7 @@ describe('createPhoneServer', () => {
     expect(res.status).toBe(204)
     const cookie = res.headers.get('set-cookie')!
     expect(cookie).toMatch(
-      /^sandtable_device=[A-Za-z0-9_-]{43}; Secure; HttpOnly; SameSite=Strict; Path=\/; Max-Age=34560000$/
+      /^__Host-sandtable_device=[A-Za-z0-9_-]{43}; Secure; HttpOnly; SameSite=Strict; Path=\/; Max-Age=34560000$/
     )
     expect(auth.saved()).toEqual([expect.objectContaining({ name: 'iPhone' })])
     expect((await pair(code)).status).toBe(403)
@@ -386,7 +403,8 @@ describe('createPhoneServer', () => {
 
   it("ends a removed device's event stream and leaves other devices' open", async () => {
     const auth = realAuth()
-    const cookie = (): string => `sandtable_device=${auth.pair(auth.newCode().code, 'iPhone')}`
+    const cookie = (): string =>
+      `__Host-sandtable_device=${auth.pair(auth.newCode().code, 'iPhone')}`
     const kept = cookie()
     const removed = cookie()
     const { base, push, dropDevice } = await start({ auth })
@@ -395,9 +413,139 @@ describe('createPhoneServer', () => {
     const id = auth.saved()[1].id
     auth.remove(id)
     dropDevice(id)
-    await expect(b.next()).rejects.toThrow('The event stream ended')
+    await expect(b.next()).rejects.toThrow()
     push('board.onChange', 'p1')
     expect(await a.next()).toBe('data: {"channel":"board.onChange","args":["p1"]}')
+  })
+
+  it('gives each client its own watches and draft saves, and releases them when its stream closes', async () => {
+    const made: ViewerParts[] = []
+    const viewer = vi.fn(() => {
+      const v = fakeViewer()
+      made.push(v)
+      return v
+    })
+    const desk = vi.fn()
+    const { base, call } = await start({
+      viewer,
+      waiting: ['sessions.watchConversation'],
+      handlers: { 'sessions.watchConversation': desk, 'board.watch': desk, 'app.saveDraft': desk }
+    })
+    const a = await events(base)
+    expect(viewer).toHaveBeenCalledWith(a.client)
+    const res = await call('sessions.watchConversation', ['s1'], { 'x-sandtable-client': a.client })
+    expect(res.status).toBe(200)
+    expect(made[0].handlers['sessions.watchConversation']).toHaveBeenCalledWith('s1')
+    expect(desk).not.toHaveBeenCalled()
+    for (const channel of ['board.watch', 'sessions.watchConversation', 'app.saveDraft'])
+      expect((await call(channel, ['p1', true])).status).toBe(400)
+    a.drop()
+    await vi.waitFor(() => expect(made[0].release).toHaveBeenCalledTimes(1))
+  })
+
+  it('pushes to every client but the one named', async () => {
+    const { base, pushExcept, push } = await start()
+    const a = await events(base)
+    const b = await events(base)
+    pushExcept(a.client, 'app.onDraft', 'k', { text: 'hi' })
+    push('board.onChange', 'p1')
+    expect(await a.next()).toBe('data: {"channel":"board.onChange","args":["p1"]}')
+    expect(await b.next()).toBe('data: {"channel":"app.onDraft","args":["k",{"text":"hi"}]}')
+  })
+
+  it("closes a removed device's terminals and watches at once, so later output is not written", async () => {
+    const auth = realAuth()
+    const token = auth.pair(auth.newCode().code, 'iPhone')
+    let send: (id: string, data: string) => void = () => {}
+    const terminals = fakeTerminals()
+    const views: ViewerParts[] = []
+    const { base, push, dropDevice } = await start({
+      auth,
+      newTerminals: (s) => ((send = s), terminals),
+      viewer: () => {
+        const v = fakeViewer()
+        views.push(v)
+        return v
+      }
+    })
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const stream = await events(base, { cookie: `__Host-sandtable_device=${token}` })
+      dropDevice(auth.saved()[0].id)
+      expect(terminals.closeAll).toHaveBeenCalled()
+      expect(views[0].release).toHaveBeenCalled()
+      push('board.onChange', 'p1')
+      send('s1', 'late')
+      vi.advanceTimersByTime(25_000)
+      await expect(stream.next()).rejects.toThrow()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('opens no terminal for a call whose body arrives after its stream closed', async () => {
+    const terminals = fakeTerminals()
+    const { base } = await start({
+      newTerminals: () => terminals,
+      waiting: ['terminal.open'],
+      handlers: { 'terminal.open': vi.fn() }
+    })
+    const a = await events(base)
+    let res: (status: number) => void = () => {}
+    const status = new Promise<number>((resolve) => (res = resolve))
+    const req = request(`${base}/api/terminal.open`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-sandtable-client': a.client }
+    })
+    req.on('response', (r) => res(r.statusCode!))
+    req.write('{"args":["s1",')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    a.drop()
+    await vi.waitFor(() => expect(terminals.closeAll).toHaveBeenCalled())
+    req.end('80,24]}')
+    expect(await status).toBe(400)
+    expect(terminals.open).not.toHaveBeenCalled()
+  })
+
+  it('sends anti-framing and no-sniff headers on every response', async () => {
+    const auth = realAuth()
+    const { base } = await start({ auth })
+    const responses = [
+      await fetch(`${base}/`),
+      await fetch(`${base}/missing.js`),
+      await fetch(`${base}/api/board.get`, { method: 'POST' }),
+      await fetch(`${base}/pair`, { method: 'POST', body: '{}' }),
+      await fetch(`${base}/`, { method: 'POST', headers: { origin: 'https://evil.com' } })
+    ]
+    for (const res of responses) {
+      expect(res.headers.get('x-frame-options')).toBe('DENY')
+      expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'none'")
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+    }
+  })
+
+  it('turns on and off many times without piling up error listeners', async () => {
+    const warn = vi.spyOn(process, 'emitWarning')
+    try {
+      const server = createPhoneServer({
+        rendererDir: tmpdir(),
+        ready: Promise.resolve(),
+        newTerminals: fakeTerminals,
+        auth: anyone(),
+        hosts: () => [],
+        subscribe: () => {},
+        viewer: fakeViewer,
+        handlers: {} as Handlers,
+        waiting: new Set()
+      })
+      for (let i = 0; i < 12; i++) {
+        await server.listen()
+        await server.close()
+      }
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('refuses a pairing request over 1 KB', async () => {

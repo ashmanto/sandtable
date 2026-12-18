@@ -167,7 +167,8 @@ export function buildApi(t: Transport): SandtableApi {
       setSidebarHidden: send('app.setSidebarHidden'),
       setSidebarWidth: send('app.setSidebarWidth'),
       draft: invoke('app.draft'),
-      saveDraft: send('app.saveDraft')
+      saveDraft: send('app.saveDraft'),
+      onDraft: listen('app.onDraft')
     },
     phone: {
       newCode: invoke('phone.newCode'),

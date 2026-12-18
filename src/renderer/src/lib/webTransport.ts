@@ -1,8 +1,10 @@
+import { perClient } from '../../../shared/api'
 import type { Transport } from '../../../shared/bridge'
 import { parseJson } from '../../../shared/json'
 
 let web = false
 const CLOSED = 2
+const VIEW = 'lastView'
 
 /** Whether the app runs in a browser over the web transport, not in Sandtable's window. */
 export const isWeb = (): boolean => web
@@ -52,7 +54,8 @@ export function webTransport(
   }
 
   const post = async (channel: string, args: unknown[]): Promise<unknown> => {
-    if (channel.startsWith('terminal.')) {
+    if (channel === 'app.lastView') return parseJson(localStorage.getItem(VIEW) ?? '') ?? null
+    if (perClient(channel)) {
       connect()
       await clientKnown
     }
@@ -72,8 +75,10 @@ export function webTransport(
 
   return {
     invoke: post,
-    send: (channel, args) =>
-      void (sending = sending.then(() => post(channel, args)).catch(() => {})),
+    send: (channel, args) => {
+      if (channel === 'app.saveView') return localStorage.setItem(VIEW, JSON.stringify(args[0]))
+      sending = sending.then(() => post(channel, args)).catch(() => {})
+    },
     listen: (channel, cb) => {
       connect()
       const set = listeners.get(channel) ?? new Set()

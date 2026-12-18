@@ -42,7 +42,8 @@ make install                     # on master: pull, build the app, run the pre-p
   method.
 - `src/preload/`: exposes `src/shared/api.ts` to the renderer as `window.sandtable`, built by
   `buildApi` in `src/shared/bridge.ts` over an IPC transport.
-- `src/renderer/`: the React UI. It talks to the main process only through `window.sandtable`.
+- `src/renderer/`: the React UI. It talks to the main process only through `window.sandtable`,
+  apart from the pairing screen's `/pair`.
 - `src/shared/`: types and pure helpers used by both sides.
 
 Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
@@ -109,8 +110,9 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
   through the **Start** checks, resumes a finished one as **Resume** does, never applies triage,
   and never types into a session.
 - Sandtable's phone server listens only on 127.0.0.1, reaches your devices only through
-  `tailscale serve`, answers only paired devices, and runs every call through the same handlers as
-  the window; calls that need the Mac are refused.
+  `tailscale serve`, answers API calls only from paired devices, runs every call through the same
+  handlers as the window apart from the phone's own push subscription, refuses calls that need the
+  Mac, and drops calls that would change the Mac window's view or sidebar.
 - Every session state is shown as a word, or as an icon whose tooltip and accessible name are the
   word, never only a color.
 
@@ -180,3 +182,5 @@ You may be running inside a Sandtable session, and the person's own Sandtable is
   you may be in, runs there. Tests use their own socket through `setTmuxSocket`.
 - A development run still starts real tmux sessions and creates real worktrees when you click
   **Start**, so use a throwaway project or don't start tickets.
+- Never turn on Phone access in a development run. It replaces the running app's `tailscale serve`
+  entry, and quitting the run turns that off.

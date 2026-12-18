@@ -83,7 +83,7 @@ describe('createPhoneAuth', () => {
     const { auth, saved, saves, later } = setup()
     const token = auth.pair(auth.newCode().code, 'iPhone')!
     const before = saves()
-    const cookie = `theme=dark; sandtable_device=${token}`
+    const cookie = `theme=dark; __Host-sandtable_device=${token}`
     expect(auth.deviceOf(cookie)).toMatchObject({ name: 'iPhone' })
     expect(saved()[0].lastSeen).toBe('2026-12-17T10:00:00.000Z')
     later(30_000)
@@ -100,10 +100,10 @@ describe('createPhoneAuth', () => {
     const { auth, saved } = setup([odd])
     const token = auth.pair(auth.newCode().code, 'iPhone')!
     expect(auth.deviceOf(undefined)).toBeUndefined()
-    expect(auth.deviceOf('sandtable_device=nope')).toBeUndefined()
+    expect(auth.deviceOf('__Host-sandtable_device=nope')).toBeUndefined()
     expect(auth.deviceOf(`other_device=${token}`)).toBeUndefined()
     auth.remove(saved()[1].id)
-    expect(auth.deviceOf(`sandtable_device=${token}`)).toBeUndefined()
+    expect(auth.deviceOf(`__Host-sandtable_device=${token}`)).toBeUndefined()
     expect(saved()).toEqual([odd])
   })
 })

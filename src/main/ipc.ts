@@ -1,5 +1,6 @@
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
-import type { Handlers, SendChannel } from '../shared/api'
+import type { ComposerDraft } from '../shared/types'
+import type { Handlers, SendChannel, VIEWER_CHANNELS } from '../shared/api'
 import { ORCHESTRATOR_CHANNELS, type OrchestratorChannel, type WaitingChannel } from './channels'
 import type { Orchestrator } from './orchestrator'
 import type { Terminals } from './terminal'
@@ -13,6 +14,41 @@ export const terminalHandlers = (
   'terminal.resize': t.resize,
   'terminal.close': t.close
 })
+
+/** One viewer's handlers for the `VIEWER_CHANNELS`. */
+export type ViewerHandlers = Pick<Handlers, (typeof VIEWER_CHANNELS)[number]>
+
+/** A viewer's own board watch, conversation watches, and draft saves, and a release for when it goes away. */
+export function viewerHandlers(
+  deps: {
+    orch: Pick<Orchestrator, 'watch' | 'unwatch' | 'watchConversation' | 'unwatchConversation'>
+    saveDraft: (key: string, patch: Partial<ComposerDraft>, viewer: string) => void
+  },
+  viewer: string
+): { handlers: ViewerHandlers; release(): void } {
+  const { orch } = deps
+  const watched: string[] = []
+  return {
+    handlers: {
+      'board.watch': (projectId, shown) => orch.watch(projectId, shown, viewer),
+      'sessions.watchConversation': (sessionId) => {
+        watched.push(sessionId)
+        return orch.watchConversation(sessionId)
+      },
+      'sessions.unwatchConversation': async (sessionId) => {
+        const i = watched.indexOf(sessionId)
+        if (i < 0) return
+        watched.splice(i, 1)
+        await orch.unwatchConversation(sessionId)
+      },
+      'app.saveDraft': (key, patch) => deps.saveDraft(key, patch, viewer)
+    },
+    release() {
+      for (const sessionId of watched.splice(0)) void orch.unwatchConversation(sessionId)
+      orch.unwatch(viewer)
+    }
+  }
+}
 
 const waitingHandlers = (
   orch: Orchestrator,
@@ -29,7 +65,7 @@ const waitingHandlers = (
 }
 
 /** The app's own handlers; unlike the orchestrator and terminal ones, they answer without waiting for the store to load. */
-export type AppHandlers = Omit<Handlers, WaitingChannel>
+export type AppHandlers = Omit<Handlers, WaitingChannel | keyof ViewerHandlers>
 
 const sends: Record<SendChannel, true> = {
   'board.watch': true,
@@ -54,10 +90,14 @@ export const reloadAfterCrash = (reason: string, lastReload: number, now: number
 export function buildHandlers(deps: {
   orch: Orchestrator
   terminals: Terminals
+  viewer: ViewerHandlers
   app: AppHandlers
 }): { handlers: Handlers; waiting: Set<string> } {
   const waiting = waitingHandlers(deps.orch, deps.terminals)
-  return { handlers: { ...waiting, ...deps.app }, waiting: new Set(Object.keys(waiting)) }
+  return {
+    handlers: { ...waiting, ...deps.viewer, ...deps.app },
+    waiting: new Set(Object.keys(waiting))
+  }
 }
 
 /** Runs a channel's handler with `args`, first waiting for `ready` on a waiting channel. */
@@ -77,6 +117,7 @@ export async function callHandler(
 export function registerIpc(deps: {
   orch: Orchestrator
   terminals: Terminals
+  viewer: ViewerHandlers
   ready: Promise<void>
   app: AppHandlers
 }): ReturnType<typeof buildHandlers> {

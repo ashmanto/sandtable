@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi, WindowFrame } from '../../shared/api'
 import type { LastView, ToolCheck } from '../../shared/types'
 import App from './App'
+import { composerDrafts } from './lib/composerDrafts'
 import { adhoc, boardView, fakeSandtable, onPhone, project, session, ticket } from './test/fixtures'
 
 vi.mock('./components/Terminal', () => ({ Terminal: () => <div data-testid="terminal" /> }))
@@ -29,6 +30,19 @@ async function finishSetup(): Promise<void> {
 }
 
 describe('App', () => {
+  it('takes the draft changes another viewer saves', async () => {
+    let onDraft: Parameters<SandtableApi['app']['onDraft']>[0] = () => {}
+    vi.mocked(api.app.onDraft).mockImplementation((cb) => {
+      onDraft = cb
+      return () => {}
+    })
+    composerDrafts.set('k', { text: 'also fix X', images: [] })
+    render(<App />)
+    await waitFor(() => expect(api.app.onDraft).toHaveBeenCalled())
+    onDraft('k', { text: '' })
+    expect(composerDrafts.get('k')).toEqual({ text: '', images: [] })
+  })
+
   it('opens the first project board', async () => {
     vi.mocked(api.board.get).mockResolvedValue(boardView({ tickets: [ticket(1)] }))
     render(<App />)

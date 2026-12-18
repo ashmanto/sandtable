@@ -5,6 +5,9 @@ const CODE_MS = 10 * 60_000
 const TRIES = 5
 const SEEN_MS = 60_000
 
+/** The paired device's cookie; `__Host-` keeps a page elsewhere on the tailnet from setting or shadowing it. */
+export const DEVICE_COOKIE = '__Host-sandtable_device'
+
 const sha256 = (s: string): Buffer => createHash('sha256').update(s).digest()
 
 const same = (a: Buffer, b: Buffer): boolean => a.length === b.length && timingSafeEqual(a, b)
@@ -65,7 +68,7 @@ export function createPhoneAuth(deps: {
       return token
     },
     deviceOf: (cookieHeader) => {
-      const token = /(?:^|;\s*)sandtable_device=([^;]*)/.exec(cookieHeader ?? '')?.[1]
+      const token = new RegExp(`(?:^|;\\s*)${DEVICE_COOKIE}=([^;]*)`).exec(cookieHeader ?? '')?.[1]
       if (!token) return undefined
       const hash = sha256(token)
       const devices = deps.devices()

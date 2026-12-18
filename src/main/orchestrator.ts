@@ -268,7 +268,14 @@ export type OrchestratorDeps = {
 }
 
 /** The main-process operations behind `window.sandtable`. */
-export type Orchestrator = Omit<ChannelMethods, 'activity' | 'liveUsage' | 'setupProgress'> & {
+export type Orchestrator = Omit<
+  ChannelMethods,
+  'activity' | 'liveUsage' | 'setupProgress' | 'watch'
+> & {
+  /** Records the board `viewer`, the Mac's window unless named, has open and whether it shows. */
+  watch(projectId: string | null, visible: boolean, viewer?: string): void
+  /** Forgets a viewer that went away. */
+  unwatch(viewer: string): void
   reconnect(tmuxAvailable?: boolean): Promise<void>
   watchTmux(): Promise<void>
   stop(): void
@@ -283,8 +290,6 @@ export type Orchestrator = Omit<ChannelMethods, 'activity' | 'liveUsage' | 'setu
   /** Each status-line update, with the account the session runs as, named '' when it's no longer added. */
   onStatus(cb: (sessionId: string, status: SessionStatus, account: Account) => void): () => void
   onConversation(cb: (sessionId: string, chunk: ConversationChunk) => void): () => void
-  /** Closes every conversation watch, for when the renderer that held them is gone. */
-  unwatchAll(): void
   activity(sessionId: string): Activity | null
   onLiveUsage(cb: (usage: Record<string, ModelUsage[]>) => void): () => void
   liveUsage(): Record<string, ModelUsage[]>
@@ -921,47 +926,56 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     if (!ticket) throw new Error('Unknown ticket')
     return ticket
   }
-  const { sync, joinSync, syncWatched, moveTicket, detailsOf, resetSource, writing, watch } =
-    createSync({
-      deps,
-      now,
-      projects: () => projects,
-      sessions: () => sessions,
-      routines: () => routines,
-      startFailures: () => startFailures,
-      setStartFailures: (failures) => {
-        startFailures = failures
-      },
-      synced,
-      mergedPrs,
-      projectById,
-      trackerFor,
-      stampOf,
-      tracked,
-      keepDoneDaysOf,
-      persist,
-      persistCache,
-      changed,
-      clearFixedFolders,
-      ticketId,
-      syncedTicket,
-      onSync: (...a) => onSync(...a),
-      autopilot: (projectId) => {
-        for (const s of sessions)
-          if (s.projectId === projectId && isLive(s)) {
-            void reviewLoop.continueAfterLimit(s).catch(() => undefined)
-            void reviewLoop.retryRound(s).catch(() => undefined)
-          }
-        void autopilot.run(projectId).catch(() => undefined)
-      },
-      autoOn: (s) => reviewLoop.autoOn(s),
-      autoPrFindings: (s) => reviewLoop.autoPrFindings(s),
-      stalls: (projectId, failed) => {
-        if (!projects.find((p) => p.id === projectId)?.autopilot) return
-        for (const s of sessions)
-          if (s.projectId === projectId) void markStall(s, failed).catch(() => undefined)
-      }
-    })
+  const {
+    sync,
+    joinSync,
+    syncWatched,
+    moveTicket,
+    detailsOf,
+    resetSource,
+    writing,
+    watch,
+    unwatch
+  } = createSync({
+    deps,
+    now,
+    projects: () => projects,
+    sessions: () => sessions,
+    routines: () => routines,
+    startFailures: () => startFailures,
+    setStartFailures: (failures) => {
+      startFailures = failures
+    },
+    synced,
+    mergedPrs,
+    projectById,
+    trackerFor,
+    stampOf,
+    tracked,
+    keepDoneDaysOf,
+    persist,
+    persistCache,
+    changed,
+    clearFixedFolders,
+    ticketId,
+    syncedTicket,
+    onSync: (...a) => onSync(...a),
+    autopilot: (projectId) => {
+      for (const s of sessions)
+        if (s.projectId === projectId && isLive(s)) {
+          void reviewLoop.continueAfterLimit(s).catch(() => undefined)
+          void reviewLoop.retryRound(s).catch(() => undefined)
+        }
+      void autopilot.run(projectId).catch(() => undefined)
+    },
+    autoOn: (s) => reviewLoop.autoOn(s),
+    autoPrFindings: (s) => reviewLoop.autoPrFindings(s),
+    stalls: (projectId, failed) => {
+      if (!projects.find((p) => p.id === projectId)?.autopilot) return
+      for (const s of sessions)
+        if (s.projectId === projectId) void markStall(s, failed).catch(() => undefined)
+    }
+  })
   const markStall = async (s: SessionRecord, failed: string | null): Promise<void> => {
     const { ticketKey } = s
     if (!ticketKey || s.state !== 'needsYou' || s.removedAt || s.mergedAt || doneOpen(s)) return
@@ -1518,7 +1532,6 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     status: liveView.status,
     watchConversation: liveView.watchConversation,
     unwatchConversation: liveView.unwatchConversation,
-    unwatchAll: liveView.unwatchAll,
     listProjects: async (): Promise<Project[]> => projects,
 
     listGroups: async (): Promise<ProjectGroup[]> => groups,
@@ -1632,6 +1645,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     sync: async (projectId: string): Promise<void> => void (await joinSync(projectId)),
 
     watch,
+    unwatch,
 
     session: (id: string): SessionRecord | undefined => sessions.find((s) => s.id === id),
 

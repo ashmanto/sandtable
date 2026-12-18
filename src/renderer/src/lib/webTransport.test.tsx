@@ -35,13 +35,13 @@ describe('webTransport', () => {
 
   it('posts a send without returning anything to wait for', async () => {
     const fetchFn = vi.fn(async () => reply(200, {}))
-    const sent = webTransport(fetchFn as typeof fetch).send('app.saveDraft', ['s1', { text: 'ls' }])
+    const sent = webTransport(fetchFn as typeof fetch).send('app.setSidebarWidth', [300])
     expect(sent).toBeUndefined()
     await vi.waitFor(() =>
-      expect(fetchFn).toHaveBeenCalledWith('/api/app.saveDraft', {
+      expect(fetchFn).toHaveBeenCalledWith('/api/app.setSidebarWidth', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: '{"args":["s1",{"text":"ls"}]}'
+        body: '{"args":[300]}'
       })
     )
   })
@@ -90,7 +90,7 @@ describe('webTransport', () => {
     const t = webTransport(async () => reply(401, { error: 'Not paired' }))
     const cb = vi.fn()
     t.onUnauthorized(cb)
-    t.send('app.saveDraft', ['s1', { text: 'ls' }])
+    t.send('app.setSidebarWidth', [300])
     await vi.waitFor(() => expect(cb).toHaveBeenCalledOnce())
   })
 
@@ -138,6 +138,39 @@ describe('webTransport', () => {
     expect(events).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    ['board.watch', ['p1', true]],
+    ['app.saveDraft', ['k', { text: 'hi' }]]
+  ] as const)('waits for the client ID before sending %s', async (channel, args) => {
+    const stream = new FakeEvents()
+    const fetchFn = vi.fn(async () => reply(200, {}))
+    const t = webTransport(fetchFn as typeof fetch, () => stream as unknown as EventSource)
+    t.send(channel, [...args])
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(fetchFn).not.toHaveBeenCalled()
+    stream.emit({ client: 'c1' })
+    await vi.waitFor(() =>
+      expect(fetchFn).toHaveBeenCalledWith(`/api/${channel}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-sandtable-client': 'c1' },
+        body: JSON.stringify({ args })
+      })
+    )
+  })
+
+  it("keeps this browser's own last view instead of the Mac's", async () => {
+    const fetchFn = vi.fn(async () => reply(200, { value: { projectId: 'mac' } }))
+    const t = webTransport(fetchFn as typeof fetch)
+    await expect(t.invoke('app.lastView', [])).resolves.toBeNull()
+    t.send('app.saveView', [{ projectId: 'p1', ticketKey: '#1', tab: 'conversation' }])
+    const view = { projectId: 'p1', ticketKey: '#1', tab: 'conversation' }
+    await expect(webTransport(fetchFn as typeof fetch).invoke('app.lastView', [])).resolves.toEqual(
+      view
+    )
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(fetchFn).not.toHaveBeenCalled()
+  })
+
   it('opens the event stream for a terminal call made before any listener', async () => {
     const stream = new FakeEvents()
     const events = vi.fn(() => stream as unknown as EventSource)
@@ -163,17 +196,17 @@ describe('webTransport', () => {
     const t = webTransport(fetchFn as typeof fetch)
     const cb = vi.fn()
     t.onUnauthorized(cb)
-    t.send('app.saveDraft', ['k', { text: 'a' }])
-    t.send('app.saveDraft', ['k', { text: 'b' }])
-    t.send('app.saveDraft', ['k', { text: 'c' }])
+    t.send('app.setSidebarWidth', [1])
+    t.send('app.setSidebarWidth', [2])
+    t.send('app.setSidebarWidth', [3])
     await new Promise((resolve) => setTimeout(resolve))
     expect(fetchFn).toHaveBeenCalledOnce()
     first(reply(500, { error: 'boom' }))
     await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(3))
     expect(fetchFn.mock.calls.map(([, init]) => (init as RequestInit).body)).toEqual([
-      '{"args":["k",{"text":"a"}]}',
-      '{"args":["k",{"text":"b"}]}',
-      '{"args":["k",{"text":"c"}]}'
+      '{"args":[1]}',
+      '{"args":[2]}',
+      '{"args":[3]}'
     ])
     expect(cb).toHaveBeenCalledOnce()
   })

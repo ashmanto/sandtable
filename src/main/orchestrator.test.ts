@@ -1413,6 +1413,32 @@ describe('sync', () => {
       t.orch.stop()
     })
 
+    it("keeps the desk's open project syncing on its timer while a phone hides another", async () => {
+      const t = await watching()
+      t.orch.watch('p2', false, 'phone')
+      let n = 0
+      t.deps.githubStamp.mockImplementation(async () => String(n++))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(synced(t)).toEqual([1])
+      t.orch.stop()
+    })
+
+    it("keeps a phone's open project syncing while the desk is hidden, until the phone leaves", async () => {
+      const t = await watching()
+      t.orch.watch('p2', true, 'phone')
+      t.orch.watch('p1', false)
+      await settle()
+      t.deps.board.tickets.mockClear()
+      let n = 0
+      t.deps.githubStamp.mockImplementation(async () => String(n++))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(synced(t)).toEqual([2])
+      t.orch.unwatch('phone')
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(synced(t)).toEqual([2])
+      t.orch.stop()
+    })
+
     it('syncs a project once when you switch to it', async () => {
       const t = await watching()
       t.orch.watch('p2', true)

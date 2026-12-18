@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'http'
 import type { AddressInfo } from 'net'
 import { extname, join, sep } from 'path'
 import {
+  perClient,
   SIDEBAR_WIDTH,
   type Handlers,
   type PushArgs,
@@ -12,7 +13,7 @@ import {
 } from '../../shared/api'
 import { callHandler, terminalHandlers } from '../ipc'
 import type { Terminals } from '../terminal'
-import type { PhoneAuth } from './auth'
+import { DEVICE_COOKIE, type PhoneAuth } from './auth'
 
 /** Calls that open something on the Mac or set up phone access, so a phone is refused them. */
 export const MAC_ONLY: ReadonlySet<string> = new Set([
@@ -22,11 +23,13 @@ export const MAC_ONLY: ReadonlySet<string> = new Set([
   'app.openNotificationSettings',
   'phone.newCode',
   'phone.status',
-  'phone.setOn'
+  'phone.setOn',
+  'app.setTheme'
 ])
 
-/** Calls that would overwrite the desk's last view or sidebar, so a phone's are dropped. */
+/** Calls that would overwrite the desk's last view or sidebar or take its pending open, so a phone's are dropped. */
 export const IGNORED_ON_PHONE: ReadonlySet<string> = new Set([
+  'app.pendingOpen',
   'app.saveView',
   'app.setSidebarHidden',
   'app.setSidebarWidth'
@@ -55,6 +58,12 @@ const TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json'
+}
+
+const HEADERS = {
+  'x-frame-options': 'DENY',
+  'content-security-policy': "frame-ancestors 'none'",
+  'x-content-type-options': 'nosniff'
 }
 
 const json = (res: ServerResponse, status: number, body: unknown): void =>
@@ -98,17 +107,27 @@ export function createPhoneServer(deps: {
   hosts: () => string[]
   /** Stores a push subscription on the paired device `deviceId`. */
   subscribe: (deviceId: string, sub: unknown) => void
+  /** The client `id`'s own watch and draft handlers, and a release for when its stream closes. */
+  viewer: (id: string) => { handlers: Partial<Handlers>; release(): void }
 }): {
   listen(): Promise<number>
   close(): Promise<void>
   push<C extends PushChannel>(channel: C, ...args: PushArgs<C>): void
+  /** Pushes to every client but `client`, the one whose call made the change. */
+  pushExcept<C extends PushChannel>(client: string, channel: C, ...args: PushArgs<C>): void
   /** Ends the event streams, and with them the terminals, of a removed device. */
   dropDevice(id: string): void
 } {
-  const clients = new Map<string, { device: string; stream: ServerResponse; handlers: Handlers }>()
+  const clients = new Map<
+    string,
+    { device: string; stream: ServerResponse; handlers: Handlers; close(): void }
+  >()
   let keepAlive: ReturnType<typeof setInterval> | undefined
+  const writeRaw = (res: ServerResponse, text: string): void => {
+    if (!res.writableEnded && !res.destroyed) res.write(text)
+  }
   const write = (res: ServerResponse, message: unknown): void =>
-    void res.write(`data: ${JSON.stringify(message)}\n\n`)
+    writeRaw(res, `data: ${JSON.stringify(message)}\n\n`)
 
   const serveFile = async (res: ServerResponse, path: string): Promise<void> => {
     try {
@@ -128,15 +147,19 @@ export function createPhoneServer(deps: {
     const terminals = deps.newTerminals((sessionId, data) =>
       write(res, { channel: 'terminal.onData', args: [sessionId, data] })
     )
+    const viewer = deps.viewer(id)
+    const close = (): void => {
+      if (!clients.delete(id)) return
+      terminals.closeAll()
+      viewer.release()
+    }
     clients.set(id, {
       device,
       stream: res,
-      handlers: { ...deps.handlers, ...terminalHandlers(terminals) }
+      handlers: { ...deps.handlers, ...terminalHandlers(terminals), ...viewer.handlers },
+      close
     })
-    res.on('close', () => {
-      clients.delete(id)
-      terminals.closeAll()
-    })
+    res.on('close', close)
     write(res, { client: id })
   }
 
@@ -152,15 +175,16 @@ export function createPhoneServer(deps: {
     if (IGNORED_ON_PHONE.has(channel)) return void res.writeHead(204).end()
     if (channel === 'app.frame') return json(res, 200, { value: PHONE_FRAME })
     const header = req.headers['x-sandtable-client']
-    const client = typeof header === 'string' ? clients.get(header) : undefined
-    if (channel.startsWith('terminal.') && !client)
-      return json(res, 400, { error: 'Open the event stream before the terminal.' })
+    const id = typeof header === 'string' ? header : ''
+    const streamGone = (): boolean => perClient(channel) && !clients.has(id)
+    if (streamGone()) return json(res, 400, { error: 'Open the event stream first.' })
     try {
       const { args = [] } = JSON.parse(await readBody(req)) as { args?: unknown }
       if (!Array.isArray(args)) throw new Error('The call needs an args list.')
+      if (streamGone()) throw new Error('Open the event stream first.')
       if (channel === 'phone.subscribe')
         return json(res, 200, { value: deps.subscribe(device, args[0]) })
-      const handlers = client?.handlers ?? deps.handlers
+      const handlers = clients.get(id)?.handlers ?? deps.handlers
       const value = await callHandler(
         { handlers, waiting: deps.waiting },
         channel,
@@ -179,7 +203,7 @@ export function createPhoneServer(deps: {
       const token =
         typeof code === 'string' && deps.auth.pair(code, deviceName(req.headers['user-agent']))
       if (!token) return json(res, 403, { error: "That code didn't work." })
-      res.writeHead(204, { 'set-cookie': `sandtable_device=${token}; ${COOKIE}` }).end()
+      res.writeHead(204, { 'set-cookie': `${DEVICE_COOKIE}=${token}; ${COOKIE}` }).end()
     } catch (err) {
       if (err === TOO_LARGE) return json(res, 413, { error: TOO_LARGE.message })
       json(res, 400, { error: 'The pairing needs a code.' })
@@ -187,6 +211,7 @@ export function createPhoneServer(deps: {
   }
 
   const server = createServer((req, res) => {
+    for (const [name, value] of Object.entries(HEADERS)) res.setHeader(name, value)
     const host = req.headers.host ?? ''
     if (!deps.auth.allowedHost(host, deps.hosts()))
       return json(res, 403, { error: 'Sandtable answers only its own address.' })
@@ -202,13 +227,19 @@ export function createPhoneServer(deps: {
     void answer(req, res, path.slice('/api/'.length), device.id)
   })
 
+  const pushTo = (except: string, channel: PushChannel, args: unknown[]): void => {
+    if (DESK_ONLY_PUSHES.has(channel)) return
+    for (const [id, { stream }] of clients) if (id !== except) write(stream, { channel, args })
+  }
+
   return {
     listen: () =>
       new Promise((resolve, reject) => {
         server.once('error', reject)
         server.listen(0, '127.0.0.1', () => {
+          server.off('error', reject)
           keepAlive = setInterval(() => {
-            for (const { stream } of clients.values()) stream.write(':\n\n')
+            for (const { stream } of clients.values()) writeRaw(stream, ':\n\n')
           }, 25_000)
           resolve((server.address() as AddressInfo).port)
         })
@@ -219,12 +250,14 @@ export function createPhoneServer(deps: {
         server.closeAllConnections()
         server.close(() => resolve())
       }),
-    push: (channel, ...args) => {
-      if (DESK_ONLY_PUSHES.has(channel)) return
-      for (const { stream } of clients.values()) write(stream, { channel, args })
-    },
-    dropDevice: (id) => {
-      for (const client of clients.values()) if (client.device === id) client.stream.end()
+    push: (channel, ...args) => pushTo('', channel, args),
+    pushExcept: (client, channel, ...args) => pushTo(client, channel, args),
+    dropDevice: (device) => {
+      for (const client of [...clients.values()])
+        if (client.device === device) {
+          client.close()
+          client.stream.destroy()
+        }
     }
   }
 }

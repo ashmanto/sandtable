@@ -8,6 +8,19 @@ export const composerDrafts = new Map<string, ComposerDraft>()
 
 type Update<T> = T | ((prev: T) => T)
 
+const changed = new Set<(key: string) => void>()
+
+/** Takes a change another viewer saved to the draft under `key`. */
+export function applyDraft(key: string, patch: Partial<ComposerDraft>): void {
+  const prev = composerDrafts.get(key)
+  if (prev)
+    composerDrafts.set(key, {
+      text: typeof patch.text === 'string' ? patch.text : prev.text,
+      images: Array.isArray(patch.images) ? patch.images : prev.images
+    })
+  changed.forEach((cb) => cb(key))
+}
+
 /** The unsent draft saved under `key`, and setters that change and save it even after the composer goes away. */
 export function useComposerDraft(key: string): ComposerDraft & {
   setText(text: Update<string>): void
@@ -17,15 +30,23 @@ export function useComposerDraft(key: string): ComposerDraft & {
   if (shown.key !== key) setShown({ key, draft: composerDrafts.get(key) ?? EMPTY })
 
   useEffect(() => {
-    if (composerDrafts.has(key)) return
-    window.sandtable.app.draft(key).then(
-      (draft) => {
-        if (!draft || composerDrafts.has(key)) return
-        composerDrafts.set(key, draft)
-        setShown((s) => (s.key === key ? { key, draft } : s))
-      },
-      () => {}
-    )
+    const load = (): void => {
+      const kept = composerDrafts.get(key)
+      if (kept)
+        return setShown((s) => (s.key === key && s.draft !== kept ? { key, draft: kept } : s))
+      window.sandtable.app.draft(key).then(
+        (draft) => {
+          if (!draft || composerDrafts.has(key)) return
+          composerDrafts.set(key, draft)
+          setShown((s) => (s.key === key ? { key, draft } : s))
+        },
+        () => {}
+      )
+    }
+    load()
+    const reload = (changedKey: string): void => void (changedKey === key && load())
+    changed.add(reload)
+    return () => void changed.delete(reload)
   }, [key])
 
   const update = <K extends keyof ComposerDraft>(

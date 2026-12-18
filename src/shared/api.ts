@@ -336,6 +336,8 @@ export type SandtableApi = {
     draft(key: string): Promise<ComposerDraft | null>
     /** Saves each part of the draft under `key` that `patch` has, removing an empty one. */
     saveDraft(key: string, patch: Partial<ComposerDraft>): void
+    /** Calls `cb` with each draft change another viewer, the Mac's window or a phone, saves. */
+    onDraft(cb: (key: string, patch: Partial<ComposerDraft>) => void): () => void
   }
   phone: {
     /** A new one-time pairing code, replacing any earlier one. */
@@ -382,3 +384,15 @@ export type Handlers = {
     ...args: Parameters<ApiMethod<C>>
   ) => Awaited<ReturnType<ApiMethod<C>>> | ReturnType<ApiMethod<C>>
 }
+
+/** The channels each viewer, the Mac's window or a phone's event stream, has its own handler for. */
+export const VIEWER_CHANNELS = [
+  'board.watch',
+  'sessions.watchConversation',
+  'sessions.unwatchConversation',
+  'app.saveDraft'
+] as const satisfies (keyof Handlers)[]
+
+/** A channel a browser calls only with its event stream's client id. */
+export const perClient = (channel: string): boolean =>
+  channel.startsWith('terminal.') || (VIEWER_CHANNELS as readonly string[]).includes(channel)

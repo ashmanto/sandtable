@@ -15,6 +15,7 @@ import { Sheet, SheetContent, SheetTitle } from './components/ui/sheet'
 import { HeaderFrame, panelWidth } from '@/lib/headerFrame'
 import { push, reachable, replace, same, walk, type History, type Route } from '@/lib/history'
 import { cn, errorMessage } from '@/lib/utils'
+import { applyDraft } from '@/lib/composerDrafts'
 import { isWeb } from '@/lib/webTransport'
 import { useBoard } from './hooks/useBoard'
 import { usePhone } from './hooks/usePhone'
@@ -187,6 +188,7 @@ function App(): React.JSX.Element | null {
             : r
       )
     const offFrame = window.sandtable.app.onFrame(setFrame)
+    const offDraft = window.sandtable.app.onDraft(applyDraft)
     void window.sandtable.app.frame().then((f) => live && setFrame(f))
     const off = window.sandtable.app.onOpen((view) => {
       setDrawer(away)
@@ -204,6 +206,7 @@ function App(): React.JSX.Element | null {
       off()
       offSettings()
       offFrame()
+      offDraft()
     }
   }, [setRoute, setPage])
 

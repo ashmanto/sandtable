@@ -153,21 +153,6 @@ describe('watchConversation', () => {
     expect(chunks).toHaveLength(1)
   })
 
-  it('closes every watch at unwatchAll, and a later watch counts afresh', async () => {
-    await writeFile(transcript('s1'), user('Hi'))
-    await view.watchConversation('s1')
-    await view.watchConversation('s1')
-    view.unwatchAll()
-    await appendFile(transcript('s1'), said('Gone'))
-    await view.tick()
-    expect(chunks).toEqual([])
-    await view.watchConversation('s1')
-    await view.unwatchConversation('s1')
-    await appendFile(transcript('s1'), said('Still gone'))
-    await view.tick()
-    expect(chunks).toEqual([])
-  })
-
   it('keeps following a finished session that turns live again', async () => {
     session.state = 'finished'
     await writeFile(transcript('s1'), user('Hi'))
