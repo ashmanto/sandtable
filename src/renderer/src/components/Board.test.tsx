@@ -3465,7 +3465,7 @@ describe('Board', () => {
       vi.restoreAllMocks()
     })
 
-    const bar = (): HTMLElement => screen.getByRole('group', { name: 'Columns' })
+    const bar = (): HTMLElement => screen.getByRole('group', { name: 'Pages' })
     const tab = (name: string): HTMLElement => within(bar()).getByRole('button', { name })
     const pager = (): HTMLElement => column('To do').parentElement!
     const three = (): BoardView =>
@@ -3484,7 +3484,7 @@ describe('Board', () => {
     const pressDrop = (dragged: HTMLElement, x: number, y = 20): void => {
       vi.useFakeTimers()
       try {
-        fireEvent.touchStart(dragged, touch(10, 300))
+        fireEvent.touchStart(dragged, touch(10, 430))
         act(() => {
           vi.advanceTimersByTime(250)
         })
@@ -3501,7 +3501,12 @@ describe('Board', () => {
     it('shows a 44 px column bar with each column and its count', () => {
       renderBoard(three())
       const buttons = within(bar()).getAllByRole('button')
-      expect(buttons.map((b) => b.textContent)).toEqual(['To do 1', 'In progress 2', 'Done 0'])
+      expect(buttons.map((b) => b.textContent)).toEqual([
+        'Sessions 0',
+        'To do 1',
+        'In progress 2',
+        'Done 0'
+      ])
       for (const b of buttons) expect(b).toHaveClass('h-11')
     })
 
@@ -3510,14 +3515,14 @@ describe('Board', () => {
       renderBoard(three())
       expect(tab('In progress 2')).toHaveAttribute('aria-current', 'true')
       expect(tab('To do 1')).not.toHaveAttribute('aria-current')
-      expect(scrollTo).toHaveBeenCalledWith({ left: 390, behavior: 'instant' })
+      expect(scrollTo).toHaveBeenCalledWith({ left: 780, behavior: 'instant' })
     })
 
     it('scrolls to a column when you tap it and marks it current', async () => {
       const scrollTo = vi.spyOn(Element.prototype, 'scrollTo')
       renderBoard(three())
       await userEvent.click(tab('Done 0'))
-      expect(scrollTo).toHaveBeenLastCalledWith({ left: 780, behavior: 'smooth' })
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 1170, behavior: 'smooth' })
       expect(tab('Done 0')).toHaveAttribute('aria-current', 'true')
       expect(tab('In progress 2')).not.toHaveAttribute('aria-current')
     })
@@ -3527,15 +3532,15 @@ describe('Board', () => {
       const scrollTo = vi.spyOn(Element.prototype, 'scrollTo')
       renderBoard(three())
       await userEvent.click(tab('To do 1'))
-      expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'auto' })
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 390, behavior: 'auto' })
     })
 
     it('marks the page you scroll to', () => {
       renderBoard(three())
-      Object.defineProperty(pager(), 'scrollLeft', { value: 770, configurable: true })
+      Object.defineProperty(pager(), 'scrollLeft', { value: 1160, configurable: true })
       fireEvent.scroll(pager())
       expect(tab('Done 0')).toHaveAttribute('aria-current', 'true')
-      Object.defineProperty(pager(), 'scrollLeft', { value: 10 })
+      Object.defineProperty(pager(), 'scrollLeft', { value: 400 })
       fireEvent.scroll(pager())
       expect(tab('To do 1')).toHaveAttribute('aria-current', 'true')
     })
@@ -3552,7 +3557,7 @@ describe('Board', () => {
       vi.mocked(api.tickets.move).mockReturnValue(new Promise(() => {}))
       renderBoard(three())
       mockBarRects()
-      pressDrop(card('Ticket 1'), 300)
+      pressDrop(card('Ticket 1'), 430)
       expect(api.tickets.move).toHaveBeenCalledWith(project.id, 'octo/shop#1', 'done', undefined)
       expect(within(column('Done')).getByText('Ticket 1')).toBeInTheDocument()
       expect(screen.getByRole('status')).toHaveTextContent('Moved #1 to Done.')
@@ -3564,7 +3569,7 @@ describe('Board', () => {
       vi.useFakeTimers()
       try {
         const dragged = card('Ticket 1')
-        fireEvent.touchStart(dragged, touch(10, 300))
+        fireEvent.touchStart(dragged, touch(10, 430))
         act(() => {
           vi.advanceTimersByTime(200)
         })
@@ -3585,9 +3590,60 @@ describe('Board', () => {
         JSON.stringify({ view: 'list', collapsed: [], lanes: [] })
       )
       renderBoard(three())
-      expect(screen.queryByRole('group', { name: 'Columns' })).toBeNull()
+      expect(screen.queryByRole('group', { name: 'Pages' })).toBeNull()
+      expect(screen.getByRole('region', { name: 'Routines' })).toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'Sessions' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'New session' })).toHaveClass('w-60')
       expect(within(column('In progress')).getByText('Ticket 2')).toBeInTheDocument()
       expect(column('To do')).not.toHaveClass('snap-start')
+    })
+
+    it('puts a Sessions page first, with Routines and the session cards stacked', async () => {
+      const scrollTo = vi.spyOn(Element.prototype, 'scrollTo')
+      renderBoard(boardView({ tickets: [ticket(1)], sessions: [adhoc()] }))
+      await userEvent.click(tab('Sessions 1'))
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' })
+      expect(within(pager()).getByRole('region', { name: 'Routines' })).toBeInTheDocument()
+      const strip = within(pager()).getByRole('region', { name: 'Sessions' })
+      expect(within(strip).getByRole('group', { name: 'Oct 24, 10:00' })).toHaveClass('w-full')
+      expect(within(strip).getByRole('button', { name: 'New session' })).toHaveClass('w-full')
+    })
+
+    it('names the sessions that need you on the Sessions button', () => {
+      renderBoard(boardView({ sessions: [adhoc({ state: 'needsYou' }), adhoc({ id: 'a2' })] }))
+      expect(tab('Sessions 2 1 needs you')).toBeInTheDocument()
+    })
+
+    it('moves the toolbar, Sync, and the source line into a View sheet', async () => {
+      const onSync = vi.fn()
+      renderBoard(three(), onSync)
+      expect(screen.queryByText(/^Issues from/)).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Sync' })).toBeNull()
+      expect(screen.queryByRole('group', { name: 'View' })).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: 'View' }))
+      const sheet = screen.getByRole('dialog', { name: 'View' })
+      expect(within(sheet).getByRole('group', { name: 'View' })).toBeInTheDocument()
+      for (const name of [/^Display/, /^Filters/, /^Assignees/])
+        expect(within(sheet).getByRole('button', { name })).toHaveClass('h-11', 'w-full')
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Sync' }))
+      expect(onSync).toHaveBeenCalled()
+      await userEvent.keyboard('{Escape}')
+      await vi.waitFor(() => expect(screen.getByRole('button', { name: 'View' })).toHaveFocus())
+    })
+
+    it('opens a full-width search under the header, and Cancel empties and closes it', async () => {
+      renderBoard(three())
+      expect(screen.queryByRole('searchbox')).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: 'Search tickets' }))
+      const field = screen.getByRole('searchbox', { name: 'Search tickets' })
+      expect(field).toHaveFocus()
+      await userEvent.type(field, 'Ticket 2')
+      expect(within(column('In progress')).queryByText('Ticket 3')).toBeNull()
+      expect(screen.getByRole('button', { name: 'View, 2 hidden by filter' })).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByRole('searchbox')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Search tickets' })).toHaveFocus()
+      expect(within(column('In progress')).getByText('Ticket 3')).toBeInTheDocument()
     })
 
     describe('in swimlanes', () => {
@@ -3621,7 +3677,7 @@ describe('Board', () => {
           within(bar())
             .getAllByRole('button')
             .map((b) => b.textContent)
-        ).toEqual(['To do 1', 'In progress 1', 'Done 1'])
+        ).toEqual(['Sessions 0', 'To do 1', 'In progress 1', 'Done 1'])
       })
 
       it("focuses a collapsed lane's header on the page you see after a drop on its count", async () => {
@@ -3648,7 +3704,7 @@ describe('Board', () => {
         vi.mocked(api.tickets.move).mockReturnValue(new Promise(() => {}))
         renderBoard(team())
         mockBarRects()
-        pressDrop(within(column('To do')).getByRole('group', { name: '#1 Ticket 1' }), 300)
+        pressDrop(within(column('To do')).getByRole('group', { name: '#1 Ticket 1' }), 430)
         expect(api.tickets.move).toHaveBeenCalledWith(project.id, 'octo/shop#1', 'done', undefined)
       })
 
@@ -3677,7 +3733,7 @@ describe('Board', () => {
           })
         )
         mockBarRects()
-        pressDrop(within(column('In progress')).getByRole('group', { name: '#2 Ticket 2' }), 300)
+        pressDrop(within(column('In progress')).getByRole('group', { name: '#2 Ticket 2' }), 430)
         expect(api.tickets.move).toHaveBeenCalledWith(project.id, 'octo/shop#2', 'done', undefined)
       })
     })

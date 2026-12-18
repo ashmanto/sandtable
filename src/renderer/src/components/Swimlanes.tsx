@@ -4,7 +4,7 @@ import { useFocus } from '@/hooks/useFocus'
 import { laneId, splitLane, type LaneCells } from '@/lib/lanes'
 import { cn, overRing, ringFade } from '@/lib/utils'
 import type { BoardColumn, Ticket } from '../../../shared/types'
-import { BoardPager } from './BoardPager'
+import { BoardPager, type Lead } from './BoardPager'
 import { StatusIcon } from './StatusIcon'
 import { Chevron, LaneTitle } from './TicketList'
 
@@ -152,7 +152,7 @@ export function Swimlanes({
   card,
   trailing,
   onToggle,
-  paged
+  lead
 }: {
   columns: { id: BoardColumn; title: string; count: number }[]
   lanes: BoardLane[]
@@ -162,7 +162,7 @@ export function Swimlanes({
   card: RenderCard
   trailing: React.ReactNode
   onToggle: (lane: string) => void
-  paged: boolean
+  lead?: Lead
 }): React.JSX.Element {
   const [pointer, setPointer] = useState(false)
   const pointerRef = useRef(false)
@@ -214,9 +214,9 @@ export function Swimlanes({
         onToggle={() => onToggle(l.id)}
       />
     ))
-  if (paged)
+  if (lead)
     return (
-      <BoardPager columns={columns}>
+      <BoardPager columns={columns} lead={lead}>
         {(current) =>
           columns.map((c) => (
             <section

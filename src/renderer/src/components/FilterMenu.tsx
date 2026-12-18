@@ -62,25 +62,49 @@ function Choices({ groups, empty, mode, checked, onChange }: FilterSub): React.J
   )
 }
 
-/** A board toolbar filter: an icon-only menu that shows only or hides tickets with the checked values, one submenu per kind when it filters more than one. */
+/** A full-width 44 px menu trigger for a phone sheet: its icon and title, then `detail` in `fg-3` at the end. */
+export function MenuRow({
+  detail,
+  children,
+  ...props
+}: React.ComponentProps<typeof Button> & { detail?: React.ReactNode }): React.JSX.Element {
+  return (
+    <Button variant="ghost" className="h-11 w-full justify-start px-3" {...props}>
+      {children}
+      <span className="ml-auto text-fg-3">{detail}</span>
+    </Button>
+  )
+}
+
+/** A board toolbar filter: an icon-only menu, or a `row`, that shows only or hides tickets with the checked values, one submenu per kind when it filters more than one. */
 export function FilterMenu({
   title,
   icon,
-  subs
+  subs,
+  row = false
 }: {
   title: string
   icon: React.ReactNode
+  row?: boolean
   subs: FilterSub[]
 }): React.JSX.Element {
   const count = subs.reduce((n, s) => n + s.checked.length, 0)
+  const label = count ? `${title}, ${count} checked` : title
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Tip label={count ? `${title}, ${count} checked` : title}>
-          <Button variant="ghost" size="icon-sm">
+        {row ? (
+          <MenuRow aria-label={label} detail={count > 0 && `${count} checked`}>
             {icon}
-          </Button>
-        </Tip>
+            {title}
+          </MenuRow>
+        ) : (
+          <Tip label={label}>
+            <Button variant="ghost" size="icon-sm">
+              {icon}
+            </Button>
+          </Tip>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
         {subs.length === 1 ? (

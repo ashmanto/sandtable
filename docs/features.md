@@ -1691,6 +1691,10 @@ refusal, a notification title, or a format example.
 - On a phone, the board's columns are pages you swipe between, under a bar of the columns with
   their counts; tap one to go to it. A long press picks a card up, and a drop on the bar moves it
   to that column. The board opens on **In progress**.
+- On a phone, a **Sessions** page before the board's columns holds the routines and the sessions
+  without a ticket. **Search tickets** and **View** in the header replace the toolbar; **View**
+  holds the view switch, **Display**, the filters, **Sync**, and on an Autopilot project **Plan
+  queue**.
 - On a phone, **Usage** opens on the project list; tap **All projects** or a project to see its
   use, and **Back** returns to the list.
 - On a phone, a ticket or session keeps **Back**, its title, and its state in the header and the

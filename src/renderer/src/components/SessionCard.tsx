@@ -44,11 +44,13 @@ function SessionPlace({ session }: { session: SessionRecord }): React.JSX.Elemen
 export function SessionCard({
   session,
   cap,
-  onOpen
+  onOpen,
+  className
 }: {
   session: SessionRecord
   cap?: number
   onOpen: () => void
+  className?: string
 }): React.JSX.Element {
   const ref = useRiseOnChange<HTMLDivElement>(session.state)
   const { error, pending, run } = useRun()
@@ -66,7 +68,7 @@ export function SessionCard({
         e.preventDefault()
         onOpen()
       }}
-      className={cn(cardClass, 'w-60 shrink-0')}
+      className={cn(cardClass, 'w-60 shrink-0', className)}
     >
       <div className="flex items-center gap-2">
         <p className="min-w-0 truncate leading-snug">{session.name}</p>

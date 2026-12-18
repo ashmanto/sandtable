@@ -75,7 +75,7 @@ test('pairs a phone through the published address and shows the board with its c
     await phone.getByLabel('Code').fill(code)
     await phone.getByRole('button', { name: 'Pair' }).click()
 
-    const columns = phone.getByRole('group', { name: 'Columns' })
+    const columns = phone.getByRole('group', { name: 'Pages' })
     await expect(columns).toBeVisible()
     await expect(columns.getByRole('button', { name: /In progress/ })).toHaveAttribute(
       'aria-current',

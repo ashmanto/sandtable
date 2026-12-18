@@ -1189,10 +1189,13 @@ describe('App on a phone', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
   })
 
-  it('shows the Needs you total in the header with its icon and words', async () => {
+  it('shows the Needs you total in the header as its icon and number, named in words', async () => {
     render(<App />)
-    const count = await within(await screen.findByRole('banner')).findByText('3 need you')
+    const count = await within(await screen.findByRole('banner')).findByRole('img', {
+      name: '3 need you'
+    })
     expect(count).toHaveClass('bg-amber-soft', 'text-amber')
+    expect(count).toHaveTextContent('3')
     expect(count.querySelector('svg')).toBeInTheDocument()
   })
 

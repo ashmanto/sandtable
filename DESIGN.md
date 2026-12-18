@@ -173,7 +173,9 @@ them through Tailwind classes and never name a raw color.
   focus or when another tooltip closed less than 300 ms before. The board's **To clean up** and **Run history** panels are drawers: each slides in from the right over
   250 ms with `ease-drawer` and leaves over 150 ms; with reduced motion it appears and goes at
   once. The terminal drawer in a session's conversation slides up from the bottom and back down
-  over 250 ms with `ease-drawer`, at once with reduced motion. List navigation and anything repeated
+  over 250 ms with `ease-drawer`, at once with reduced motion. On a phone, the board's **View**
+  sheet slides up from the bottom over 250 ms with `ease-drawer` and leaves over 150 ms, at once
+  with reduced motion. List navigation and anything repeated
   many times a minute also responds at once.
 - Entrances use opacity plus a 5 to 10 px slide or `scale(.95)` to 1, or for a work bar's new
   mark a grow from 30% of its height, ease-out, at most 250 ms;
@@ -520,14 +522,39 @@ them through Tailwind classes and never name a raw color.
   rest stays the desk layout: the panel keeps its 8 px margin on `window`, and **Show sidebar** keeps its 28 px `PanelLeft` button followed by **Go back** and **Go
   forward**.
 - On a phone, the board's columns are pages, each the full width, that you swipe between, one
-  page per swipe. Above them, 8 px under the toolbar and 12 px in from the sides, a bar of three
-  44 px buttons, 4 px apart, holds each column's status icon, title in 11 px weight 500, and
-  count in `fg-3`, like the column headings, which the pages leave out. The button of the page in
-  view is `aria-current`, `fg` on `surface-3` with `radius` corners; the others are `fg-3`. A tap
-  scrolls to its page, at once under reduced motion. The board opens on **In progress**.
-- On a phone, a 250 ms press picks a card up, so a swipe still scrolls. A bar button takes a drop
-  and gains the 1 px inset `line-2` ring while a card is over it; the card moves to that column in
-  its own lane, by the same move as a drop on the column.
+  page per swipe. Above them, 8 px under the header, or the search field while it shows, and 12 px
+  in from the sides, a bar of 44 px buttons, 4 px apart, holds the **Sessions** button and, for
+  each column, its status icon, title in 11 px weight 500, and count in `fg-3`, like the column
+  headings, which the pages leave out. The button of the page in view is `aria-current`, `fg` on
+  `surface-3` with `radius` corners; the others are `fg-3`. A tap scrolls to its page, at once
+  under reduced motion. The board opens on **In progress**.
+- On a phone, the bar starts with a **Sessions** button sized to its content: a 14 px
+  `SquareTerminal` and the count in `fg-3`, named "Sessions" with its count, and, while any
+  session there needs you, the Needs you count as its icon and number, named in words. Its page,
+  before the columns, holds the [Routines section](#routines-section) and the **Sessions** strip,
+  whose cards stack the full width, with **New session** at least 56 px tall. The list view keeps
+  both above its groups, the strip scrolling sideways as on the desk.
+- On a phone, the board's header holds **Show sidebar**, the Needs you total as its icon and
+  number, named in words, the rule, and, 8 px apart, the project's icon and name, which gives up
+  its width first so **View** stays on a 320 px screen, **To clean up** at 44 px, a ghost 44 px
+  **Search tickets** (`Search`), and a ghost 44 px **View** (`SlidersHorizontal`) 4 px from the
+  right edge, with an 8 px `accent-bright` dot while filters or the search hide tickets, labeled
+  then "View, <n> hidden by filter". The source line, the **Autopilot** badge, the sync time,
+  **Plan queue**, and **Sync** leave the header, and the toolbar leaves the layout.
+  **Search tickets** opens the 44 px search field the full width under the header, focused, with
+  a ghost **Cancel** that empties and closes it and returns focus to **Search tickets**; it stays
+  open while it holds text, and has no **Clear search**. **View** opens a bottom sheet on
+  `popover` over the `scrim`, with `radius-card` top corners, at most 85% of the screen tall,
+  padded in from the bottom safe area. Under its **View** bar it holds the view switcher the full
+  width with 40 px buttons, then **Display**, **Filters**, and **Assignees** as full-width 44 px
+  ghost rows: the icon and name, with what's set in `fg-3` at the end, opening the same menus.
+  Then "<n> hidden by filter", **Plan queue** as the same row on an Autopilot project, and, over a
+  `line` rule, the sync time in 11 px `fg-3` with a ghost 44 px **Sync**. Closing the sheet
+  returns focus to **View**, unless **Plan queue** opened its dialog. A sheet's **Close** is 44 px
+  on a phone.
+- On a phone, a 250 ms press picks a card up, so a swipe still scrolls. A column's bar button
+  takes a drop, but **Sessions** doesn't, and gains the 1 px inset `line-2` ring while a card is
+  over it; the card moves to that column in its own lane, by the same move as a drop on the column.
 - In swimlanes on a phone, each page stacks the lanes, each with only that column's cell, or
   when collapsed, its header with that column's count; the rest of the header row takes no drop.
   The list view stays one full-width list of its groups, with no bar.
