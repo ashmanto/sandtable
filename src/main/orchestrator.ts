@@ -258,7 +258,7 @@ export type OrchestratorDeps = {
     readBackground(file: string): Promise<BackgroundTask[]>
     countNeedsYou(file: string): Promise<number>
   }
-  notify: (title: string, body: string, onClick: () => void) => void
+  notify: (title: string, body: string, view: LastView) => void
   draft: (key: string) => Promise<ComposerDraft | null>
   remoteControl(): boolean
   dataDir: string
@@ -594,11 +594,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       (s.capped && 'Reached its token cap') ||
       (s.state === 'apiError' && ['API error', s.stop?.message].filter(Boolean).join(': '))
     if (!ticketKey)
-      return deps.notify(
-        `Needs you: ${s.name}`,
-        reason || project.name,
-        open({ projectId: s.projectId, sessionId: s.id })
-      )
+      return deps.notify(`Needs you: ${s.name}`, reason || project.name, {
+        projectId: s.projectId,
+        sessionId: s.id
+      })
     if (reviewLoop.pending(s.id) && !s.asking && !s.capped)
       return void heldNeedsYou.set(s.id, fresh)
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -609,7 +608,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       deps.notify(
         `Needs you: ${shortName(ticketKey)}`,
         reason || (ticketOf(s)?.title ?? ticketKey),
-        open({ projectId: s.projectId, ticketKey })
+        { projectId: s.projectId, ticketKey }
       )
     })
   }
@@ -974,11 +973,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     Object.assign(stall, why)
     await persist()
     changed(s.projectId)
-    deps.notify(
-      `Stalled: ${shortName(ticketKey)}`,
-      why.reason,
-      open({ projectId: s.projectId, ticketKey })
-    )
+    deps.notify(`Stalled: ${shortName(ticketKey)}`, why.reason, {
+      projectId: s.projectId,
+      ticketKey
+    })
   }
   const candidatesFor = (projectId: string, ticket: Ticket, exclude: string[] = []): Ticket[] => {
     const tickets = synced.get(projectId)?.tickets ?? []
@@ -1093,11 +1091,11 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     serviceOf: (s) => serviceOf(projectById(s.projectId)),
     notifyWaiting: (s, ticketKey, body) => {
       if (doneOpen(s)) return
-      deps.notify(
-        `Review: ${shortName(ticketKey)}`,
-        body,
-        open({ projectId: s.projectId, ticketKey, tab: 'changes' })
-      )
+      deps.notify(`Review: ${shortName(ticketKey)}`, body, {
+        projectId: s.projectId,
+        ticketKey,
+        tab: 'changes'
+      })
     },
     entryCount: (sessionId) => liveView.entryCount(sessionId),
     fingerprint: async (s, tracked = false) => {
@@ -1110,11 +1108,11 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       s.state = 'reviewing'
       if (!doneOpen(s))
         try {
-          deps.notify(
-            `Reviewing: ${shortName(ticketKey)}`,
-            ticketOf(s)?.title ?? ticketKey,
-            open({ projectId: s.projectId, ticketKey, tab: 'changes' })
-          )
+          deps.notify(`Reviewing: ${shortName(ticketKey)}`, ticketOf(s)?.title ?? ticketKey, {
+            projectId: s.projectId,
+            ticketKey,
+            tab: 'changes'
+          })
         } catch (err) {
           console.error('Sandtable could not notify that a review round started', err)
         }

@@ -66,6 +66,8 @@ const restoreRoute = (
 
 const none = { tickets: [], sessions: [] }
 
+const away = (drawer: boolean | 'away'): boolean | 'away' => (drawer === true ? 'away' : drawer)
+
 function App(): React.JSX.Element | null {
   const [projects, setProjects] = useState<Project[]>([])
   const [search, setSearch] = useState({ projectId: '', text: '' })
@@ -123,7 +125,7 @@ function App(): React.JSX.Element | null {
   const shellClass = cn(shell, drawerOnly && safeAreas, phone && 'bg-panel')
   const [drawer, setDrawer] = useState<boolean | 'away'>(false)
   const opener = useRef<HTMLElement | null>(null)
-  const leave = (): void => setDrawer((d) => (d === true ? 'away' : d))
+  const leave = (): void => setDrawer(away)
   const closing =
     <A extends unknown[]>(fn: (...args: A) => void) =>
     (...args: A): void => {
@@ -186,8 +188,14 @@ function App(): React.JSX.Element | null {
       )
     const offFrame = window.sandtable.app.onFrame(setFrame)
     void window.sandtable.app.frame().then((f) => live && setFrame(f))
-    const off = window.sandtable.app.onOpen(open)
-    const offSettings = window.sandtable.app.onSettings(() => setPage('settings'))
+    const off = window.sandtable.app.onOpen((view) => {
+      setDrawer(away)
+      open(view)
+    })
+    const offSettings = window.sandtable.app.onSettings(() => {
+      setDrawer(away)
+      setPage('settings')
+    })
     void window.sandtable.app
       .pendingOpen()
       .then((v) => (v === 'settings' ? setPage('settings') : v && open(v)))

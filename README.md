@@ -63,7 +63,8 @@ The following list is an overview. For the full list, see [What works today](doc
 - A **Usage** page with token use, estimated API cost, and ticket throughput by week, and live
   token use for running sessions.
 - Remote Control, so you can use a session from claude.ai or the Claude app.
-- Phone access: pair your phone and use Sandtable from it, anywhere, over Tailscale.
+- Phone access: pair your phone and use Sandtable from it, anywhere, over Tailscale, with the
+  Mac's notifications.
 - Light and dark modes.
 
 ## Screenshots

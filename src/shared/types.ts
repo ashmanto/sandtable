@@ -472,13 +472,17 @@ export type NotificationSettings = {
   limitPct: number | null
 }
 
-/** A phone paired with Sandtable; `hash` is the SHA-256 of its cookie's token. */
+/** A browser's Web Push subscription: where to post, and the keys that encrypt for it. */
+export type WebPushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } }
+
+/** A phone paired with Sandtable; `hash` is the SHA-256 of its cookie's token, `push` its notification subscription. */
 export type PhoneDevice = {
   id: string
   name: string
   hash: string
   pairedAt: string
   lastSeen?: string
+  push?: WebPushSubscription
 }
 
 /** What Phone access needs from Tailscale: installed, signed in, and HTTPS certificates on. */

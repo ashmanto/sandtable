@@ -121,7 +121,7 @@ const keys = {
     'draft',
     'saveDraft'
   ],
-  phone: ['newCode', 'devices', 'removeDevice', 'status', 'setOn']
+  phone: ['newCode', 'devices', 'removeDevice', 'status', 'setOn', 'pushKey', 'subscribe']
 }
 
 const sends = new Set([

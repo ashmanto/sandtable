@@ -1,9 +1,14 @@
+import type { webcrypto } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseJson } from '../shared/json'
 import { LIMIT_PCTS, resetsText, type SessionStatus } from '../shared/sessionStatus'
 import type { Account, NotificationSettings, PhoneDevice, Theme } from '../shared/types'
+import { isSubscription } from './phone/push'
 import { writeAtomic } from './store'
+
+/** Phone access: whether it's on, the paired devices, and the key that signs their pushes. */
+export type PhoneSetting = { on: boolean; devices: PhoneDevice[]; vapid?: webcrypto.JsonWebKey }
 
 type AppSettings = {
   theme: Theme
@@ -11,7 +16,7 @@ type AppSettings = {
   notifications: NotificationSettings
   remoteControl: boolean
   lastFolder?: string
-  phone: { on: boolean; devices: PhoneDevice[] }
+  phone: PhoneSetting
 }
 
 const themes: Theme[] = ['system', 'light', 'dark']
@@ -25,7 +30,7 @@ type Saved = {
   notifications?: Record<string, unknown>
   remoteControl?: unknown
   lastFolder?: unknown
-  phone?: { on?: unknown; devices?: unknown }
+  phone?: { on?: unknown; devices?: unknown; vapid?: { d?: unknown; x?: unknown; y?: unknown } }
 }
 
 const text = (value: unknown): value is string => typeof value === 'string'
@@ -35,7 +40,8 @@ const isDevice = (d: Partial<Record<keyof PhoneDevice, unknown>>): d is PhoneDev
   text(d.name) &&
   text(d.hash) &&
   text(d.pairedAt) &&
-  (d.lastSeen === undefined || text(d.lastSeen))
+  (d.lastSeen === undefined || text(d.lastSeen)) &&
+  (d.push === undefined || isSubscription(d.push))
 
 /** Reads the saved settings, using the default for any that are missing or can't be read. */
 export async function loadSettings(file: string): Promise<AppSettings> {
@@ -60,7 +66,10 @@ export async function loadSettings(file: string): Promise<AppSettings> {
     lastFolder: typeof saved.lastFolder === 'string' ? saved.lastFolder : undefined,
     phone: {
       on: flag(saved.phone?.on, false),
-      devices: Array.isArray(saved.phone?.devices) ? saved.phone.devices.filter(isDevice) : []
+      devices: Array.isArray(saved.phone?.devices) ? saved.phone.devices.filter(isDevice) : [],
+      ...(text(saved.phone?.vapid?.d) &&
+        text(saved.phone.vapid.x) &&
+        text(saved.phone.vapid.y) && { vapid: saved.phone.vapid as webcrypto.JsonWebKey })
     }
   }
 }

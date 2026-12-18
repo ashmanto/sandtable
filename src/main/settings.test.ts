@@ -57,9 +57,11 @@ describe('settings', () => {
             name: 'iPad',
             hash: 'cd',
             pairedAt: '2026-12-17T10:00:00.000Z',
-            lastSeen: '2026-12-17T11:00:00.000Z'
+            lastSeen: '2026-12-17T11:00:00.000Z',
+            push: { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'BA', auth: 'AA' } }
           }
-        ]
+        ],
+        vapid: { kty: 'EC', crv: 'P-256', d: 'd', x: 'x', y: 'y' }
       }
     }
     await saveSettings(file, saved)
@@ -80,6 +82,11 @@ describe('settings', () => {
     )
     expect(await loadSettings(file)).toEqual(defaults)
     await fs.writeFile(file, '{"phone":{"on":"yes","devices":[{"id":"d1"},3]}}')
+    expect(await loadSettings(file)).toEqual(defaults)
+    await fs.writeFile(
+      file,
+      '{"phone":{"devices":[{"id":"d1","name":"iPhone","hash":"ab","pairedAt":"t","push":{"endpoint":3}}],"vapid":{"d":1}}}'
+    )
     expect(await loadSettings(file)).toEqual(defaults)
     await fs.writeFile(file, 'not json')
     expect(await loadSettings(file)).toEqual(defaults)

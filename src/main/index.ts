@@ -83,6 +83,7 @@ import { quitAfter } from './quit'
 import { createStore, serial } from './store'
 import { createSyncCache } from './syncCache'
 import { createPhoneAuth } from './phone/auth'
+import { createPhonePush } from './phone/push'
 import { createPhoneServer } from './phone/server'
 import { phoneAccess } from './phone/tailscale'
 import { createTerminals, type Terminals } from './terminal'
@@ -284,6 +285,15 @@ async function start(): Promise<void> {
       dialog.showErrorBox(`Sandtable could not save ${name}`, (err as Error).message)
     )
   }
+  const phonePush = createPhonePush({
+    setting: () => phoneSetting,
+    save: (setting) => {
+      phoneSetting = setting
+      saveSetting("the phones' notifications")
+    },
+    subject: () => access?.hosts().map((host) => `https://${host}`)[0],
+    fetch
+  })
   const setTheme = (theme: Theme): void => {
     nativeTheme.themeSource = theme
     saveSetting('the appearance')
@@ -426,9 +436,9 @@ async function start(): Promise<void> {
     },
     events: { watchEvents, readLastState, readAsking, readBackground, countNeedsYou },
     remoteControl: () => remoteControl,
-    notify: (title, body, onClick) => {
+    notify: (title, body, view) => {
       const options = notificationOptions(notifyPrefs, BrowserWindow.getFocusedWindow() !== null)
-      if (options) showNotification(title, body, options, onClick)
+      if (options) showNotification(title, body, options, view)
     },
     draft: drafts.get,
     dataDir,
@@ -452,14 +462,16 @@ async function start(): Promise<void> {
   orch.onStatus((sessionId, status, account) => {
     send('sessions.onStatus', sessionId, status)
     for (const a of limitAlerts(status, notifyPrefs, limitsSent, new Date(), account))
-      showNotification(a.title, a.body, { silent: a.silent }, () => {})
+      showNotification(a.title, a.body, { silent: a.silent })
   })
   function showNotification(
     title: string,
     body: string,
     options: { silent: boolean },
-    onClick: () => void
+    view?: LastView
   ): void {
+    void phonePush.send(title, body, view)
+    const onClick = (): void => void (view && openView(view))
     const n = new Notification({ title, body, ...options })
     notifications.add(n)
     n.on('click', () => {
@@ -497,10 +509,11 @@ async function start(): Promise<void> {
     send('tickets.onChatSteps', projectId, ticketKey, steps)
   )
   orch.onRoutineChatSteps((runId, steps) => send('routines.onChatSteps', runId, steps))
-  orch.onOpen((view) => {
+  function openView(view: LastView): void {
     if (!rendererStarted) pendingOpen = view
     send('app.onOpen', view)
-  })
+  }
+  orch.onOpen(openView)
   app.on(
     'before-quit',
     quitAfter(
@@ -628,13 +641,17 @@ async function start(): Promise<void> {
       'app.draft': drafts.get,
       'app.saveDraft': drafts.save,
       'phone.newCode': phoneAuth.newCode,
-      'phone.devices': () => phoneSetting.devices.map(({ hash: _, ...device }) => device),
+      'phone.devices': () => phoneSetting.devices.map(({ hash: _, push: __, ...device }) => device),
       'phone.removeDevice': (id) => {
         phoneAuth.remove(id)
         phone?.dropDevice(id)
       },
       'phone.status': () => access!.status(),
-      'phone.setOn': (on) => access!.setOn(on)
+      'phone.setOn': (on) => access!.setOn(on),
+      'phone.pushKey': phonePush.publicKey,
+      'phone.subscribe': () => {
+        throw new Error('This works only on your phone.')
+      }
     }
   })
   phone = createPhoneServer({
@@ -643,7 +660,8 @@ async function start(): Promise<void> {
     rendererDir: join(__dirname, '../renderer'),
     newTerminals,
     auth: phoneAuth,
-    hosts: () => access?.hosts() ?? []
+    hosts: () => access?.hosts() ?? [],
+    subscribe: phonePush.subscribe
   })
   access = phoneAccess({
     server: phone,

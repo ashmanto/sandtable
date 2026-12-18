@@ -1,4 +1,5 @@
 import type { Transport } from '../../../shared/bridge'
+import { parseJson } from '../../../shared/json'
 
 let web = false
 const CLOSED = 2
@@ -38,6 +39,18 @@ export function webTransport(
     }
   }
 
+  const fromNotifications = (cb: (...args: unknown[]) => void): (() => void) => {
+    const hashed = new URLSearchParams(location.hash.slice(1)).get('open')
+    if (hashed !== null) {
+      history.replaceState(null, '', location.pathname + location.search)
+      const view = parseJson(hashed)
+      if (view) cb(view)
+    }
+    const onMessage = (e: MessageEvent): void => void (e.data?.open && cb(e.data.open))
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
+  }
+
   const post = async (channel: string, args: unknown[]): Promise<unknown> => {
     if (channel.startsWith('terminal.')) {
       connect()
@@ -65,7 +78,11 @@ export function webTransport(
       connect()
       const set = listeners.get(channel) ?? new Set()
       listeners.set(channel, set.add(cb))
-      return () => void set.delete(cb)
+      const off = channel === 'app.onOpen' ? fromNotifications(cb) : () => {}
+      return () => {
+        set.delete(cb)
+        off()
+      }
     },
     onUnauthorized: (cb) => {
       unauthorized = cb

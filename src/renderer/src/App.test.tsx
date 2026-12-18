@@ -1218,6 +1218,26 @@ describe('App on a phone', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('closes the drawer when a notification opens a view or the menu opens Settings', async () => {
+    let open: (view: LastView) => void = () => {}
+    let openSettings = (): void => {}
+    vi.mocked(api.app.onOpen).mockImplementation((cb) => {
+      open = cb
+      return () => {}
+    })
+    vi.mocked(api.app.onSettings).mockImplementation((cb) => {
+      openSettings = cb
+      return () => {}
+    })
+    render(<App />)
+    await openDrawer()
+    act(() => open({ projectId: project.id, sessionId: s.id }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await openDrawer()
+    act(() => openSettings())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('closes the drawer on the scrim and on Escape', async () => {
     render(<App />)
     await openDrawer()

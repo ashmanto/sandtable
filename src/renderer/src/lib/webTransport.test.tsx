@@ -234,4 +234,25 @@ describe('webTransport', () => {
     stream.emit({ client: 'c2' })
     expect(reload).toHaveBeenCalledOnce()
   })
+
+  it('opens the view a notification click hands over, from the address once or the service worker', () => {
+    const worker = new EventTarget()
+    Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true })
+    const first = { projectId: 'p1', ticketKey: '#147' }
+    const second = { projectId: 'p1', sessionId: 's1' }
+    history.replaceState(null, '', `/#open=${encodeURIComponent(JSON.stringify(first))}`)
+    const t = webTransport(fetch, () => new FakeEvents() as unknown as EventSource)
+    const open = vi.fn()
+    const stop = t.listen('app.onOpen', open)
+    expect(open).toHaveBeenCalledWith(first)
+    expect(location.hash).toBe('')
+    t.listen('app.onOpen', vi.fn())
+    expect(open).toHaveBeenCalledOnce()
+    worker.dispatchEvent(new MessageEvent('message', { data: { open: second } }))
+    expect(open).toHaveBeenLastCalledWith(second)
+    stop()
+    worker.dispatchEvent(new MessageEvent('message', { data: { open: first } }))
+    expect(open).toHaveBeenCalledTimes(2)
+    Reflect.deleteProperty(navigator, 'serviceWorker')
+  })
 })

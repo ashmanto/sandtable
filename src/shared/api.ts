@@ -49,7 +49,8 @@ import type {
   TicketUsage,
   ToolCheck,
   Triage,
-  QueuePlan
+  QueuePlan,
+  WebPushSubscription
 } from './types'
 import type { PromptAnswer, SessionPrompt } from './prompt'
 import type { SessionStatus } from './sessionStatus'
@@ -339,11 +340,15 @@ export type SandtableApi = {
   phone: {
     /** A new one-time pairing code, replacing any earlier one. */
     newCode(): Promise<{ code: string; expiresAt: string }>
-    devices(): Promise<Omit<PhoneDevice, 'hash'>[]>
+    devices(): Promise<Omit<PhoneDevice, 'hash' | 'push'>[]>
     removeDevice(id: string): Promise<void>
     /** Whether Phone access is on, Tailscale's state read now, and the address while served. */
     status(): Promise<PhoneStatus>
     setOn(on: boolean): Promise<void>
+    /** The public key a phone subscribes to push with, as base64url. */
+    pushKey(): Promise<string>
+    /** Stores this phone's push subscription; only a paired phone can call it. */
+    subscribe(sub: WebPushSubscription): Promise<void>
   }
 }
 

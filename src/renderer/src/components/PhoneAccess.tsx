@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { clock, shortTime } from '../../../shared/time'
-import type { PhoneDevice, PhoneStatus } from '../../../shared/types'
+import type { SandtableApi } from '../../../shared/api'
+import type { PhoneDevice, PhoneStatus, WebPushSubscription } from '../../../shared/types'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useRun } from '@/hooks/useRun'
@@ -10,7 +11,7 @@ import { card, Row } from './SettingRow'
 import { CommandBox } from './SetupGuide'
 import { Problem, Spinner } from './StepFlow'
 
-type Device = Omit<PhoneDevice, 'hash'>
+type Device = Omit<PhoneDevice, 'hash' | 'push'>
 type Code = { code: string; expiresAt: string; known: string[] }
 
 function TailscaleFix({
@@ -45,6 +46,23 @@ function TailscaleFix({
   return <p className="text-fg-2">Tailscale is ready. Click Check again to publish the address.</p>
 }
 
+const standalone = (): boolean => (navigator as { standalone?: boolean }).standalone === true
+
+const fromBase64url = (key: string): Uint8Array<ArrayBuffer> =>
+  Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+
+async function subscribeHere(phone: SandtableApi['phone']): Promise<void> {
+  if ((await Notification.requestPermission()) !== 'granted')
+    throw new Error('Allow notifications for Sandtable in Settings > Notifications on this phone.')
+  await navigator.serviceWorker.register('/sw.js')
+  const { pushManager } = await navigator.serviceWorker.ready
+  const sub = await pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: fromBase64url(await phone.pushKey())
+  })
+  await phone.subscribe(sub.toJSON() as WebPushSubscription)
+}
+
 /** Settings' Phone access: the switch, Tailscale setup, pairing, and paired phones; on a phone, only the phones. */
 export function PhoneAccess(): React.JSX.Element {
   const api = window.sandtable.phone
@@ -52,11 +70,16 @@ export function PhoneAccess(): React.JSX.Element {
   const [status, setStatus] = useState<PhoneStatus | null>(null)
   const [devices, setDevices] = useState<Device[]>([])
   const [code, setCode] = useState<Code | null>(null)
+  const [notifying, setNotifying] = useState(false)
   const { error, pending, busy, run } = useRun()
+  const notifyHere = (): Promise<boolean> =>
+    run(() => subscribeHere(api).then(() => setNotifying(true)))
 
   useEffect(() => {
     void run(async () => setDevices(await api.devices()))
     if (!web) void run(async () => setStatus(await api.status()))
+    else if (standalone() && globalThis.Notification?.permission === 'granted')
+      void run(() => subscribeHere(api).then(() => setNotifying(true)))
   }, [api, web, run])
 
   useEffect(() => {
@@ -164,6 +187,31 @@ export function PhoneAccess(): React.JSX.Element {
             </Button>
           </div>
         ))}
+      {web && (
+        <div role="group" aria-label="Notifications" className={card}>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span>Notifications</span>
+            <span className="text-xs text-fg-2">
+              {standalone()
+                ? "Get the Mac's notifications on this phone"
+                : 'Add Sandtable to your Home Screen first'}
+            </span>
+          </span>
+          {standalone() &&
+            (notifying ? (
+              <span className="text-fg-2">On</span>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pending}
+                onClick={() => void notifyHere()}
+              >
+                Turn on
+              </Button>
+            ))}
+        </div>
+      )}
       {devices.map((d) => (
         <div key={d.id} role="group" aria-label={d.name} className={card}>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">

@@ -351,7 +351,9 @@ export function fakeSandtable(): SandtableApi {
         on: false,
         tailscale: { installed: false, signedIn: false, https: false }
       })),
-      setOn: vi.fn(async () => {})
+      setOn: vi.fn(async () => {}),
+      pushKey: vi.fn(async () => 'BKEY'),
+      subscribe: vi.fn(async () => {})
     }
   } satisfies SandtableApi
   window.sandtable = api

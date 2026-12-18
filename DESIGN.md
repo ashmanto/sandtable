@@ -2157,7 +2157,11 @@ them through Tailwind classes and never name a raw color.
     and an outline small **Remove**. They load on their own, so they show while Tailscale's state
     is still read or after reading it failed. A failed call shows in `danger` on `danger-soft`
     under them.
-  - On the phone the section holds only the paired phones.
+  - On the phone the section holds a **Notifications** `card` and the paired phones. The card
+    reads **Notifications** in `fg` with an 11 px `fg-2` line under it: "Add Sandtable to your
+    Home Screen first" outside the Home Screen app, else "Get the Mac's notifications on this
+    phone" and an outline small **Turn on**, which reads **On** in `fg-2` once the phone
+    subscribed. A refusal shows in `danger` on `danger-soft` under the phones.
 
 ## Usage
 

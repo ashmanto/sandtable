@@ -27,7 +27,26 @@ const device = { id: 'd1', name: 'iPhone', pairedAt: '2026-12-01T09:00:00.000Z' 
 afterEach(() => {
   web.on = false
   vi.useRealTimers()
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(navigator, 'standalone')
+  Reflect.deleteProperty(navigator, 'serviceWorker')
 })
+
+const homeScreen = (
+  permission: NotificationPermission,
+  asked: NotificationPermission = permission
+): { register: ReturnType<typeof vi.fn>; subscribe: ReturnType<typeof vi.fn> } => {
+  const register = vi.fn(async () => ({}))
+  const subscribe = vi.fn(async () => ({ toJSON: () => sub }))
+  Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+  Object.defineProperty(navigator, 'serviceWorker', {
+    value: { register, ready: Promise.resolve({ pushManager: { subscribe } }) },
+    configurable: true
+  })
+  vi.stubGlobal('Notification', { permission, requestPermission: vi.fn(async () => asked) })
+  return { register, subscribe }
+}
+const sub = { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'BA', auth: 'AA' } }
 
 describe('PhoneAccess', () => {
   it('turns phone access on from its switch row', async () => {
@@ -169,5 +188,58 @@ describe('PhoneAccess', () => {
     expect(api.phone.status).not.toHaveBeenCalled()
     expect(api.phone.setOn).not.toHaveBeenCalled()
     expect(api.phone.newCode).not.toHaveBeenCalled()
+  })
+
+  it('on the phone outside the Home Screen, asks to add Sandtable to it before notifications', async () => {
+    web.on = true
+    fakeSandtable()
+    render(<PhoneAccess />)
+    const row = await screen.findByRole('group', { name: 'Notifications' })
+    expect(row).toHaveTextContent('Add Sandtable to your Home Screen first')
+    expect(within(row).queryByRole('button')).toBeNull()
+  })
+
+  it('on the Home Screen, Turn on asks to notify, subscribes with the push key, and hands the subscription to the Mac', async () => {
+    web.on = true
+    const api = fakeSandtable()
+    const { register, subscribe } = homeScreen('default', 'granted')
+    vi.mocked(api.phone.pushKey).mockResolvedValue('BAEC')
+    render(<PhoneAccess />)
+    const row = await screen.findByRole('group', { name: 'Notifications' })
+    await userEvent.click(within(row).getByRole('button', { name: 'Turn on' }))
+    expect(register).toHaveBeenCalledWith('/sw.js')
+    expect(subscribe).toHaveBeenCalledWith({
+      userVisibleOnly: true,
+      applicationServerKey: new Uint8Array([4, 1, 2])
+    })
+    expect(api.phone.subscribe).toHaveBeenCalledWith(sub)
+    expect(await within(row).findByText('On')).toBeInTheDocument()
+  })
+
+  it('says how to allow notifications when the phone refuses them', async () => {
+    web.on = true
+    const api = fakeSandtable()
+    homeScreen('default', 'denied')
+    render(<PhoneAccess />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on' }))
+    expect(await screen.findByText(/Allow notifications for Sandtable/)).toBeInTheDocument()
+    expect(api.phone.subscribe).not.toHaveBeenCalled()
+  })
+
+  it('hands the subscription to the Mac again when notifications are already allowed', async () => {
+    web.on = true
+    const api = fakeSandtable()
+    homeScreen('granted')
+    render(<PhoneAccess />)
+    const row = await screen.findByRole('group', { name: 'Notifications' })
+    expect(await within(row).findByText('On')).toBeInTheDocument()
+    expect(api.phone.subscribe).toHaveBeenCalledWith(sub)
+  })
+
+  it('has no Notifications row on the Mac', async () => {
+    fakeSandtable()
+    render(<PhoneAccess />)
+    await screen.findByRole('switch')
+    expect(screen.queryByRole('group', { name: 'Notifications' })).toBeNull()
   })
 })

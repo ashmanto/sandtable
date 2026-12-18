@@ -53,7 +53,8 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2'
+  '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json'
 }
 
 const json = (res: ServerResponse, status: number, body: unknown): void =>
@@ -95,6 +96,8 @@ export function createPhoneServer(deps: {
   newTerminals: (send: (id: string, data: string) => void) => Terminals
   auth: PhoneAuth
   hosts: () => string[]
+  /** Stores a push subscription on the paired device `deviceId`. */
+  subscribe: (deviceId: string, sub: unknown) => void
 }): {
   listen(): Promise<number>
   close(): Promise<void>
@@ -140,7 +143,8 @@ export function createPhoneServer(deps: {
   const answer = async (
     req: IncomingMessage,
     res: ServerResponse,
-    channel: string
+    channel: string,
+    device: string
   ): Promise<void> => {
     if (!Object.hasOwn(deps.handlers, channel))
       return json(res, 404, { error: `Unknown call ${channel}` })
@@ -154,6 +158,8 @@ export function createPhoneServer(deps: {
     try {
       const { args = [] } = JSON.parse(await readBody(req)) as { args?: unknown }
       if (!Array.isArray(args)) throw new Error('The call needs an args list.')
+      if (channel === 'phone.subscribe')
+        return json(res, 200, { value: deps.subscribe(device, args[0]) })
       const handlers = client?.handlers ?? deps.handlers
       const value = await callHandler(
         { handlers, waiting: deps.waiting },
@@ -193,7 +199,7 @@ export function createPhoneServer(deps: {
     if (!device) return json(res, 401, { error: "This phone isn't paired." })
     if (path === '/api/events' && req.method === 'GET') return openStream(res, device.id)
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST.' })
-    void answer(req, res, path.slice('/api/'.length))
+    void answer(req, res, path.slice('/api/'.length), device.id)
   })
 
   return {

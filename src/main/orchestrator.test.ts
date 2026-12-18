@@ -1736,21 +1736,18 @@ describe('openNextNeedsYou', () => {
 })
 
 describe('hook events', () => {
-  it('notifies once on entering needsYou, with the ticket title, and opens the ticket on click', async () => {
+  it('notifies once on entering needsYou, with the ticket title and the ticket to open', async () => {
     const t = setup({ sessions: [session()] })
     t.live.add('st-p1-octo-shop-147')
     await t.orch.reconnect()
     await t.orch.sync('p1')
-    const opened: LastView[] = []
-    t.orch.onOpen((v) => opened.push(v))
     t.emit('s1', 'needsYou')
     t.emit('s1', 'needsYou')
     await settle()
     expect(t.deps.notify).toHaveBeenCalledTimes(1)
-    const [, body, onClick] = t.deps.notify.mock.calls[0]
+    const [, body, view] = t.deps.notify.mock.calls[0]
     expect(body).toContain('Dark mode toggle')
-    onClick()
-    expect(opened).toEqual([{ projectId: 'p1', ticketKey: 'octo/shop#147' }])
+    expect(view).toEqual({ projectId: 'p1', ticketKey: 'octo/shop#147' })
     expect((await t.orch.getBoard('p1')).needsYou).toEqual({ p1: 1 })
     expect(t.orch.needsYouCount()).toBe(1)
   })
@@ -3530,20 +3527,19 @@ describe('sessions without a ticket', () => {
     expect((await t.orch.getBoard('p1')).sessions).toEqual([])
   })
 
-  it('counts it as needing you, notifies with its name at once, and opens it on click', async () => {
+  it('counts it as needing you and notifies with its name at once, to open it', async () => {
     const t = setup({ sessions: [adhoc()] })
     t.live.add('st-p1-session-a1')
     await t.orch.reconnect()
     await settle()
     t.deps.board.tickets.mockClear()
-    const opened: LastView[] = []
-    t.orch.onOpen((v) => opened.push(v))
     t.emit('a1', 'needsYou')
     expect(t.deps.notify).toHaveBeenCalledTimes(1)
-    const [title, body, onClick] = t.deps.notify.mock.calls[0]
-    expect([title, body]).toEqual(['Needs you: Oct 24, 10:00', 'Shop'])
-    onClick()
-    expect(opened).toEqual([{ projectId: 'p1', sessionId: 'a1' }])
+    expect(t.deps.notify.mock.calls[0]).toEqual([
+      'Needs you: Oct 24, 10:00',
+      'Shop',
+      { projectId: 'p1', sessionId: 'a1' }
+    ])
     expect((await t.orch.getBoard('p1')).needsYou).toEqual({ p1: 1 })
   })
 

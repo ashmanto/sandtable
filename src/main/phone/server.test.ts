@@ -68,6 +68,7 @@ const start = async (
   await mkdir(join(rendererDir, 'assets'), { recursive: true })
   await writeFile(join(rendererDir, 'index.html'), '<!doctype html><p>Sandtable</p>')
   await writeFile(join(rendererDir, 'assets', 'x.js'), 'export {}')
+  await writeFile(join(rendererDir, 'manifest.webmanifest'), '{}')
   await writeFile(join(dir, 'secret.txt'), 'secret')
   const server = createPhoneServer({
     rendererDir,
@@ -75,6 +76,7 @@ const start = async (
     newTerminals: fakeTerminals,
     auth: anyone(),
     hosts: () => [],
+    subscribe: () => {},
     ...opts,
     handlers: (opts.handlers ?? {}) as Handlers,
     waiting: new Set(opts.waiting ?? [])
@@ -130,6 +132,8 @@ describe('createPhoneServer', () => {
     const script = await fetch(`${base}/assets/x.js`)
     expect(script.headers.get('content-type')).toBe('text/javascript')
     expect(await script.text()).toBe('export {}')
+    const manifest = await fetch(`${base}/manifest.webmanifest`)
+    expect(manifest.headers.get('content-type')).toBe('application/manifest+json')
     expect((await fetch(`${base}/..%2Fsecret.txt`)).status).toBe(404)
     expect((await fetch(`${base}/assets/missing.js`)).status).toBe(404)
   })
@@ -179,6 +183,23 @@ describe('createPhoneServer', () => {
       expect(fn).not.toHaveBeenCalled()
     }
   )
+
+  it("stores a push subscription on the calling device, not through the desk's handler", async () => {
+    const subscribe = vi.fn()
+    const desk = vi.fn()
+    const { call } = await start({ subscribe, handlers: { 'phone.subscribe': desk } })
+    const sub = { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'BA', auth: 'AA' } }
+    const res = await call('phone.subscribe', [sub])
+    expect(res.status).toBe(200)
+    expect(subscribe).toHaveBeenCalledWith('d', sub)
+    expect(desk).not.toHaveBeenCalled()
+    subscribe.mockImplementation(() => {
+      throw new Error("That isn't a push subscription.")
+    })
+    expect(await (await call('phone.subscribe', [{}])).json()).toEqual({
+      error: "That isn't a push subscription."
+    })
+  })
 
   it("ignores the desk's view and sidebar", async () => {
     const saveView = vi.fn()

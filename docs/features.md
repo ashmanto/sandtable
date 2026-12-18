@@ -1650,6 +1650,9 @@ refusal, a notification title, or a format example.
   the Mac or from a phone, and that phone asks for a new code.
 - A paired phone gets the same app as the Mac window, live. Calls that need the Mac, such as
   choosing a folder or turning phone access on, answer "This works only on your Mac."
+- While phone access is on, each notification the Mac shows also goes to every paired phone that
+  turned on **Notifications** in **Settings > Phone access** (from the Home Screen app only), with
+  the same title and body; tapping it opens the same view. A removed phone stops getting them.
 - In a browser, the sidebar leaves the layout: **Show sidebar** at the start of every view's
   header opens it as a drawer, next to the total that needs you.
 - On a phone, the board's columns are pages you swipe between, under a bar of the columns with
