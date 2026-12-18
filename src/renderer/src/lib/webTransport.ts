@@ -59,13 +59,14 @@ export function webTransport(
       connect()
       await clientKnown
     }
+    const missing = args.flatMap((arg, i) => (arg === undefined ? [i] : []))
     const res = await fetchFn(`/api/${channel}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         ...(client ? { 'x-sandtable-client': client } : {})
       },
-      body: JSON.stringify({ args })
+      body: JSON.stringify(missing.length ? { args, missing } : { args })
     })
     const body = (await res.json().catch(() => ({}))) as { value?: unknown; error?: string }
     if (res.status === 401) unauthorized()

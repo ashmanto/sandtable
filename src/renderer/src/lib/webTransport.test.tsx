@@ -33,6 +33,24 @@ describe('webTransport', () => {
     })
   })
 
+  it('marks left-out args as missing', async () => {
+    const fetchFn = vi.fn(async () => reply(200, { value: null }))
+    await webTransport(fetchFn as typeof fetch).invoke('tickets.start', [
+      'p1',
+      '#1',
+      [],
+      undefined,
+      undefined,
+      null,
+      undefined
+    ])
+    expect(fetchFn).toHaveBeenCalledWith('/api/tickets.start', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"args":["p1","#1",[],null,null,null,null],"missing":[3,4,6]}'
+    })
+  })
+
   it('posts a send without returning anything to wait for', async () => {
     const fetchFn = vi.fn(async () => reply(200, {}))
     const sent = webTransport(fetchFn as typeof fetch).send('app.setSidebarWidth', [300])
