@@ -142,6 +142,7 @@ function stateFromLine(line: string, memory: Memory): SessionState | null {
   if (name === 'PreCompact') memory.compacting = true
   else if (name === 'PostCompact' || ENDS_COMPACTING.includes(name as string))
     memory.compacting = false
+  if (name === 'PostCompact') memory.beforeCompact = null
   memory.asking = askingFromEvent(input) ?? memory.asking
   memory.background = Array.isArray((input as HookInput).background_tasks)
   if (state) memory.last = state
@@ -155,9 +156,12 @@ function stateFromLine(line: string, memory: Memory): SessionState | null {
   return state
 }
 
-async function replay(
-  eventsFile: string
-): Promise<{ state: SessionState | null; asking: boolean; needsYou: number }> {
+async function replay(eventsFile: string): Promise<{
+  state: SessionState | null
+  asking: boolean
+  compacting: boolean
+  needsYou: number
+}> {
   const text = await readFile(eventsFile, 'utf8').catch(() => '')
   const memory: Memory = {
     agentInFlight: false,
@@ -173,7 +177,7 @@ async function replay(
     if (next === 'needsYou' && state !== 'needsYou' && memory.event !== 'PostCompact') needsYou++
     state = next ?? state
   }
-  return { state, asking: memory.asking, needsYou }
+  return { state, asking: memory.asking, compacting: memory.compacting, needsYou }
 }
 
 /** Returns the state implied by the last known event in an events file, or null. */
@@ -183,6 +187,10 @@ export const readLastState = async (eventsFile: string): Promise<SessionState | 
 /** Whether Claude's last turn in an events file stopped to ask you something, such as a permission. */
 export const readAsking = async (eventsFile: string): Promise<boolean> =>
   (await replay(eventsFile)).asking
+
+/** Whether an events file ends while Claude Code compacts the conversation. */
+export const readCompacting = async (eventsFile: string): Promise<boolean> =>
+  (await replay(eventsFile)).compacting
 
 /** How many times an events file's session went to Needs you. */
 export const countNeedsYou = async (eventsFile: string): Promise<number> =>

@@ -1808,10 +1808,27 @@ describe('hook events', () => {
     t.live.add('alive').add('busy')
     t.lastState.set('/e/s2.jsonl', 'needsYou')
     t.lastState.set('/e/s3.jsonl', 'running')
+    t.compactingFiles.add('/e/s2.jsonl').add('/e/s3.jsonl')
     await t.orch.reconnect()
     expect(t.orch.session('s1')).not.toHaveProperty('compacting')
     expect(t.orch.session('s2')).not.toHaveProperty('compacting')
     expect(t.orch.session('s3')?.compacting).toBe('y')
+  })
+
+  it('marks a running session compacting at reconnect when its events end mid-compaction', async () => {
+    const t = setup({
+      sessions: [
+        session({ tmuxName: 'busy' }),
+        session({ id: 's2', tmuxName: 'also', eventsFile: '/e/s2.jsonl' })
+      ]
+    })
+    t.live.add('busy').add('also')
+    t.lastState.set('/data/events/s1.jsonl', 'running')
+    t.lastState.set('/e/s2.jsonl', 'running')
+    t.compactingFiles.add('/data/events/s1.jsonl')
+    await t.orch.reconnect()
+    expect(t.orch.session('s1')?.compacting).toBe('2026-10-24T12:00:00.000Z')
+    expect(t.orch.session('s2')).not.toHaveProperty('compacting')
   })
 
   it('notifies again at Stop after PostToolUse moves the session back to running', async () => {

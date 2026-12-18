@@ -195,6 +195,7 @@ export function setup(
   const owners = new Map<string, string>()
   const lastState = new Map<string, SessionState | null>()
   const askingFiles = new Set<string>()
+  const compactingFiles = new Set<string>()
   const linear = fakeLinear(opts.tickets)
   const jira = fakeJira(opts.tickets)
   const cli = {
@@ -338,6 +339,7 @@ export function setup(
       }),
       readLastState: vi.fn(async (file: string) => lastState.get(file) ?? null),
       readAsking: vi.fn(async (file: string) => askingFiles.has(file)),
+      readCompacting: vi.fn(async (file: string) => compactingFiles.has(file)),
       readBackground: vi.fn<OrchestratorDeps['events']['readBackground']>(async () => []),
       countNeedsYou: vi.fn<OrchestratorDeps['events']['countNeedsYou']>(async () => 0)
     },
@@ -360,6 +362,7 @@ export function setup(
     owners,
     lastState,
     askingFiles,
+    compactingFiles,
     dataDir,
     claudeDir,
     emit: (id: string, s: SessionState | null, asking = false, compacting = false) =>

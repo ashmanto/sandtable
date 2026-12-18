@@ -14,6 +14,7 @@ import {
   readAgentRequests,
   readAsking,
   readBackground,
+  readCompacting,
   readLastState,
   stateFromEvent,
   STOPPED_EVENT,
@@ -338,6 +339,17 @@ describe('readLastState', () => {
     expect(await last(compact)).toBe('needsYou')
   })
 
+  it('keeps the state from before the first PreCompact when a second one comes while compacting', async () => {
+    expect(
+      await last(line('Stop') + line('PreCompact') + line('PreCompact') + line('PostCompact'))
+    ).toBe('needsYou')
+  })
+
+  it("doesn't restore an earlier compaction's state at a later PostCompact", async () => {
+    const compacted = line('Stop') + IDLE_EVENT + '\n' + line('PreCompact') + line('PostCompact')
+    expect(await last(compacted + line('Stop') + line('PostCompact'))).toBe('needsYou')
+  })
+
   it("stays running through Claude Code's idle reminder while it compacts", async () => {
     expect(await last(line('Stop') + line('PreCompact') + notification('idle_prompt'))).toBe(
       'running'
@@ -346,6 +358,30 @@ describe('readLastState', () => {
 
   it('returns null for a missing file', async () => {
     expect(await readLastState(join(dir, 'missing.jsonl'))).toBeNull()
+  })
+})
+
+describe('readCompacting', () => {
+  const compacting = async (text: string): Promise<boolean> => {
+    const file = join(dir, 'a.jsonl')
+    await writeFile(file, text)
+    return readCompacting(file)
+  }
+
+  it('is true when the file ends mid-compaction', async () => {
+    expect(await compacting(line('Stop') + line('PreCompact'))).toBe(true)
+    expect(await compacting(line('Stop') + line('PreCompact') + line('PostCompact'))).toBe(false)
+  })
+
+  it.each(['Stop', 'StopFailure', 'UserPromptSubmit', 'SandtableStopped', 'SandtableIdle'])(
+    'ends at %s',
+    async (name) => {
+      expect(await compacting(line('Stop') + line('PreCompact') + line(name))).toBe(false)
+    }
+  )
+
+  it('is false for a missing file', async () => {
+    expect(await readCompacting(join(dir, 'missing.jsonl'))).toBe(false)
   })
 })
 

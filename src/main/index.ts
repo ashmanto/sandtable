@@ -65,6 +65,7 @@ import {
   countNeedsYou,
   readAsking,
   readBackground,
+  readCompacting,
   readLastState,
   watchEvents
 } from './sessions/hookEvents'
@@ -436,7 +437,14 @@ async function start(): Promise<void> {
       print: (cwd, args, env, timeoutMs, live) =>
         runStoppable(claudeBin, args, env && { ...process.env, ...env }, timeoutMs, cwd, live)
     },
-    events: { watchEvents, readLastState, readAsking, readBackground, countNeedsYou },
+    events: {
+      watchEvents,
+      readLastState,
+      readAsking,
+      readCompacting,
+      readBackground,
+      countNeedsYou
+    },
     remoteControl: () => remoteControl,
     notify: (title, body, view) => {
       const focused = BrowserWindow.getFocusedWindow() !== null

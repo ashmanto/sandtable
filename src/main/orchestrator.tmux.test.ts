@@ -123,6 +123,7 @@ it('marks a needsYou session finished when its tmux session ends', async () => {
       watchEvents: () => () => undefined,
       readLastState: async () => 'needsYou',
       readAsking: async () => false,
+      readCompacting: async () => false,
       readBackground: async () => [],
       countNeedsYou: async () => 0
     },
