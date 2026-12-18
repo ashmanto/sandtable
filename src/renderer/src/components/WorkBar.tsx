@@ -210,12 +210,33 @@ export function WorkBar({
               : summary}
           </span>
           {!open && notes.length > 0 && (
-            <span id={`${id}-notes`} data-find-skip className="flex flex-col text-[12px] leading-5">
-              {notes.map((n, i) => (
-                <span key={i} className="truncate">
-                  {noteLine(n.text)}
+            <span
+              id={`${id}-notes`}
+              data-find-skip
+              className="mt-1 flex flex-col gap-0.5 text-[12px] leading-[18px]"
+            >
+              {notes.length > 3 && (
+                <span className="pl-2.5 text-[11px] text-fg-4">
+                  {plural(notes.length - 3, 'earlier message')}
                 </span>
-              ))}
+              )}
+              {notes.slice(-3).map((n, i, shown) => {
+                const newest = i === shown.length - 1
+                return (
+                  <span key={notes.length - shown.length + i} className="flex items-center gap-2">
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'h-3 w-0.5 shrink-0 rounded-[1px]',
+                        newest ? 'bg-fg-2' : 'bg-fg-3'
+                      )}
+                    />
+                    <span className={cn('truncate', newest ? 'text-fg-2' : 'text-fg-3')}>
+                      {noteLine(n.text)}
+                    </span>
+                  </span>
+                )
+              })}
             </span>
           )}
         </span>

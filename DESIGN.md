@@ -1311,8 +1311,10 @@ them through Tailwind classes and never name a raw color.
     and its last entry is a call, otherwise a summary, such as "Read 2 files, edited 2 files, ran 5
     commands, searched once" (read and edited count distinct files, then "ran N commands",
     "searched once" or "searched N times", "used N other tools"). Closed, the first paragraph of
-    each of Claude's messages in the bar follows under the caption in 12 px `fg-3`, as plain text on
-    one line each, truncated. The whole closed bar is one button named by its summary, with ", N
+    each of Claude's newest three messages in the bar follows under the caption in 12 px, as plain
+    text on one line each, truncated, each led by a 2 × 12 px message mark: the newest in `fg-2`
+    with an `fg-2` mark, the others in `fg-3` with `fg-3` marks. With more than three, "N earlier
+    messages" in 11 px `fg-4` comes first. The whole closed bar is one button named by its summary, with ", N
     failed" when a call failed, so its name doesn't change with the caption. Marks added while the
     reply is live grow in; the running call's mark pulses, after its grow when it was added live. The chevron points
     right, and down while the bar is open. Open, the bar lists its

@@ -221,6 +221,22 @@ describe('SessionConversation', () => {
     expect(screen.queryByText('more')).not.toBeInTheDocument()
   })
 
+  it('shows only the newest three notes under a closed bar, after a count of the earlier ones', async () => {
+    loaded([
+      { kind: 'user', text: 'Go' },
+      ...[1, 2, 3, 4, 5].flatMap((n): ConversationEntry[] => [
+        { kind: 'assistant', text: `Note ${n}` },
+        tool('Bash', `step ${n}`)
+      ]),
+      { kind: 'assistant', text: 'Answer' }
+    ])
+    show(idle)
+    expect(await screen.findByText('2 earlier messages')).toBeVisible()
+    expect(screen.queryByText('Note 2')).not.toBeInTheDocument()
+    expect(screen.getByText('Note 3')).toHaveClass('text-fg-3')
+    expect(screen.getByText('Note 5')).toHaveClass('text-fg-2')
+  })
+
   it('opens to notes and calls, each call to Input and Output', async () => {
     loaded(noted)
     show(idle)
