@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react'
-import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { useActivity } from '@/hooks/useActivity'
@@ -169,7 +169,7 @@ function ReplyRow({
   working: boolean
   needle: string
 }): React.JSX.Element {
-  const text = reply.work.map(({ entry }) => lowered(entry))
+  const text = needle ? reply.work.map(({ entry }) => lowered(entry)) : []
   return (
     <>
       <p data-find-skip className="text-xs text-fg-3">
@@ -220,10 +220,10 @@ function Entries({
   onOpenChanges?: () => void
   ref: React.Ref<HTMLOListElement>
 }): React.JSX.Element {
-  const rows = rowsOf(
-    entries,
-    rounds.map((r) => r.at),
-    ended
+  const splits = rounds.map((r) => r.at).join()
+  const rows = useMemo(
+    () => rowsOf(entries, splits ? splits.split(',').map(Number) : [], ended),
+    [entries, splits, ended]
   )
   const needle = query.toLowerCase()
   const blocks = (after: number, upTo: number): React.ReactNode =>

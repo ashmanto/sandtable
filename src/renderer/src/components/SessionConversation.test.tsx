@@ -10,9 +10,15 @@ import type {
 } from '../../../shared/types'
 import { fakeSandtable, session } from '../test/fixtures'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
+import { rowsOf } from '@/lib/replies'
 import { useSessionView } from '@/lib/sessionView'
 import { SessionConversation } from './SessionConversation'
 import type { SessionPrompt } from '../../../shared/prompt'
+
+vi.mock('@/lib/replies', async (actual) => {
+  const real = await actual<typeof import('@/lib/replies')>()
+  return { ...real, rowsOf: vi.fn(real.rowsOf) }
+})
 
 vi.mock('./Terminal', () => ({
   Terminal: ({ active }: { active?: boolean }) => (
@@ -458,6 +464,19 @@ describe('SessionConversation', () => {
     expect(api.sessions.send).toHaveBeenCalledWith('s1', 'one\ntwo', [])
     expect(scrolled).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
     expect(box()).toHaveValue('')
+  })
+
+  it('neither regroups nor lowercases the conversation while you type', async () => {
+    loaded([{ kind: 'user', text: 'Go' }, tool('Bash', 'npm test', 'HUGE_OUTPUT')])
+    show({ ...idle, reviewRounds: [] })
+    await screen.findByRole('button', { name: /Ran 1 command/ })
+    vi.mocked(rowsOf).mockClear()
+    const lower = vi.spyOn(String.prototype, 'toLowerCase')
+    await userEvent.type(box(), 'abc')
+    const lowered = lower.mock.contexts.some((c) => String(c).includes('HUGE_OUTPUT'))
+    lower.mockRestore()
+    expect(rowsOf).not.toHaveBeenCalled()
+    expect(lowered).toBe(false)
   })
 
   const png = (name = 'image.png'): File => new File(['png'], name, { type: 'image/png' })
