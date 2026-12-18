@@ -129,6 +129,26 @@ describe('createSync', () => {
     expect(setStartFailures).toHaveBeenCalledWith([])
   })
 
+  it('prunes start failures of done and not-planned tickets, and keeps open ones', async () => {
+    const fail = (ticketKey: string): StartFailure => ({
+      projectId: 'p1',
+      ticketKey,
+      at: '',
+      reason: 'Blocked by #1',
+      repo: null
+    })
+    const { sync, tracker, setStartFailures } = build({
+      startFailures: [fail('o/r#1'), fail('o/r#2'), fail('o/r#3')]
+    })
+    tracker.tickets.mockResolvedValueOnce([
+      ticket({ key: 'o/r#1', status: 'Done' }),
+      ticket({ key: 'o/r#2', status: 'Todo', notPlanned: true }),
+      ticket({ key: 'o/r#3' })
+    ])
+    await sync.sync('p1')
+    expect(setStartFailures).toHaveBeenCalledWith([fail('o/r#3')])
+  })
+
   it("resetSource drops the project's moves", async () => {
     const { sync, synced } = build()
     await sync.sync('p1')

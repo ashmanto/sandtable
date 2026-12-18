@@ -185,7 +185,12 @@ export function createSync(ctx: SyncContext): SyncApi {
         error: truncated.join(' ') || null
       })
       if (!truncated.length) {
-        const keys = new Set(tickets.map((t) => t.key))
+        const map = statusMapOf(project)
+        const keys = new Set(
+          tickets
+            .filter((t) => !t.notPlanned && columnFor(t.status, map) !== 'done')
+            .map((t) => t.key)
+        )
         const startFailures = ctx.startFailures()
         const kept = startFailures.filter((f) => f.projectId !== projectId || keys.has(f.ticketKey))
         if (kept.length < startFailures.length) {
