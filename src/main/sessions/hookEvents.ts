@@ -101,9 +101,19 @@ interface Memory {
   agentInFlight: boolean
   last: SessionState | null
   asking: boolean
+  compacting: boolean
+  beforeCompact: SessionState | null
   background?: boolean
   gated?: boolean
 }
+
+const ENDS_COMPACTING = [
+  'Stop',
+  'StopFailure',
+  'UserPromptSubmit',
+  'SandtableStopped',
+  'SandtableIdle'
+]
 
 function stateFromLine(line: string, memory: Memory): SessionState | null {
   const input = parseJson(line)
@@ -113,13 +123,21 @@ function stateFromLine(line: string, memory: Memory): SessionState | null {
   const failed = memory.last === 'apiError'
   const ignored =
     (name === 'SandtableIdle' && memory.last !== 'needsYou' && !failed) ||
-    (repeat && (memory.last === 'idle' || failed))
+    (repeat && (memory.last === 'idle' || failed || memory.compacting))
   const gatedStop = name === 'Stop' && memory.gated && !agentsInFlight(input)
   const state = ignored
     ? null
     : gatedStop
       ? 'needsYou'
-      : stateFromEvent(input, memory.agentInFlight)
+      : name === 'PreCompact'
+        ? 'running'
+        : name === 'PostCompact'
+          ? (memory.beforeCompact ?? 'needsYou')
+          : stateFromEvent(input, memory.agentInFlight)
+  if (name === 'PreCompact' && !memory.compacting) memory.beforeCompact = memory.last
+  if (name === 'PreCompact') memory.compacting = true
+  else if (name === 'PostCompact' || ENDS_COMPACTING.includes(name as string))
+    memory.compacting = false
   memory.asking = askingFromEvent(input) ?? memory.asking
   memory.background = Array.isArray((input as HookInput).background_tasks)
   if (state) memory.last = state
@@ -137,7 +155,13 @@ async function replay(
   eventsFile: string
 ): Promise<{ state: SessionState | null; asking: boolean; needsYou: number }> {
   const text = await readFile(eventsFile, 'utf8').catch(() => '')
-  const memory: Memory = { agentInFlight: false, last: null, asking: false }
+  const memory: Memory = {
+    agentInFlight: false,
+    last: null,
+    asking: false,
+    compacting: false,
+    beforeCompact: null
+  }
   let state: SessionState | null = null
   let needsYou = 0
   for (const line of text.split('\n')) {
@@ -245,10 +269,15 @@ interface Tail extends Memory {
   queue: Promise<void>
 }
 
-/** Watches `<dir>/<sessionId>.jsonl` files and calls onChange for each new state event or change in asking; returns a stop function. */
+/** Watches `<dir>/<sessionId>.jsonl` files and calls onChange for each new state event or change in asking or compacting; returns a stop function. */
 export function watchEvents(
   dir: string,
-  onChange: (sessionId: string, state: SessionState | null, asking: boolean) => void,
+  onChange: (
+    sessionId: string,
+    state: SessionState | null,
+    asking: boolean,
+    compacting: boolean
+  ) => void,
   ids: { seed: string[]; live: () => string[] }
 ): () => void {
   const tails = new Map<string, Tail>()
@@ -269,17 +298,20 @@ export function watchEvents(
           agentInFlight: false,
           last: null,
           asking: false,
+          compacting: false,
+          beforeCompact: null,
           gated: false
         })
       if (size === tail.offset) return
       await readAppended(handle, tail.offset, size, (text, end) => {
         tail.offset = end
         for (const line of text.slice(0, -1).split('\n')) {
-          const asking = tail.asking
+          const { asking, compacting } = tail
           const state = stateFromLine(line, tail)
-          if ((state || tail.asking !== asking || tail.background) && !stopped)
+          const flagged = tail.asking !== asking || tail.compacting !== compacting
+          if ((state || flagged || tail.background) && !stopped)
             try {
-              onChange(sessionId, state, tail.asking)
+              onChange(sessionId, state, tail.asking, tail.compacting)
             } catch (err) {
               console.error(`Sandtable could not handle an event of session ${sessionId}`, err)
             }
@@ -298,7 +330,9 @@ export function watchEvents(
         queue: Promise.resolve(),
         agentInFlight: false,
         last: null,
-        asking: false
+        asking: false,
+        compacting: false,
+        beforeCompact: null
       }
       tails.set(sessionId, tail)
     }

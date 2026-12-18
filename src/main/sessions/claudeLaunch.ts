@@ -277,8 +277,9 @@ export function draftPrompt(
 const STDIN_LINE = String.raw`"$(tr -d '\n' | sed -E 's/"last_assistant_message": *"([^"\\]|\\.)*"/"last_assistant_message":""/')"`
 const agentLine = (name: string): string =>
   String.raw`"{\"hook_event_name\":\"${name}\"$(grep -o '"agent_id": *"[^"]*"' | head -n 1 | sed 's/^/,/')}"`
+const FIXED_LINE_EVENTS = ['UserPromptSubmit', 'PreCompact', 'PostCompact']
 const HOOK_EVENTS = [
-  'UserPromptSubmit',
+  ...FIXED_LINE_EVENTS,
   'PostToolUse',
   'Notification',
   'PermissionRequest',
@@ -483,7 +484,7 @@ export function hookSettings(
 ): object {
   const quoted = shellQuote(eventsFile)
   const line = (name: string): string =>
-    name === 'UserPromptSubmit'
+    FIXED_LINE_EVENTS.includes(name)
       ? `'{"hook_event_name":"${name}"}'`
       : name === 'PostToolUse' || name === 'SubagentStop'
         ? agentLine(name)

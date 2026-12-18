@@ -328,6 +328,21 @@ describe('readLastState', () => {
     expect(await last(turn + stopWith(task('shell')))).toBe('running')
   })
 
+  it('runs while Claude Code compacts, then restores the state from before', async () => {
+    const compact = line('PreCompact') + line('PostCompact')
+    expect(await last(line('Stop') + line('PreCompact'))).toBe('running')
+    expect(await last(line('Stop') + compact)).toBe('needsYou')
+    expect(await last(line('Stop') + IDLE_EVENT + '\n' + compact)).toBe('idle')
+    expect(await last(line('UserPromptSubmit') + compact)).toBe('running')
+    expect(await last(compact)).toBe('needsYou')
+  })
+
+  it("stays running through Claude Code's idle reminder while it compacts", async () => {
+    expect(await last(line('Stop') + line('PreCompact') + notification('idle_prompt'))).toBe(
+      'running'
+    )
+  })
+
   it('returns null for a missing file', async () => {
     expect(await readLastState(join(dir, 'missing.jsonl'))).toBeNull()
   })
@@ -579,6 +594,37 @@ describe('watchEvents', () => {
           ['q', 'needsYou', true],
           ['q', null, false],
           ['q', 'needsYou', false]
+        ]),
+      SLOW
+    )
+  })
+
+  it('reports whether Claude Code is compacting, until it ends or Sandtable stops it', async () => {
+    const calls: [string, SessionState | null, boolean, boolean][] = []
+    stop = watchEvents(
+      dir,
+      (id, s, asking, compacting) => calls.push([id, s, asking, compacting]),
+      all()
+    )
+    await live(calls)
+    calls.length = 0
+    const file = join(dir, 'c.jsonl')
+    await appendFile(file, line('Stop') + line('PreCompact'))
+    await vi.waitFor(
+      () =>
+        expect(calls).toEqual([
+          ['c', 'needsYou', false, false],
+          ['c', 'running', false, true]
+        ]),
+      SLOW
+    )
+    await appendFile(file, line('PostCompact') + line('PreCompact') + STOPPED_EVENT + '\n')
+    await vi.waitFor(
+      () =>
+        expect(calls.slice(2)).toEqual([
+          ['c', 'needsYou', false, false],
+          ['c', 'running', false, true],
+          ['c', 'needsYou', false, false]
         ]),
       SLOW
     )

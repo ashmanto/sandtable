@@ -247,6 +247,8 @@ export type SessionRecord = {
   stop?: SessionStop
   continuedFor?: number
   asking?: true
+  /** The ISO time Sandtable saw Claude Code start compacting the conversation; unset once it ends. */
+  compacting?: string
   removedAt?: string
   mergedAt?: string
   /** Set while Autopilot means to end the session after its merge; `from` is the events-file size when it saw the merge. */

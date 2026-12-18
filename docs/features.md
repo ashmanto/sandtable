@@ -1111,6 +1111,8 @@ refusal, a notification title, or a format example.
 - A session returns to **Running** when you send a message or one of the main agent's tools
   finishes, such as after you approve a permission prompt. A subagent's tool finishing leaves the
   state as it is.
+- A session shows **Running** while Claude Code compacts its conversation, then returns to the
+  state it had before.
 - A session stays **Running** while Claude Code's background work runs. After the pull request
   gate denies a command, Claude ending that turn shows **Needs you** while only background shells
   run.

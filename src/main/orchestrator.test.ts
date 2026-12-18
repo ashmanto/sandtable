@@ -1778,6 +1778,42 @@ describe('hook events', () => {
     expect(t.orch.needsYouCount()).toBe(1)
   })
 
+  it('records when Claude Code started compacting, reports it, and forgets it when it ends or the session finishes', async () => {
+    const t = setup({ sessions: [session()] })
+    t.live.add('st-p1-octo-shop-147')
+    await t.orch.reconnect()
+    const changes: string[] = []
+    t.orch.onChange((id) => changes.push(id))
+    t.emit('s1', null, false, true)
+    expect(t.orch.session('s1')?.compacting).toBe('2026-10-24T12:00:00.000Z')
+    expect(changes).toEqual(['p1'])
+    t.emit('s1', null, false, false)
+    expect(t.orch.session('s1')).not.toHaveProperty('compacting')
+    expect(changes).toEqual(['p1', 'p1'])
+    t.emit('s1', null, false, true)
+    t.live.delete('st-p1-octo-shop-147')
+    await t.orch.end('s1')
+    expect(t.orch.session('s1')?.state).toBe('finished')
+    expect(t.orch.session('s1')).not.toHaveProperty('compacting')
+  })
+
+  it('forgets compacting at reconnect unless the session still runs', async () => {
+    const t = setup({
+      sessions: [
+        session({ compacting: '2026-10-24T11:00:00.000Z' }),
+        session({ id: 's2', tmuxName: 'alive', eventsFile: '/e/s2.jsonl', compacting: 'x' }),
+        session({ id: 's3', tmuxName: 'busy', eventsFile: '/e/s3.jsonl', compacting: 'y' })
+      ]
+    })
+    t.live.add('alive').add('busy')
+    t.lastState.set('/e/s2.jsonl', 'needsYou')
+    t.lastState.set('/e/s3.jsonl', 'running')
+    await t.orch.reconnect()
+    expect(t.orch.session('s1')).not.toHaveProperty('compacting')
+    expect(t.orch.session('s2')).not.toHaveProperty('compacting')
+    expect(t.orch.session('s3')?.compacting).toBe('y')
+  })
+
   it('notifies again at Stop after PostToolUse moves the session back to running', async () => {
     const t = setup({ sessions: [session()] })
     t.live.add('st-p1-octo-shop-147')

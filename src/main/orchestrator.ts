@@ -250,7 +250,12 @@ export type OrchestratorDeps = {
   events: {
     watchEvents(
       dir: string,
-      onChange: (sessionId: string, state: SessionState | null, asking: boolean) => void,
+      onChange: (
+        sessionId: string,
+        state: SessionState | null,
+        asking: boolean,
+        compacting: boolean
+      ) => void,
       ids: { seed: string[]; live: () => string[] }
     ): () => void
     readLastState(file: string): Promise<SessionState | null>
@@ -556,6 +561,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     if (asking) s.asking = true
     else delete s.asking
   }
+  const setCompacting = (s: SessionRecord, on: boolean): void => {
+    if (!on) delete s.compacting
+    else s.compacting ??= now().toISOString()
+  }
 
   const shownTicketKeys = (): Map<string, Set<string> | null> =>
     new Map(
@@ -631,6 +640,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       commandLists.delete(s.id)
       eventCounts.delete(s.id)
       setAsking(s, false)
+      setCompacting(s, false)
       if (warning) s.startWarning = warning
       else delete s.startWarning
     }
@@ -668,14 +678,20 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
   }
   const eventCounts = new Map<string, number>()
 
-  const onEvent = (sessionId: string, state: SessionState | null, asking: boolean): void => {
+  const onEvent = (
+    sessionId: string,
+    state: SessionState | null,
+    asking: boolean,
+    compacting: boolean
+  ): void => {
     void liveView.eventSeen(sessionId)
     const s = sessions.find((x) => x.id === sessionId)
     if (!s || !isLive(s)) return
     const count = (eventCounts.get(s.id) ?? 0) + (state ? 1 : 0)
     eventCounts.set(s.id, count)
-    const askingChanged = !!s.asking !== asking
+    const flagChanged = !!s.asking !== asking || !!s.compacting !== compacting
     setAsking(s, asking)
+    setCompacting(s, compacting)
     if (state === 'apiError')
       void failedState(s).then(({ state: next, stop }) => {
         if (eventCounts.get(s.id) !== count || !isLive(s)) return
@@ -685,7 +701,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         changed(s.projectId)
       })
     else if (state && shownState(s, state) !== s.state) setState(s, state)
-    else if (askingChanged) {
+    else if (flagChanged) {
       void persist().catch(() => undefined)
       changed(s.projectId)
     }
@@ -1441,6 +1457,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         } else if (s.ticketKey) await cliServer?.open(s.id).catch(() => undefined)
         setAsking(s, alive && (notStarted(s) || (await deps.events.readAsking(s.eventsFile))))
         if (alive) s.state = shownState(s, (await lastStateOf(s)) ?? s.state)
+        if (s.state !== 'running') setCompacting(s, false)
         if (s.state !== 'limitReached' && s.state !== 'apiError') delete s.stop
         if (alive && notStarted(s)) startBy.set(s.id, now().getTime())
       }
