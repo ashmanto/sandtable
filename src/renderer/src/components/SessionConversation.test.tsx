@@ -237,6 +237,44 @@ describe('SessionConversation', () => {
     expect(bar.querySelector('.lucide-square-terminal')).not.toBeNull()
   })
 
+  it("keeps the answer out of the bar until the new turn's first entry arrives", async () => {
+    const view = (
+      state: SessionRecord['state'],
+      entries: ConversationEntry[]
+    ): React.JSX.Element => (
+      <SessionConversation
+        session={session('T1', { id: 's1', state })}
+        conversation={{
+          entries,
+          start: 0,
+          facts: { todos: [], permissionMode: null, compactions: [] },
+          error: null,
+          missing: false
+        }}
+        panel={null}
+      />
+    )
+    const { rerender } = render(view('idle', noted))
+    const bar = screen.getByRole('button', { name: /Ran 1 command/ })
+    rerender(view('running', noted))
+    expect(screen.getByText('Done').closest('button')).toBeNull()
+    expect(bar.querySelector('.lucide-square-terminal')).not.toBeNull()
+    rerender(view('running', [...noted, tool('Bash', 'npm run lint')]))
+    expect(screen.getByText('Done').closest('button')).toBe(bar)
+    expect(bar.querySelector('.lucide-loader-circle')).not.toBeNull()
+  })
+
+  it('offers Copy on code in notes inside an open bar', async () => {
+    loaded([
+      tool('Bash', 'ls'),
+      { kind: 'assistant', text: '```\nnote code\n```' },
+      tool('Read', 'a.ts')
+    ])
+    show(idle)
+    await userEvent.click(await screen.findByRole('button', { name: /Read 1 file/ }))
+    expect(screen.getAllByRole('button', { name: 'Copy code' })).toHaveLength(1)
+  })
+
   it('offers Copy on code in replies from Claude, not in yours', async () => {
     loaded([
       { kind: 'user', text: '```\nmine\n```' },
@@ -424,10 +462,12 @@ describe('SessionConversation', () => {
     expect(screen.queryByText(/Claude is working…/)).not.toBeInTheDocument()
   })
 
-  it('shows compacting even when the session still reads Needs you', async () => {
+  it('shows no working line or Stop at Needs you, even while compacting', async () => {
+    loaded([{ kind: 'user', text: 'Go' }])
     show({ ...idle, state: 'needsYou', compacting: '2026-12-18T10:20:34Z' })
-    expect(await screen.findByRole('status')).toHaveTextContent('Compacting the conversation…')
-    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    await screen.findByText('Go')
+    expect(screen.queryByText('Compacting the conversation…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
   })
 
   it('leaves out the step while compacting', async () => {
@@ -464,6 +504,18 @@ describe('SessionConversation', () => {
     expect(api.sessions.send).toHaveBeenCalledWith('s1', 'one\ntwo', [])
     expect(scrolled).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
     expect(box()).toHaveValue('')
+  })
+
+  it("doesn't lowercase the conversation again while you type with a find query", async () => {
+    loaded([{ kind: 'user', text: 'Go' }, tool('Bash', 'npm test', 'HUGE_OUTPUT')])
+    show({ ...idle, reviewRounds: [] })
+    await userEvent.click(await screen.findByRole('button', { name: 'Find in conversation' }))
+    await userEvent.type(findBox(), 'npm')
+    const lower = vi.spyOn(String.prototype, 'toLowerCase')
+    await userEvent.type(box(), 'abc')
+    const lowered = lower.mock.contexts.some((c) => String(c).includes('HUGE_OUTPUT'))
+    lower.mockRestore()
+    expect(lowered).toBe(false)
   })
 
   it('neither regroups nor lowercases the conversation while you type', async () => {
@@ -1178,6 +1230,7 @@ describe('SessionConversation', () => {
         entries={[
           { kind: 'user', text: 'Thank you' },
           tool('Read', 'a.ts', null),
+          { ...tool('Bash', 'ls'), error: true } as ConversationEntry,
           { kind: 'user', text: '[Request interrupted by user]', stopped: true },
           { kind: 'compact', at: '2026-10-30T14:05:00', trigger: 'auto' },
           { kind: 'assistant', text: 'Sure' }
@@ -1186,7 +1239,7 @@ describe('SessionConversation', () => {
     )
     await findWord('you')
     expect(counter()).toHaveTextContent(/^1 of 1$/)
-    for (const word of ['claude', 'file', 'compacted', 'input', 'output']) {
+    for (const word of ['claude', 'file', 'compacted', 'input', 'output', 'failed']) {
       await userEvent.clear(findBox())
       await userEvent.type(findBox(), word)
       expect(counter()).toHaveTextContent(/^No matches$/)

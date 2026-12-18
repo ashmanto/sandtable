@@ -169,7 +169,10 @@ function ReplyRow({
   working: boolean
   needle: string
 }): React.JSX.Element {
-  const text = needle ? reply.work.map(({ entry }) => lowered(entry)) : []
+  const text = useMemo(
+    () => (needle ? reply.work.map(({ entry }) => lowered(entry)) : []),
+    [reply, needle]
+  )
   return (
     <>
       <p data-find-skip className="text-xs text-fg-3">
@@ -543,6 +546,9 @@ export function SessionConversation({
     refocus()
   }
   const compacting = session.compacting
+  const settled = session.state !== 'running' || !!compacting
+  const [settledLength, setSettledLength] = useState(-1)
+  if (settled && entries && settledLength !== entries.length) setSettledLength(entries.length)
   const time =
     activity &&
     (compacting
@@ -601,7 +607,7 @@ export function SessionConversation({
                 sessionId={session.id}
                 entries={entries}
                 query={query ?? ''}
-                ended={session.state !== 'running' || !!compacting}
+                ended={settled || entries.length === settledLength}
                 rounds={(session.reviewRounds ?? []).flatMap(({ at, ...r }) =>
                   at === undefined || at < start ? [] : [{ ...r, at: at - start }]
                 )}
@@ -625,7 +631,7 @@ export function SessionConversation({
                 onAnswered={() => setAnswers((n) => n + 1)}
               />
             )}
-            {(session.state === 'running' || !!compacting) && !asking && (
+            {session.state === 'running' && !asking && (
               <div className="flex items-center gap-2">
                 <Working step={compacting ? undefined : current}>
                   {compacting ? 'Compacting the conversation…' : 'Claude is working…'}

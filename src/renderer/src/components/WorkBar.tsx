@@ -124,7 +124,11 @@ export function WorkBar({
             {workSummary(tools)}
           </span>
           <span className="ml-auto flex shrink-0 items-center gap-2">
-            {failed > 0 && <span className="text-danger">{failed} failed</span>}
+            {failed > 0 && (
+              <span data-find-skip className="text-danger">
+                {failed} failed
+              </span>
+            )}
             <Chevron open={open} />
           </span>
         </span>
@@ -150,7 +154,9 @@ export function WorkBar({
                 <ToolRow entry={entry} reveal={reveals[i] ?? false} />
               ) : (
                 <div className="py-2 pr-2.5 pl-8 text-sm text-fg-2">
-                  <Md className="readable">{entry.text}</Md>
+                  <Md copy className="readable">
+                    {entry.text}
+                  </Md>
                 </div>
               )}
             </div>

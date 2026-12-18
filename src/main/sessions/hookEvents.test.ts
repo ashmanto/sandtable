@@ -334,6 +334,7 @@ describe('readLastState', () => {
     expect(await last(line('Stop') + compact)).toBe('needsYou')
     expect(await last(line('Stop') + IDLE_EVENT + '\n' + compact)).toBe('idle')
     expect(await last(line('UserPromptSubmit') + compact)).toBe('running')
+    expect(await last(line('StopFailure') + compact)).toBe('needsYou')
     expect(await last(compact)).toBe('needsYou')
   })
 
@@ -419,6 +420,10 @@ describe('countNeedsYou', () => {
           notification('idle_prompt')
       )
     ).toBe(3)
+  })
+
+  it('does not count the return to Needs you after a compaction', async () => {
+    expect(await count(line('Stop') + line('PreCompact') + line('PostCompact'))).toBe(1)
   })
 
   it('is 0 for a missing file or a session that never stopped', async () => {

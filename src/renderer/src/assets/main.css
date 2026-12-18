@@ -152,7 +152,7 @@
   }
 }
 
-/* Its rules outrank .markdown's `> * + *` by specificity, whatever order Tailwind emits them in. */
+/* `readable`'s rules outrank `.markdown`'s `> * + *` by specificity, whatever order Tailwind emits them in. */
 @utility readable {
   max-width: 600px;
   & h2:not(:first-child) {

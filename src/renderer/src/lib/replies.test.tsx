@@ -124,7 +124,8 @@ describe('noteLine', () => {
     ['**Found** the `bug`\nin a.ts\n\nMore', 'Found the bug in a.ts'],
     ['- first\n- second', 'first second'],
     ['> quoted', 'quoted'],
-    ['1. one\n2. _two_ in rows_of', 'one two in rows_of']
+    ['1. one\n2. _two_ in rows_of', 'one two in rows_of'],
+    ['\n  \nAfter a blank line\n\nMore', 'After a blank line']
   ])('takes the first paragraph of %j as plain text', (text, line) => {
     expect(noteLine(text)).toBe(line)
   })

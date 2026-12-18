@@ -750,8 +750,8 @@ refusal, a notification title, or a format example.
 
 - **Find in conversation** (⌘F, while the tab shows) highlights every match in the text of
   messages and tool rows, case-insensitive, and leaves out Sandtable's own labels.
-- Find counts matches up to 1,000 and steps through them with Enter and Shift+Enter, opening a
-  folded tool row when the match is inside it.
+- Find counts matches up to 1,000 and steps through them with Enter and Shift+Enter, opening the
+  folded work bar and tool call that hold the match.
 - **Your messages** lists the messages you sent, by their first line, with a filter; picking one
   scrolls the conversation to it.
 - Both sit at the top of the conversation, in the session view too.
@@ -1113,8 +1113,8 @@ refusal, a notification title, or a format example.
 - A session returns to **Running** when you send a message or one of the main agent's tools
   finishes, such as after you approve a permission prompt. A subagent's tool finishing leaves the
   state as it is.
-- A session shows **Running** while Claude Code compacts its conversation, then returns to the
-  state it had before.
+- A session shows **Running** while Claude Code compacts its conversation, then returns to
+  **Running** or **Idle** if it had that before, and to **Needs you** otherwise.
 - A session stays **Running** while Claude Code's background work runs. After the pull request
   gate denies a command, Claude ending that turn shows **Needs you** while only background shells
   run.

@@ -58,6 +58,7 @@ export function workSummary(tools: Tool[]): string {
 /** A note's first paragraph as plain text on one line. */
 export function noteLine(text: string): string {
   return text
+    .trim()
     .split(/\n\s*\n/)[0]
     .split('\n')
     .map((line) => line.replace(/^\s*(?:(?:#+|[-*+]|\d+\.)\s+|>\s*)*/, ''))

@@ -103,6 +103,7 @@ interface Memory {
   asking: boolean
   compacting: boolean
   beforeCompact: SessionState | null
+  event?: unknown
   background?: boolean
   gated?: boolean
 }
@@ -119,6 +120,7 @@ function stateFromLine(line: string, memory: Memory): SessionState | null {
   const input = parseJson(line)
   if (typeof input !== 'object' || !input) return null
   const name = (input as HookInput).hook_event_name
+  memory.event = name
   const repeat = name === 'Notification' && (input as HookInput).notification_type === 'idle_prompt'
   const failed = memory.last === 'apiError'
   const ignored =
@@ -132,7 +134,9 @@ function stateFromLine(line: string, memory: Memory): SessionState | null {
       : name === 'PreCompact'
         ? 'running'
         : name === 'PostCompact'
-          ? (memory.beforeCompact ?? 'needsYou')
+          ? memory.beforeCompact === 'running' || memory.beforeCompact === 'idle'
+            ? memory.beforeCompact
+            : 'needsYou'
           : stateFromEvent(input, memory.agentInFlight)
   if (name === 'PreCompact' && !memory.compacting) memory.beforeCompact = memory.last
   if (name === 'PreCompact') memory.compacting = true
@@ -166,7 +170,7 @@ async function replay(
   let needsYou = 0
   for (const line of text.split('\n')) {
     const next = stateFromLine(line, memory)
-    if (next === 'needsYou' && state !== 'needsYou') needsYou++
+    if (next === 'needsYou' && state !== 'needsYou' && memory.event !== 'PostCompact') needsYou++
     state = next ?? state
   }
   return { state, asking: memory.asking, needsYou }

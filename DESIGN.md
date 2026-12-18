@@ -51,10 +51,8 @@ them through Tailwind classes and never name a raw color.
   with `CirclePause`, **Finished** is `neutral` on `neutral-soft` with `CircleCheck`, and
   **Done**, a routine session that ended its turn without asking, is `added` on `added-soft` with
   `CircleCheckBig`. **Reviewing**, while an automatic review round runs, is `blue` on `blue-soft`
-  with `ScanSearch`, whose opacity pulses to 55% and back every 1.6 s. **Running** also covers a
-  compaction: Claude Code's `PreCompact` hook sets it, and `PostCompact` restores the state from
-  before. **Done,
-  session open** is `neutral-soft` with `fg` text, a 1 px `line-2` inset ring, and
+  with `ScanSearch`, whose opacity pulses to 55% and back every 1.6 s. **Done, session open** is
+  `neutral-soft` with `fg` text, a 1 px `line-2` inset ring, and
   `CircleDashed`; a sidebar session row shortens it to **Done**, with "Done, session open" as
   its accessible name. **Limit reached** is `fg-2` on `neutral-soft` with `Hourglass`, followed by
   the reset time, as "Limit reached · Resets 16:00". **API error** is `danger` on `danger-soft`
@@ -62,7 +60,9 @@ them through Tailwind classes and never name a raw color.
   accessible name. A **Needs you** sidebar row follows its badge with "asking" or "capped" in
   `fg-3`, hidden like the badge's word in a narrow sidebar but kept in its name. A sidebar session row's tooltip is its full title and state word, as
   "Rate limits — Idle", and a live session's usage on a line of its own. **Can't start** is `danger` on `danger-soft` with
-  `CircleX`. The sidebar's per-project count is the bare number with `CircleAlert` in the same
+  `CircleX`. **Running** also covers a compaction: Claude Code's `PreCompact` hook sets it, and
+  `PostCompact` restores **Running** or **Idle** if the session had it before, and **Needs you**
+  otherwise. The sidebar's per-project count is the bare number with `CircleAlert` in the same
   `amber` on `amber-soft`, with "3 need you" (or "1 needs you") as its accessible name and
   tooltip; the total beside **Show sidebar** is the same chip in those words. A collapsed
   project's **Running**, **Reviewing**, **Idle**, **Done**, **Done, session open**, and
@@ -1230,37 +1230,38 @@ them through Tailwind classes and never name a raw color.
     `/compact` get no card, since the list already shows them.
   - Each automatic review round shows as a block in the same shape, the **Own color, one block**
     direction picked from a prototype, before the entry that came after Claude's turn ended, or
-    after the last row when nothing has come since. Inside a reply, it splits the reply there,
-    and each part gets its own label and work bar. Its header bar holds "Automatic review · round 2 of 3" in 11 px `fg-2` on the left
-    and the time the round started, such as "14:02", in 11 px `fg-3` on the right. Under it, 8 px
-    by 12 px in 11 px `fg-2`: while the round runs, a spinner and "Reviewing 4 changed files…";
-    once it ends, how it went: "Sent 1 proposal to Claude. 2 wait for you.", "Sent 2 proposals to
-    Claude. None wait for you.", "Sent nothing to Claude. 1 waits for you.", "Found nothing new.
-    2 wait for you." when the round found nothing and earlier proposals still wait, "Found nothing
-    to fix.", or why it ended early, such as "The review failed: <reason>", one line of at most
-    300 characters with anything that looks like a token replaced by "[redacted]", wrapping at any
-    character. A hidden live region tells screen readers when the newest round starts and how it
-    ends. In the ticket view, an **Open Changes** link in `accent-bright` sits at the
-    right of that line and opens the **Changes** tab with keyboard focus on it. The block is Sandtable's note, not part of Claude's conversation: Claude
-    never sees it, and a round that started before the loaded part of the conversation doesn't
-    show.
-  - A reply with at least one tool call puts everything but its answer in one work bar, the
-    **Work bar** direction picked from a prototype: `surface-2` fill, a 1 px `line` ring, `radius`
-    corners, 11 px text. Its 32 px header holds a `SquareTerminal` icon in `fg-3`, a spinner in its
-    place while Claude still works on the newest reply, then a summary in `fg-2`, such as "Read 2
-    files, edited 2 files, ran 5 commands, searched once" (read and edited count distinct files,
-    then "ran N commands", "searched once" or "searched N times", "used N other tools"), truncated
-    so that "N failed" in `danger`, when a call failed, and the chevron on the right stay visible.
-    Closed, the first line of each of Claude's messages in the bar follows under the header in
-    12 px `fg-3`, one line each, truncated. The whole closed bar is one button named by its
-    summary. The chevron points right, and down while the bar is open. Open, the bar lists its
-    messages in full in `fg-2` Markdown and its calls in order, separated by `line` rules: each
-    call a row with a chevron, the tool name in monospace, its summary in `fg-2`, truncated, and
-    **Error** in `danger` when it failed. An open call shows **Input** and **Output**, each an
-    11 px `fg-3` label over monospace text on `surface` that wraps, or "No output" when the call
-    returned no text. A URL in a call's input or output is an `accent-bright` underlined link,
-    with the URL on hover, that opens in the browser. The reply's answer, its last message once
-    the reply has ended (another row follows, or the session isn't **Running** or is compacting),
+    after the last row when nothing has come since. Inside a reply, it splits the reply there, and
+    each part gets its own label and work bar. Its header bar holds "Automatic review · round 2 of
+    3" in 11 px `fg-2` on the left and the time the round started, such as "14:02", in 11 px `fg-3`
+    on the right. Under it, 8 px by 12 px in 11 px `fg-2`: while the round runs, a spinner and
+    "Reviewing 4 changed files…"; once it ends, how it went: "Sent 1 proposal to Claude. 2 wait for
+    you.", "Sent 2 proposals to Claude. None wait for you.", "Sent nothing to Claude. 1 waits for
+    you.", "Found nothing new. 2 wait for you." when the round found nothing and earlier proposals
+    still wait, "Found nothing to fix.", or why it ended early, such as "The review failed:
+    <reason>", one line of at most 300 characters with anything that looks like a token replaced by
+    "[redacted]", wrapping at any character. A hidden live region tells screen readers when the
+    newest round starts and how it ends. In the ticket view, an **Open Changes** link in
+    `accent-bright` sits at the right of that line and opens the **Changes** tab with keyboard focus
+    on it. The block is Sandtable's note, not part of Claude's conversation: Claude never sees it,
+    and a round that started before the loaded part of the conversation doesn't show.
+  - A reply with at least one tool call puts everything but its answer in one work bar, the **Work
+    bar** direction picked from a prototype: `surface-2` fill, a 1 px `line` ring, `radius` corners.
+    Its 32 px header, in 11 px text, holds a `SquareTerminal` icon in `fg-3`, a spinner in its place
+    while Claude still works on the newest reply, then a summary in `fg-2`, such as "Read 2 files,
+    edited 2 files, ran 5 commands, searched once" (read and edited count distinct files, then "ran
+    N commands", "searched once" or "searched N times", "used N other tools"), truncated so that "N
+    failed" in `danger`, when a call failed, and the chevron on the right stay visible. Closed, the
+    first paragraph of each of Claude's messages in the bar follows under the header in 12 px
+    `fg-3`, as plain text on one line each, truncated. The whole closed bar is one button named by
+    its summary. The chevron points right, and down while the bar is open. Open, the bar lists its
+    messages in full in 13 px `fg-2` Markdown, with **Copy** on their code blocks and tables, and
+    its calls in order, separated by `line` rules: each call an 11 px row with a chevron, the tool
+    name in monospace, its summary in `fg-2`, truncated, and **Error** in `danger` when it failed.
+    An open call shows **Input** and **Output**, each an 11 px `fg-3` label over monospace text on
+    `surface` that wraps, or "No output" when the call returned no text. A URL in a call's input or
+    output is an `accent-bright` underlined link, with the URL on hover, that opens in the browser.
+    The reply's answer, its last message once the reply has ended (another row follows, the session
+    isn't **Running** or is compacting, or no entry has come since the session went **Running**),
     shows under the bar at full strength; a reply that ends in a tool call shows only its bar. A
     reply with no tool call shows its messages under its label, with no bar.
   - A pill at the top right of the conversation area, 8 px from the top and 16 px from the right,
@@ -1278,26 +1279,25 @@ them through Tailwind classes and never name a raw color.
     closes the popover. The message you're scrolled to when it opens is the one first selected,
     and it keeps a `neutral-soft` fill when the selection moves off it. "No message matches." in
     `fg-3`, announced politely, when the filter leaves none.
-  - ⌘F, while **Conversation** shows and no dialog is open, or **Find in conversation** replaces
-    the pill with a 36 px find bar in the same spot, on `raised` with `radius-card` corners, a
-    1 px `line-2` ring, and a shadow, scaling in from its top-right corner over 150 ms (no motion
-    with reduced motion), floating over the ticket view's toolbar line, so it covers **Summarize
+  - ⌘F, while **Conversation** shows and no dialog is open, or **Find in conversation** replaces the
+    pill with a 36 px find bar in the same spot, on `raised` with `radius-card` corners, a 1 px
+    `line-2` ring, and a shadow, scaling in from its top-right corner over 150 ms (no motion with
+    reduced motion), floating over the ticket view's toolbar line, so it covers **Summarize
     session** while it's open: a 200 px field, "Find in conversation", a count in 11 px tabular
     `fg-3`, "3 of 12", "3 of 1000+" past 1,000 matches, or "No matches" in `danger`, announced
-    politely when the query or the current match changes, not when new entries change the
-    total, then ghost icon buttons
-    **Previous match** (`ChevronUp`, tooltip "Previous match (⇧↩)"), **Next match**
-    (`ChevronDown`, "Next match (↩)"), both disabled with no matches, and **Close** (`X`, "Close
-    (Esc)"). Matches are case-insensitive, in messages and tool rows, including the input and
+    politely when the query or the current match changes, not when new entries change the total,
+    then ghost icon buttons **Previous match** (`ChevronUp`, tooltip "Previous match (⇧↩)"), **Next
+    match** (`ChevronDown`, "Next match (↩)"), both disabled with no matches, and **Close** (`X`,
+    "Close (Esc)"). Matches are case-insensitive, in messages and tool rows, including the input and
     output of folded tool calls. Find skips Sandtable's own labels: **You** and **Claude**, a work
-    bar's summary and its first lines of Claude's messages, **Input**, **Output**, "No output", "Command output", "You stopped Claude.",
-    "Conversation compacted at …", "Deleted", an automatic review round's block, and a code block's
-    or table's bar. Each match is highlighted in `selection` and the current one in
-    `find-current`, without changing the text. The first current match is the first at or below
-    the top of the view. Enter and Shift+Enter step to the next and previous match, wrapping,
-    open any folded work bar and call around it, and scroll it to the middle. Esc or **Close** clears
-    the highlights and returns the focus to the composer, or to **Find in conversation** when
-    there's no composer to type in.
+    bar's summary, its "N failed", and its first lines of Claude's messages, **Input**, **Output**,
+    "No output", "Command output", "You stopped Claude.", "Conversation compacted at …", "Deleted",
+    an automatic review round's block, and a code block's or table's bar. Each match is highlighted
+    in `selection` and the current one in `find-current`, without changing the text. The first
+    current match is the first at or below the top of the view. Enter and Shift+Enter step to the
+    next and previous match, wrapping, open any folded work bar and call around it, and scroll it to
+    the middle. Esc or **Close** clears the highlights and returns the focus to the composer, or to
+    **Find in conversation** when there's no composer to type in.
   - While the session is **Running** and Claude isn't asking you something, the list ends with
     the working line (see Motion), reading "Claude is working…" before Claude's first step and announced as a status, then the time
     since your prompt, as the activity strip shows it, and a ghost xs **Stop**. **Stop** sends Esc
@@ -1308,8 +1308,7 @@ them through Tailwind classes and never name a raw color.
     interrupt. Claude Code's "[Request interrupted by user]" marker shows as "You stopped Claude."
     in 11 px `fg-3` on a line of its own, not as your message. While Claude Code compacts the
     conversation, the line reads "Compacting the conversation…", with no step, the time since the
-    compaction started, and **Stop**, which cancels the compaction; it shows even if the session
-    still reads **Needs you**.
+    compaction started, and **Stop**, which cancels the compaction.
   - Without a file for the session, a centered message says "Conversation not found" / "Claude
     Code hasn't written this session's conversation, or its history was cleared."; with an empty
     file, "No messages yet" / "The conversation is empty."
