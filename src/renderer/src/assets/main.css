@@ -222,6 +222,15 @@
   }
 }
 
+@utility mark-live {
+  animation:
+    mark-in 260ms var(--ease-out-quart) both,
+    soft-pulse 1.6s ease-in-out 260ms infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
 @keyframes mark-in {
   from {
     opacity: 0;

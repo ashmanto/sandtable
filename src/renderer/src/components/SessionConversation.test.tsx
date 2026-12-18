@@ -339,12 +339,32 @@ describe('SessionConversation', () => {
       tool('Read', 'a.ts'),
       tool('Bash', 'npm test', null)
     ] satisfies ConversationEntry[]
-    render(view('running', live))
+    const { rerender } = render(view('running', live))
     const bar = screen.getByRole('button', { name: 'Read 1 file, ran 1 command' })
     expect(bar).toHaveTextContent('Running npm test')
     const marks = bar.querySelectorAll('[data-mark]')
-    expect(marks[1]).toHaveClass('mark-in', 'soft-pulse')
-    expect(marks[0]).not.toHaveClass('soft-pulse')
+    expect(marks[1]).toHaveClass('soft-pulse')
+    expect(marks[1]).not.toHaveClass('mark-in')
+    expect(marks[0]).not.toHaveClass('mark-in')
+    rerender(
+      view('running', [...live.slice(0, 2), tool('Bash', 'npm test'), tool('Bash', 'ls', null)])
+    )
+    const next = bar.querySelectorAll('[data-mark]')[2]
+    expect(next).toHaveClass('mark-live')
+    expect(next).not.toHaveClass('soft-pulse')
+  })
+
+  it('grows only the marks added while the reply is live', () => {
+    const done = [{ kind: 'user', text: 'Go' }, tool('Read', 'a.ts')] satisfies ConversationEntry[]
+    const { rerender } = render(view('running', done))
+    rerender(view('running', [...done, tool('Bash', 'npm test', null)]))
+    const bar = screen.getByRole('button', { name: 'Read 1 file, ran 1 command' })
+    const marks = (): Element[] => [...bar.querySelectorAll('[data-mark]')]
+    expect(marks()[1]).toHaveClass('mark-live')
+    expect(marks()[0].className).not.toMatch(/mark-in|mark-live|soft-pulse/)
+    rerender(view('running', [...done, tool('Bash', 'npm test')]))
+    expect(marks()[1]).toHaveClass('mark-in')
+    expect(marks()[1]).not.toHaveClass('mark-live')
   })
 
   it('captions the summary when the live reply ends on a note, with no pulse', () => {
@@ -356,6 +376,7 @@ describe('SessionConversation', () => {
       ])
     )
     const bar = screen.getByRole('button', { name: 'Ran 1 command' })
+    expect(bar).toHaveTextContent('Ran 1 command')
     expect(bar).not.toHaveTextContent('Running ls')
     expect(bar.querySelector('.soft-pulse')).toBeNull()
   })

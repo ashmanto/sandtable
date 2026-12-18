@@ -102,12 +102,13 @@ const kinds: Record<string, string> = {
   Bash: 'run'
 }
 
+const call = 'h-3 w-[5px] rounded-[2px]'
 const looks: Record<string, string> = {
-  read: 'h-3 w-[5px] rounded-[2px] bg-accent-bright',
-  edit: 'h-3 w-[5px] rounded-[2px] bg-added',
-  search: 'h-3 w-[5px] rounded-[2px] bg-fg-3',
-  run: 'h-3 w-[5px] rounded-[2px] bg-fg-4',
-  other: 'h-3 w-[5px] rounded-[2px] bg-line-2',
+  read: `${call} bg-accent-bright`,
+  edit: `${call} bg-added`,
+  search: `${call} bg-fg-3`,
+  run: `${call} bg-fg-4`,
+  other: `${call} bg-line-2`,
   failed: 'h-4 w-[5px] rounded-[2px] bg-danger',
   note: 'h-4 w-0.5 rounded-[1px] bg-fg-2'
 }
@@ -134,6 +135,7 @@ export function WorkBar({
   reveals: boolean[]
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const [first] = useState(reply.work.length)
   const id = useId()
   const tools = reply.work.flatMap(({ entry }) => (entry.kind === 'tool' ? [entry] : []))
   const failed = tools.filter((t) => t.error).length
@@ -161,6 +163,12 @@ export function WorkBar({
             <span className="mr-auto flex shrink-0 items-end gap-0.5">
               {reply.work.map(({ at, entry }, i) => {
                 const kind = kindOf(entry)
+                const fresh = working && i >= first
+                const running =
+                  working &&
+                  i === reply.work.length - 1 &&
+                  entry.kind === 'tool' &&
+                  entry.output === null
                 return (
                   <span
                     key={at}
@@ -173,12 +181,7 @@ export function WorkBar({
                     className={cn(
                       'origin-bottom',
                       looks[kind],
-                      working && 'mark-in',
-                      working &&
-                        i === reply.work.length - 1 &&
-                        entry.kind === 'tool' &&
-                        entry.output === null &&
-                        'soft-pulse'
+                      running ? (fresh ? 'mark-live' : 'soft-pulse') : fresh && 'mark-in'
                     )}
                   />
                 )

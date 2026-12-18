@@ -194,10 +194,11 @@ them through Tailwind classes and never name a raw color.
   hear keeps the line's own words for the whole turn, so a step change isn't announced; the step's
   words stay readable by browsing. With reduced motion the shimmer, the flip, the tilt, and the
   rise stop, and a new step's words only fade in.
-- On the newest reply's work bar while Claude works, each mark grows up from its bottom and fades
-  in over 260 ms with `ease-out-quart`, and the newest mark pulses while its call runs. An open work
-  bar's body fades in and slides down 4 px over 200 ms with `ease-out-cubic`. With reduced motion
-  the marks and the body appear at once and the pulse stops.
+- In a work bar, a mark added while the reply is live grows up from its bottom and fades in over
+  260 ms with `ease-out-quart`; the running call's mark grows in, then pulses until the call ends.
+  Marks already there when the bar appears don't grow. Every work bar's body fades in and slides
+  down 4 px over 200 ms with `ease-out-cubic` as it opens. With reduced motion the marks and the
+  body appear at once and the pulse stops.
 - The activity strip's earlier steps open and close by growing their row from nothing to their
   height over 200 ms with `ease-out-cubic`, and its chevron turns over 150 ms with `ease-out-quart`,
   like the sidebar's chevrons; with reduced motion both happen at once.
@@ -1269,7 +1270,8 @@ them through Tailwind classes and never name a raw color.
     "searched once" or "searched N times", "used N other tools"). Closed, the first paragraph of
     each of Claude's messages in the bar follows under the caption in 12 px `fg-3`, as plain text on
     one line each, truncated. The whole closed bar is one button named by its summary, with ", N
-    failed" when a call failed, so its name doesn't change with the caption. The chevron points
+    failed" when a call failed, so its name doesn't change with the caption. Marks added while the
+    reply is live grow in, and the running call's mark grows in, then pulses. The chevron points
     right, and down while the bar is open. Open, the bar lists its
     messages in full in 13 px `fg-2` Markdown, with **Copy** on their code blocks and tables, and
     its calls in order, separated by `line` rules: each call an 11 px row with a chevron, the tool
