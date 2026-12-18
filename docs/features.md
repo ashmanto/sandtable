@@ -600,7 +600,8 @@ refusal, a notification title, or a format example.
 - The header shows **Blocked by #n** for each open blocker, or a count of blockers in a narrow
   view.
 - When the ticket has a session, the header shows only its state and the buttons that need you,
-  **Clear Needs you** and **Raise cap**. The rest of the session lives in the side panel.
+  **Clear Needs you** and **Raise cap**. The model is in the composer, and the rest of the session
+  in the side panel.
 - The pull request chip beside the title is the ticket's own, from the board.
 - On a tab without the side panel, or in a view under 900 px wide, a **Context** button in the
   header opens the panel. The session view's header works the same way.
@@ -786,14 +787,18 @@ refusal, a notification title, or a format example.
 - Once Claude Code reports them, a ring with the context window's percentage follows, and on a
   subscription "5h 31%" for the 5-hour limit. Their tips add the tokens used, the reset time, and
   the 7-day limit.
-- A chip warns from 80% context or from 90% of the limit, and screen readers hear "nearly full" or
-  "near limit".
+- The context chip warns from 80%, and screen readers hear "nearly full". The limit chip warns
+  from 90% of the 5-hour or the 7-day limit, and reads "near limit" or "7-day near limit".
 - From 80% context, "Context nearly full." above the composer offers **Prepare to compact**, which
   asks Claude to write what it needs to carry on to `notes/<session>.md` in Sandtable's data folder.
 - **Compact** then types `/compact` keeping that file. Both wait until Claude stops working and
   you've answered it, and stay disabled after a click until the conversation moves on.
 - The session's `--settings` file allows Read and Edit of that one notes file, so Claude doesn't
   ask, and the file is deleted when the worktree is removed.
+- The chips' numbers, and the panel's elapsed and API time, come from a status line Sandtable
+  passes through `claude --settings`, which also shows them in the terminal under Claude Code's
+  prompt, with a word next to a figure near its limit.
+- The status line replaces your own in Sandtable's sessions only, and you don't set anything up.
 
 ### Images
 
@@ -848,8 +853,8 @@ refusal, a notification title, or a format example.
   sized to that area so the tmux session follows the window, and gives it the keyboard focus.
 - Since the terminal keeps Tab for Claude Code, F6 moves the focus out of it, to the side panel,
   and Shift+F6 back before it.
-- The drawer, question card, working line, message tray, **Find in conversation**, and **Your
-  messages** show only in **Conversation**.
+- The drawer, question card, working line, message tray, the composer's chips, the compact line,
+  **Find in conversation**, and **Your messages** show only in **Conversation**.
 - Once the session ends, **Terminal** says so and shows the buttons the **Conversation** view shows
   where the composer was.
 - The choice holds for every session, switches every open conversation at once, and is remembered
@@ -857,8 +862,8 @@ refusal, a notification title, or a format example.
 
 ### Side panel
 
-- A side panel beside the conversation, named **Session** for screen readers, keeps every section
-  open, in this order:
+- A side panel beside the conversation, named **Session** for screen readers, keeps its sections
+  open: **This session**, **Claude's to-dos**, **Agents and tasks**, and **Work**.
 - **This session** shows tiles for tokens, API price estimate, elapsed time, and compactions, then
   the token cap, Claude Code's own estimate when no model has a price, **Started by**, and API time.
 - **Claude's to-dos** shows Claude's to-do list with how many are done, marking each item done or in
@@ -876,10 +881,6 @@ refusal, a notification title, or a format example.
   **Context** button with the **View** and **Remote Control** switches, and on a ticket session
   **Automatic review**.
 - On **Details** and **Changes**, the panel leaves out the **View** switch.
-- The numbers come from a status line Sandtable passes through `claude --settings`, which also
-  shows them in the terminal under Claude Code's prompt, with a word next to a figure near its
-  limit.
-- The status line replaces your own in Sandtable's sessions only, and you don't set anything up.
 
 ## Changes and review
 
@@ -1214,8 +1215,8 @@ refusal, a notification title, or a format example.
 - If Claude Code hasn't started after 30 s, the session shows **Needs you** and says why on its
   ticket card, in the ticket or session view, and in a routine's **Run history**.
 - Until you answer the prompt in the terminal, **Send to session**, **Send all**, the composer,
-  **Stop**, turning **Remote Control** on, **Prepare to compact**, **Compact**, and **Clear Needs
-  you** are refused. Then the session shows its real state again.
+  **Stop**, turning **Remote Control** on, switching the model or effort, **Prepare to compact**,
+  **Compact**, and **Clear Needs you** are refused. Then the session shows its real state again.
 - A worktree is trusted when its repo is.
 
 ### Session rules

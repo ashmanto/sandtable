@@ -20,8 +20,8 @@ them through Tailwind classes and never name a raw color.
   and `raised` each a step above the last; in light mode, darker, with `card-hover` equal to
   `surface-3` and `raised` white.
 - Text has four levels: `fg` for content, `fg-2` for supporting text, `fg-3` for metadata, and
-  `fg-4` for disabled and placeholder text, the **Cache read** shade in **Usage**, and diff line
-  numbers.
+  `fg-4` for disabled and placeholder text, the **Cache read** shade in **Usage**, diff line
+  numbers, and a pending to-do's ring.
 - Lines are `line` and the stronger `line-2`; in dark mode both are white at low alpha, so they
   suit any surface.
 - `accent` (indigo) is the only brand color, used only for focus, selection, links, drop targets,
@@ -102,6 +102,7 @@ them through Tailwind classes and never name a raw color.
 
 - System UI font at 13 px; 11 px for labels and metadata.
 - A project's emoji is 15 px (`text-emoji`), in the sidebar tile and the board header.
+- The Gauges panel's tile figures are 15 px, weight 500 (`text-figure`).
 - Issue numbers (`#147`) and ticket keys are monospace.
 - Page headings in the add-project flow are 18 px, weight 500; section headings in the ticket
   details are 11 px, weight 500, in `fg-3`.
@@ -241,8 +242,9 @@ them through Tailwind classes and never name a raw color.
   chips beside it keep their width. On the right sit only the session's state chip, the buttons
   that need you (**Clear Needs you** and **Raise cap**), and the **Context** button while the
   [Gauges panel](#gauges-panel) isn't on screen. Every other session detail lives in the
-  composer (the model) or the panel (live tokens, latest step, branch and folders, and
-  **Sandboxed**), so no session detail shows in both. The pull request chip on the left is the ticket's own, from the board,
+  composer (model, effort, context, and the 5-hour limit) or the panel (live tokens, latest step,
+  branch and folders, and **Sandboxed**); only the **Context** button repeats the context
+  percentage, while the panel is folded. The pull request chip on the left is the ticket's own, from the board,
   and shows with or without a session. The session view adds a 1 px by 20 px `line` rule, then its actions.
 - Ghost 28 px icon buttons **Go back** (`ChevronLeft`) and **Go forward** (`ChevronRight`), in
   `fg-2`, end the sidebar's strip, 8 px from the sidebar's edge and right after **Hide sidebar**, with the tooltips "Go back
@@ -1053,7 +1055,8 @@ them through Tailwind classes and never name a raw color.
   **Conversation** it opens the newest session, whichever one **Conversation** shows, and a removed
   session's too, as **Conversation** still shows its panel; the session view, which shows no panel
   for a removed session, has no button for it either. The session's
-  model, live tokens, latest step, branch, and **Sandboxed** are in the panel; the latest step
+  model and effort are in the composer, and its live tokens, latest step, branch, and
+  **Sandboxed** are in the panel; the latest step
   also shows as the working line at the end of the conversation. The ticket's actions aren't in the header; they sit under the
   title at the top of **Details**, next to the text they act on.
 - One line under the header shows errors and results: "Worktree removed", "Session ended and
@@ -1324,15 +1327,19 @@ them through Tailwind classes and never name a raw color.
     in the terminal first" without it.
   - Chips follow **Terminal** in the composer's bottom bar, each a 24 px pill in 11 px tabular
     figures on `fg` at 5% in `fg-2` (8% and `fg` on hover), 4 px between their parts. The model
-    chip reads the model Claude Code reports, or the session's picked one until it does, then `·`
+    chip reads the model Claude Code reports, or the session's picked one until it does, or
+    "Account default" with neither, then `·`
     and the effort word, such as "Opus 5.5 · High", then a 12 px chevron; on a phone the effort
     word drops. Screen readers hear "Opus 5.5, High effort. Change model or effort". Once Claude
     Code reports context, a chip with a 12 px ring, a `conic-gradient` of `currentColor` over
     `line-2` filled to the percentage, and "42%" follows; once it reports a 5-hour limit that
     hasn't reset, "5h 31%". Their tooltips read "Context window 42%" over "84K of 200K", and
     "5-hour limit 31%" over "Resets 15:20" and, when reported, "7-day limit 61%". From 80% context
-    or 90% of the limit a chip turns `amber-soft` with `amber` text, and its accessible name,
-    such as "Context window 86% used", adds ", nearly full" or ", near limit".
+    the context chip turns `amber-soft` with `amber` text and its accessible name, such as
+    "Context window 86% used", adds ", nearly full"; the "Context nearly full." line above says it
+    in words. From 90% of the 5-hour or the 7-day limit, the limit chip turns `amber-soft` with
+    `amber` text and reads "5h 93% · near limit", or "5h 31% · 7-day near limit" when only the
+    7-day limit is near, and its accessible name adds the same words.
   - The model chip opens a 224 px menu: "Model for this session" in `fg-3` over radio items
     **Fable**, **Opus**, **Sonnet**, and **Haiku**, a rule, "Effort" over **Low**, **Medium**,
     **High**, **Extra high**, and **Max**, then, past a rule, an 11 px `fg-3` footer. The checked
@@ -1342,7 +1349,8 @@ them through Tailwind classes and never name a raw color.
     "Answer Claude first." while Claude asks; the items are disabled in those two cases and while
     a switch runs. Picking an unchecked item restarts Claude Code on it and closes the menu;
     picking the checked one does nothing. A refusal shows in 11 px `danger` after the chips.
-  - From 80% context, a line 6 px above the composer reads "Context nearly full." in `amber`,
+  - From 80% context, a line 6 px above the composer, under the message tray, reads "Context
+    nearly full." in `amber`,
     then an outline `xs` button: **Prepare to compact**, which asks Claude to write its goal,
     decisions, changed files, open to-dos, and next step to a notes file in Sandtable's data
     folder, then **Compact** once that message is the latest, which types `/compact` keeping the
@@ -1382,7 +1390,7 @@ them through Tailwind classes and never name a raw color.
   - While the session is live and isn't **Running**, Claude isn't asking, and the field is empty,
     Sandtable reads Claude Code's suggested next message from the terminal every 3 s while the
     conversation shows. The suggestion is the field's placeholder, a "Suggested · Tab" pill, 18 px
-    on `neutral-soft` in 11 px `fg-3`, hidden from screen readers, follows **Terminal**, and screen
+    on `neutral-soft` in 11 px `fg-3`, hidden from screen readers, follows the chips, and screen
     readers hear "Suggestion: <text>. Press Tab to use it." as the field's description and, when it
     arrives, as a polite announcement. Tab or
     Right fills the field with it, with the caret at the end, and Shift+Tab moves the focus; Sandtable never types it into the
@@ -1391,7 +1399,7 @@ them through Tailwind classes and never name a raw color.
     the field while Claude Code still suggests it.
   - **Send** empties the field and puts the message in a tray over it at once, the **Tray**
     direction picked from a prototype: a list named "Messages waiting for Claude", 6 px above the
-    field, of rows 4 px apart. Each row is at least 32 px tall, on `surface-2` with `radius` corners
+    field, or above the compact line while it shows, of rows 4 px apart. Each row is at least 32 px tall, on `surface-2` with `radius` corners
     and a 1 px `line` inset ring: a 56 px state word in 11 px `fg-3`, **Queued** while the session
     is **Running** and **Sending** otherwise, then the message's first line in `fg-2`, truncated,
     or "2 images" for a message of only images. A polite screen-reader status reads "2 messages
@@ -1496,7 +1504,7 @@ them through Tailwind classes and never name a raw color.
     Code, so F6 moves the focus to the next control after it, and Shift+F6 to the one before, also
     in the drawer. The ticket view's toolbar line, with the **Session**
     picker and **Summarize session**, stays above it, with 12 px above, 8 px below, and 16 px at the sides. There's no drawer,
-    question card, working line, message tray, find pill, or find bar. On a session that isn't
+    question card, working line, message tray, compact line, find pill, or find bar. On a session that isn't
     live, a centered "The session ended." with "Its terminal closed with it." in `fg-2` replaces
     the terminal, with the buttons the **Conversation** view shows where the composer was under it.
 - **Changes** shows the diff of the ticket's latest session's worktrees against each one's merge base
@@ -1779,10 +1787,11 @@ them through Tailwind classes and never name a raw color.
   and at most the panel's width, with the last steps in its tooltip.
 - Open sections follow, 20 px apart, each a `section` named by its heading: 11 px `fg-3` at weight
   400, 8 px above its tiles. A tile has a 1 px `line` ring, `radius` corners, and 8 by 10 px
-  padding; a number tile shows a 15 px weight 500 figure in `fg` over an 11 px `fg-3` label, in a
+  padding; a number tile shows a 15 px weight 500 (`text-figure`) figure in `fg` over an 11 px `fg-3` label, in a
   two-column grid with 6 px gaps. Nothing folds.
-  - **This session**: tiles for the tokens ("2.1M", "Tokens"), the price from the transcript
-    ("$4.18", "Price", with `*` when a model has no price), the elapsed time ("42m",
+  - **This session**: tiles for the tokens ("2.1M", "Tokens", with the full count on hover), the
+    price from the transcript ("$4.18", "Price", with `*` when a model has no price, which screen
+    readers hear as "leaves out a model with no price"), the elapsed time ("42m",
     "Elapsed"), and compactions ("1", "Compaction · 11:02", or "0", "Compactions"); a tile with
     nothing to show is left out. Under them, the card's usage row with the token cap when the
     project sets one, "Price" with Claude Code's own estimate when no model in the transcript has
@@ -1799,10 +1808,10 @@ them through Tailwind classes and never name a raw color.
     split by 1 px `line`, each a spinning 10 px ring (`line-2` with an `fg-2` arc) that stops
     under reduced motion, the kind in monospace weight 500, and what it's doing under it in
     `fg-3`, truncated. Hidden when there are none.
-  - **Work**: the files tile ("12 files" over "+340" in `added` and "−85" in `danger`) and the
+  - **Work**: the files tile ("12 files" over "+340" in `added` and "−85" in `removed`) and the
     findings tile (the count of findings you kept, or "None", over "Review findings"). In the
     ticket view, on the latest session with a worktree, the files tile and a nonzero findings
-    tile are buttons, `surface-3` on hover, that open **Changes**, closing the **Context** popover
+    tile are buttons, `surface-3` on hover with the `highlight` fade, that open **Changes**, closing the **Context** popover
     and moving focus to the **Changes** tab. On **Changes** itself, and in the session view, which
     has no **Changes**, they're plain tiles. Then a wide tile per pull request from the branch,
     "Pull request" with its number an `accent-bright` link to GitHub and its stage badge. Then a
@@ -1825,7 +1834,7 @@ them through Tailwind classes and never name a raw color.
   no meter before Claude Code reports any context. Its tooltip reads "Session details", and its
   accessible name adds that to its text, as "Context 46%, session details". Near a limit, it
   turns `amber-soft` with `amber` text, its meter `amber`, and reads "Context 84% · Nearly full"
-  or "Context 46% · Near limit", judged on the rounded percentages the composer chips show and never on
+  or "Context 46% · Near limit", judged on the rounded context, 5-hour, and 7-day percentages and never on
   a finished session's limits. It opens the panel in a popover aligned to its right edge.
 
 ## Session view
