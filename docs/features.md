@@ -722,8 +722,9 @@ refusal, a notification title, or a format example.
   those you type while Claude is working, and Claude's as Markdown.
 - Each code block and table in Claude's replies has **Copy**, which copies the code without its
   fence, or the table as its Markdown rows.
-- Each run of tool calls is one row that opens to a row per call with its name and what it acted
-  on, which opens to show its input and output.
+- Each Claude reply shows its tool calls and in-between messages in one bar that sums up the work,
+  such as "Read 2 files, ran 5 commands", with failed calls counted, then its answer in full. The
+  bar opens to the messages and a row per call, which opens to show its input and output.
 - Links in tool input and output open in the browser.
 - A slash command you ran, such as `/context`, shows as a card with what it printed. A skill shows
   the card alone, and `/clear` and `/compact` don't get one.

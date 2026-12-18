@@ -1,5 +1,5 @@
-import { ChevronRight, Search, X } from 'lucide-react'
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Search, X } from 'lucide-react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { useActivity } from '@/hooks/useActivity'
@@ -11,6 +11,7 @@ import type { useLiveConversation } from '@/hooks/useLiveConversation'
 import { useRun } from '@/hooks/useRun'
 import { runOf, spoken } from '@/lib/activity'
 import { type Queued, waiting } from '@/lib/queued'
+import { type Reply, rowsOf } from '@/lib/replies'
 import { useComposerDraft } from '@/lib/composerDrafts'
 import { useSessionView } from '@/lib/sessionView'
 import { cn, errorMessage, optionId, plural, textLink } from '@/lib/utils'
@@ -30,171 +31,24 @@ import { CommandPalette } from './CommandPalette'
 import { FindBar, type Mine, YourMessages } from './ConversationTools'
 import { QuestionCard } from './QuestionCard'
 import { Spinner } from './StepFlow'
-import { Loading, Message, Said } from './TabContent'
+import { Loading, Md, Message, Said } from './TabContent'
 import { Terminal } from './Terminal'
 import { Tip } from './Tip'
+import { Pre, WorkBar } from './WorkBar'
 
-type Tool = Extract<ConversationEntry, { kind: 'tool' }>
 const MB = 1024 * 1024
 const sizeOf = (bytes: number): string =>
   bytes < MB ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / MB).toFixed(1)} MB`
 
-const linked = (text: string): React.ReactNode[] =>
-  text.split(/(https?:\/\/\S+)/).map((part, i) =>
-    i % 2 ? (
-      <a
-        key={i}
-        href={part}
-        title={part}
-        target="_blank"
-        rel="noreferrer"
-        className="text-accent-bright underline underline-offset-2"
-      >
-        {part}
-      </a>
-    ) : (
-      part
-    )
-  )
-
-const Pre = ({
-  children,
-  className
-}: {
-  children: string
-  className?: string
-}): React.JSX.Element => (
-  <pre
-    className={cn(
-      'rounded-sm bg-surface-3 px-3 py-2 font-mono text-xs break-words whitespace-pre-wrap',
-      className
-    )}
-  >
-    {linked(children)}
-  </pre>
-)
-
-const lowered = (t: Tool): { label: string; body: string } => ({
-  label: `${t.name}\0${t.summary}\0${t.error ? 'error' : ''}`.toLowerCase(),
-  body: `${t.input}\0${t.output ?? ''}`.toLowerCase()
-})
-
-function Fold({
-  label,
-  reveal = false,
-  children
-}: {
-  label: React.ReactNode
-  reveal?: boolean
-  children: React.ReactNode
-}): React.JSX.Element {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button
-        aria-expanded={open}
-        className="highlight -mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1 text-left hover:bg-surface-3"
-        onClick={() => setOpen((o) => !o)}
-      >
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            'size-3.5 shrink-0 text-fg-3 transition-transform duration-150 ease-(--ease-out-quart) motion-reduce:transition-none',
-            open && 'rotate-90'
-          )}
-        />
-        {label}
-      </button>
-      {(open || reveal) && (
-        <div data-fold hidden={!open} className="contents">
-          {children}
-        </div>
-      )}
-    </>
-  )
-}
-
-function ToolRow({ entry, reveal }: { entry: Tool; reveal: boolean }): React.JSX.Element {
-  return (
-    <Fold
-      reveal={reveal}
-      label={
-        <>
-          <span className="font-mono">{entry.name}</span>
-          <span className="min-w-0 flex-1 truncate text-fg-2">{entry.summary}</span>
-          {entry.error && <span className="text-xs text-danger">Error</span>}
-        </>
-      }
-    >
-      <div className="flex flex-col gap-1 py-2 pl-5.5">
-        <p data-find-skip className="text-xs text-fg-3">
-          Input
-        </p>
-        <Pre>{entry.input}</Pre>
-        <p data-find-skip className="text-xs text-fg-3">
-          Output
-        </p>
-        {!entry.output ? (
-          <p data-find-skip className="text-fg-2">
-            No output
-          </p>
-        ) : (
-          <Pre>{entry.output}</Pre>
-        )}
-      </div>
-    </Fold>
-  )
-}
-
-function ToolGroup({
-  tools,
-  reveal,
-  reveals
-}: {
-  tools: Tool[]
-  reveal: boolean
-  reveals: boolean[]
-}): React.JSX.Element {
-  const last = tools[tools.length - 1]
-  return (
-    <Fold
-      reveal={reveal}
-      label={
-        <>
-          <span data-find-skip className="text-fg-3">
-            Ran {plural(tools.length, 'tool')}
-          </span>
-          <span className="min-w-0 flex-1 truncate font-mono text-fg-2">
-            {last.summary ? `${last.name} · ${last.summary}` : last.name}
-          </span>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-0.5 pt-1 pl-5.5">
-        {tools.map((t, i) => (
-          <ToolRow key={i} entry={t} reveal={reveals[i] ?? false} />
-        ))}
-      </div>
-    </Fold>
-  )
-}
-
 const stopped = (entry: ConversationEntry): boolean => entry.kind === 'user' && !!entry.stopped
 
-type Row =
-  | { at: number; entry: Exclude<ConversationEntry, Tool> }
-  | { at: number; tools: Tool[]; text: { label: string; body: string }[] }
-
-const rowsOf = (entries: ConversationEntry[]): Row[] =>
-  entries.reduce<Row[]>((rows, entry, at) => {
-    const prev = rows[rows.length - 1]
-    if (entry.kind !== 'tool') rows.push({ at, entry })
-    else if (prev && 'tools' in prev) {
-      prev.tools.push(entry)
-      prev.text.push(lowered(entry))
-    } else rows.push({ at, tools: [entry], text: [lowered(entry)] })
-    return rows
-  }, [])
+const lowered = (entry: Reply['work'][number]['entry']): { label: string; body: string } =>
+  entry.kind === 'tool'
+    ? {
+        label: `${entry.name}\0${entry.summary}\0${entry.error ? 'error' : ''}`.toLowerCase(),
+        body: `${entry.input}\0${entry.output ?? ''}`.toLowerCase()
+      }
+    : { label: '', body: entry.text.toLowerCase() }
 
 function SentImages({
   sessionId,
@@ -306,22 +160,71 @@ function RoundBlock({
   )
 }
 
+function ReplyRow({
+  reply,
+  working,
+  needle
+}: {
+  reply: Reply
+  working: boolean
+  needle: string
+}): React.JSX.Element {
+  const text = reply.work.map(({ entry }) => lowered(entry))
+  return (
+    <>
+      <p data-find-skip className="text-xs text-fg-3">
+        Claude
+      </p>
+      <div className="flex flex-col gap-3">
+        {reply.work.some(({ entry }) => entry.kind === 'tool') ? (
+          <WorkBar
+            reply={reply}
+            working={working}
+            reveal={!!needle && text.some((t) => `${t.label}\0${t.body}`.includes(needle))}
+            reveals={text.map((t) => !!needle && t.body.includes(needle))}
+          />
+        ) : (
+          reply.work.map(
+            ({ at, entry }) =>
+              entry.kind === 'assistant' && (
+                <Md key={at} copy className="readable">
+                  {entry.text}
+                </Md>
+              )
+          )
+        )}
+        {reply.answer && (
+          <Md copy className="readable">
+            {reply.answer.entry.text}
+          </Md>
+        )}
+      </div>
+    </>
+  )
+}
+
 function Entries({
   sessionId,
   entries,
   query,
   rounds,
+  ended,
   onOpenChanges,
   ref
 }: {
   sessionId: string
   entries: ConversationEntry[]
   query: string
+  ended: boolean
   rounds: (ReviewRound & { at: number })[]
   onOpenChanges?: () => void
   ref: React.Ref<HTMLOListElement>
 }): React.JSX.Element {
-  const rows = useMemo(() => rowsOf(entries), [entries])
+  const rows = rowsOf(
+    entries,
+    rounds.map((r) => r.at),
+    ended
+  )
   const needle = query.toLowerCase()
   const blocks = (after: number, upTo: number): React.ReactNode =>
     rounds
@@ -342,11 +245,11 @@ function Entries({
                 'max-w-4/5 self-end rounded-card bg-card px-3 py-2'
             )}
           >
-            {'tools' in row ? (
-              <ToolGroup
-                tools={row.tools}
-                reveal={!!needle && row.text.some((t) => `${t.label}\0${t.body}`.includes(needle))}
-                reveals={row.text.map((t) => !!needle && t.body.includes(needle))}
+            {'reply' in row ? (
+              <ReplyRow
+                reply={row.reply}
+                working={i === rows.length - 1 && !ended}
+                needle={needle}
               />
             ) : stopped(row.entry) ? (
               <p data-find-skip className="text-xs text-fg-3">
@@ -372,9 +275,7 @@ function Entries({
                   <Pre className="rounded-none bg-transparent">{row.entry.output}</Pre>
                 )}
               </div>
-            ) : (
-              <Said user={false} copy text={row.entry.text} />
-            )}
+            ) : null}
           </li>
         </Fragment>
       ))}
@@ -700,6 +601,7 @@ export function SessionConversation({
                 sessionId={session.id}
                 entries={entries}
                 query={query ?? ''}
+                ended={session.state !== 'running' || !!compacting}
                 rounds={(session.reviewRounds ?? []).flatMap(({ at, ...r }) =>
                   at === undefined || at < start ? [] : [{ ...r, at: at - start }]
                 )}

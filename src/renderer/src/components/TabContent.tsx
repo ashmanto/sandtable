@@ -110,9 +110,17 @@ const WITH_COPY: Components = {
 }
 
 /** GitHub-flavored Markdown with raw HTML skipped and links opening in the browser, and with `copy`, a Copy bar on each code block and table. */
-export function Md({ children, copy }: { children: string; copy?: boolean }): React.JSX.Element {
+export function Md({
+  children,
+  copy,
+  className
+}: {
+  children: string
+  copy?: boolean
+  className?: string
+}): React.JSX.Element {
   return (
-    <div className="markdown">
+    <div className={cn('markdown', className)}>
       <Source.Provider value={children}>
         <Markdown remarkPlugins={[remarkGfm]} skipHtml components={copy ? WITH_COPY : PLAIN}>
           {children}
@@ -122,22 +130,14 @@ export function Md({ children, copy }: { children: string; copy?: boolean }): Re
   )
 }
 
-/** One message of a conversation: who wrote it, over its Markdown, with Copy bars when `copy`. */
-export function Said({
-  user,
-  text,
-  copy
-}: {
-  user: boolean
-  text: string
-  copy?: boolean
-}): React.JSX.Element {
+/** One message of a conversation: who wrote it, over its Markdown. */
+export function Said({ user, text }: { user: boolean; text: string }): React.JSX.Element {
   return (
     <>
       <p data-find-skip className="text-xs text-fg-3">
         {user ? 'You' : 'Claude'}
       </p>
-      <Md copy={copy}>{text}</Md>
+      <Md>{text}</Md>
     </>
   )
 }

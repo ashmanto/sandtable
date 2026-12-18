@@ -158,7 +158,7 @@ describe('SessionConversation', () => {
     })
   })
 
-  it('groups a run of tool calls', async () => {
+  it("sums up a reply's work in one bar and shows its answer", async () => {
     loaded([
       { kind: 'user', text: 'Go' },
       tool('Read', 'a.ts'),
@@ -168,13 +168,67 @@ describe('SessionConversation', () => {
       { kind: 'assistant', text: 'Done' }
     ])
     show(idle)
-    const group = await screen.findByRole('button', { name: /Ran 4 tools/ })
-    expect(group).toHaveTextContent('Bash · npm test')
+    const bar = await screen.findByRole('button', {
+      name: /Read 2 files, edited 1 file, ran 1 command/
+    })
+    expect(bar).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Done')).toBeVisible()
+    expect(screen.getAllByText('Claude')).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /a\.ts/ })).not.toBeInTheDocument()
-    await userEvent.click(group)
-    expect(group).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: /a\.ts/ })).toBeInTheDocument()
-    expect(screen.getByText('Panel')).toBeInTheDocument()
+  })
+
+  const noted: ConversationEntry[] = [
+    { kind: 'user', text: 'Go' },
+    { kind: 'assistant', text: "I'll check **tests**\n\nmore" },
+    tool('Bash', 'npm test'),
+    { kind: 'assistant', text: 'Done' }
+  ]
+
+  it('shows the first line of each note under a closed bar', async () => {
+    loaded([...noted, tool('Bash', 'npm run lint'), { kind: 'assistant', text: 'All good' }])
+    show(idle)
+    expect(await screen.findByText("I'll check tests")).toBeVisible()
+    expect(screen.getByText('Done')).toBeVisible()
+    expect(screen.queryByText('more')).not.toBeInTheDocument()
+  })
+
+  it('opens to notes and calls, each call to Input and Output', async () => {
+    loaded(noted)
+    show(idle)
+    const bar = await screen.findByRole('button', { name: /Ran 1 command/ })
+    await userEvent.click(bar)
+    expect(bar).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('more')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: /^Bash/ }))
+    expect(screen.getByText('Input')).toBeVisible()
+  })
+
+  it('counts failed calls', async () => {
+    loaded([
+      { ...tool('Bash', 'npm test'), error: true } as ConversationEntry,
+      tool('Read', 'a.ts')
+    ])
+    show(idle)
+    const bar = await screen.findByRole('button', { name: /Read 1 file, ran 1 command/ })
+    expect(bar).toHaveTextContent('1 failed')
+  })
+
+  it('shows only the bar while Claude works on the newest reply', async () => {
+    loaded(noted)
+    show(session('T1', { id: 's1', state: 'running' }))
+    const bar = await screen.findByRole('button', { name: /Ran 1 command/ })
+    expect(screen.getByText('Done')).toBeInTheDocument()
+    expect(screen.getByText('Done').closest('button')).toBe(bar)
+    expect(bar.querySelector('.lucide-loader-circle')).not.toBeNull()
+    expect(bar.querySelector('.lucide-square-terminal')).toBeNull()
+  })
+
+  it('shows the answer while Claude compacts', async () => {
+    loaded(noted)
+    show(session('T1', { id: 's1', state: 'running', compacting: '2026-12-18T10:00:00Z' }))
+    const bar = await screen.findByRole('button', { name: /Ran 1 command/ })
+    expect(screen.getByText('Done').closest('button')).toBeNull()
+    expect(bar.querySelector('.lucide-square-terminal')).not.toBeNull()
   })
 
   it('offers Copy on code in replies from Claude, not in yours', async () => {
@@ -189,7 +243,7 @@ describe('SessionConversation', () => {
   it('links URLs in tool output', async () => {
     loaded([tool('Bash', 'gh pr create', 'Opened https://github.com/o/r/pull/1\n')])
     show(idle)
-    await userEvent.click(await screen.findByRole('button', { name: /Ran 1 tool/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Ran 1 command/ }))
     await userEvent.click(screen.getByRole('button', { name: /^Bash/ }))
     const link = screen.getByRole('link', { name: 'https://github.com/o/r/pull/1' })
     expect(link).toHaveAttribute('href', 'https://github.com/o/r/pull/1')
@@ -246,8 +300,9 @@ describe('SessionConversation', () => {
       await screen.findByText('Go')
       expect(rows().map((r) => r.slice(0, 31))).toEqual([
         'YouGo',
-        'Ran 2 toolsRead · b.ts',
+        'ClaudeRead 1 file',
         'Automatic review · round 1 of 3',
+        'ClaudeRead 1 file',
         'Automatic review · round 3 of 3'
       ])
     })
@@ -868,13 +923,6 @@ describe('SessionConversation', () => {
     expect(screen.queryByText(/Request interrupted/)).not.toBeInTheDocument()
   })
 
-  it('leaves out the dot after a tool with no summary', async () => {
-    loaded([tool('AskUserQuestion', '')])
-    show(idle)
-    const group = await screen.findByRole('button', { name: /Ran 1 tool/ })
-    expect(group).toHaveTextContent(/AskUserQuestion$/)
-  })
-
   it('keeps the working time out of the live region', async () => {
     vi.mocked(api.sessions.activity).mockResolvedValue({
       steps: [],
@@ -1055,12 +1103,30 @@ describe('SessionConversation', () => {
     show(idle)
     await userEvent.click(await screen.findByRole('button', { name: 'Find in conversation' }))
     await userEvent.type(findBox(), 'board')
-    const group = screen.getByRole('button', { name: /Ran 1 tool/ })
-    expect(group).toHaveAttribute('aria-expanded', 'false')
+    const bar = screen.getByRole('button', { name: /Read 1 file/ })
+    expect(bar).toHaveAttribute('aria-expanded', 'false')
     await userEvent.keyboard('{Enter}')
     expect(counter()).toHaveTextContent(/^2 of 3$/)
-    expect(group).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: /^Read/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(bar).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /a\.ts/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it("opens the bar that holds a match in a note's later paragraph", async () => {
+    loaded([
+      { kind: 'user', text: 'Go' },
+      { kind: 'assistant', text: 'Checking\n\nthe hidden word' },
+      tool('Bash', 'npm test'),
+      { kind: 'assistant', text: 'Done' }
+    ])
+    show(idle)
+    await userEvent.click(await screen.findByRole('button', { name: 'Find in conversation' }))
+    await userEvent.type(findBox(), 'hidden')
+    expect(counter()).toHaveTextContent(/^1 of 1$/)
+    expect(screen.getByRole('button', { name: /Ran 1 command/ })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
+    expect(screen.getByText('the hidden word')).toBeVisible()
   })
 
   it('closes the find bar on Esc and returns to the composer', async () => {
@@ -1101,12 +1167,12 @@ describe('SessionConversation', () => {
     )
     await findWord('you')
     expect(counter()).toHaveTextContent(/^1 of 1$/)
-    for (const word of ['claude', 'ran', 'compacted', 'input', 'output']) {
+    for (const word of ['claude', 'file', 'compacted', 'input', 'output']) {
       await userEvent.clear(findBox())
       await userEvent.type(findBox(), word)
       expect(counter()).toHaveTextContent(/^No matches$/)
     }
-    await userEvent.click(screen.getByRole('button', { name: /Ran 1 tool/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Read 1 file/ }))
     expect(screen.queryByText('Input')).not.toBeInTheDocument()
   })
 

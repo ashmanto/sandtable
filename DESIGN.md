@@ -1201,8 +1201,12 @@ them through Tailwind classes and never name a raw color.
     the line: each option is the session's start time, as "Oct 24, 2026, 10:00", and its state
     chip, newest first. The toolbar stays above the loading, error, not-found, and empty states, so
     you can pick another session there.
-  - Each message has an 11 px `fg-3` label, **You** or **Claude**, over its text as Markdown, as
-    **Details** renders it (raw HTML isn't rendered). Your messages also sit in a `card` fill with
+  - Each message of yours has an 11 px `fg-3` label, **You**, over its text as Markdown, as
+    **Details** renders it (raw HTML isn't rendered). Each Claude reply, the run of Claude's
+    messages and tool calls between two other rows (your message, a stop, a compaction, a command
+    card, a review round), has one **Claude** label. Claude's messages stop at 600 px wide, with
+    24 px above an h2, 18 px above an h3, 4 px under any heading, and 4 px between list items;
+    **Details** and the chat panel keep their spacing. Your messages also sit in a `card` fill with
     `radius-card` corners and 8 px by 12 px padding, on the right, at most 80% of the column;
     Claude's are open text, so the label and the shape, not a color, tell them apart. Each code block
     and table in Claude's replies sits in a `neutral-soft` box with `radius` corners under a 28 px
@@ -1226,8 +1230,8 @@ them through Tailwind classes and never name a raw color.
     `/compact` get no card, since the list already shows them.
   - Each automatic review round shows as a block in the same shape, the **Own color, one block**
     direction picked from a prototype, before the entry that came after Claude's turn ended, or
-    after the last row when nothing has come since. Inside a run of tool calls, it goes before the
-    next row. Its header bar holds "Automatic review · round 2 of 3" in 11 px `fg-2` on the left
+    after the last row when nothing has come since. Inside a reply, it splits the reply there,
+    and each part gets its own label and work bar. Its header bar holds "Automatic review · round 2 of 3" in 11 px `fg-2` on the left
     and the time the round started, such as "14:02", in 11 px `fg-3` on the right. Under it, 8 px
     by 12 px in 11 px `fg-2`: while the round runs, a spinner and "Reviewing 4 changed files…";
     once it ends, how it went: "Sent 1 proposal to Claude. 2 wait for you.", "Sent 2 proposals to
@@ -1240,14 +1244,25 @@ them through Tailwind classes and never name a raw color.
     right of that line and opens the **Changes** tab with keyboard focus on it. The block is Sandtable's note, not part of Claude's conversation: Claude
     never sees it, and a round that started before the loaded part of the conversation doesn't
     show.
-  - Each run of tool calls between messages is one row: a chevron, "Ran N tools" in `fg-3`, then
-    the last call's tool name and a short summary of what it acted on, in monospace `fg-2`,
-    truncated, with no dot when there's no summary. The chevron points right, and down while the row is open. An open group lists its
-    calls 22 px in, each a row of the same shape: the tool name in monospace, its summary in
-    `fg-2`, truncated, and **Error** in `danger` when the call failed. An open call shows **Input**
-    and **Output**, each an 11 px `fg-3` label over monospace text on `surface-3` that wraps, or
-    "No output" when the call returned no text. A URL in a call's input or output is an
-    `accent-bright` underlined link, with the URL on hover, that opens in the browser.
+  - A reply with at least one tool call puts everything but its answer in one work bar, the
+    **Work bar** direction picked from a prototype: `surface-2` fill, a 1 px `line` ring, `radius`
+    corners, 11 px text. Its 32 px header holds a `SquareTerminal` icon in `fg-3`, a spinner in its
+    place while Claude still works on the newest reply, then a summary in `fg-2`, such as "Read 2
+    files, edited 2 files, ran 5 commands, searched once" (read and edited count distinct files,
+    then "ran N commands", "searched once" or "searched N times", "used N other tools"), truncated
+    so that "N failed" in `danger`, when a call failed, and the chevron on the right stay visible.
+    Closed, the first line of each of Claude's messages in the bar follows under the header in
+    12 px `fg-3`, one line each, truncated. The whole closed bar is one button named by its
+    summary. The chevron points right, and down while the bar is open. Open, the bar lists its
+    messages in full in `fg-2` Markdown and its calls in order, separated by `line` rules: each
+    call a row with a chevron, the tool name in monospace, its summary in `fg-2`, truncated, and
+    **Error** in `danger` when it failed. An open call shows **Input** and **Output**, each an
+    11 px `fg-3` label over monospace text on `surface` that wraps, or "No output" when the call
+    returned no text. A URL in a call's input or output is an `accent-bright` underlined link,
+    with the URL on hover, that opens in the browser. The reply's answer, its last message once
+    the reply has ended (another row follows, or the session isn't **Running** or is compacting),
+    shows under the bar at full strength; a reply that ends in a tool call shows only its bar. A
+    reply with no tool call shows its messages under its label, with no bar.
   - A pill at the top right of the conversation area, 8 px from the top and 16 px from the right,
     floats over the list: `panel` with a 1 px `line` ring, holding two 24 px ghost icon buttons
     in `fg-3`, **Find in conversation** (`Search`, tooltip "Find in conversation (⌘F)") and
@@ -1274,13 +1289,13 @@ them through Tailwind classes and never name a raw color.
     **Previous match** (`ChevronUp`, tooltip "Previous match (⇧↩)"), **Next match**
     (`ChevronDown`, "Next match (↩)"), both disabled with no matches, and **Close** (`X`, "Close
     (Esc)"). Matches are case-insensitive, in messages and tool rows, including the input and
-    output of folded tool calls. Find skips Sandtable's own labels: **You** and **Claude**, "Ran N
-    tools", **Input**, **Output**, "No output", "Command output", "You stopped Claude.",
+    output of folded tool calls. Find skips Sandtable's own labels: **You** and **Claude**, a work
+    bar's summary and its first lines of Claude's messages, **Input**, **Output**, "No output", "Command output", "You stopped Claude.",
     "Conversation compacted at …", "Deleted", an automatic review round's block, and a code block's
     or table's bar. Each match is highlighted in `selection` and the current one in
     `find-current`, without changing the text. The first current match is the first at or below
     the top of the view. Enter and Shift+Enter step to the next and previous match, wrapping,
-    open any folded group and call around it, and scroll it to the middle. Esc or **Close** clears
+    open any folded work bar and call around it, and scroll it to the middle. Esc or **Close** clears
     the highlights and returns the focus to the composer, or to **Find in conversation** when
     there's no composer to type in.
   - While the session is **Running** and Claude isn't asking you something, the list ends with
