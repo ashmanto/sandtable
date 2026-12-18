@@ -1644,12 +1644,15 @@ refusal, a notification title, or a format example.
   installed (with `brew install --cask tailscale` and **Copy**), not signed in, or MagicDNS and
   HTTPS Certificates off (with a link to the admin console's DNS page). **Check again** retries.
 - When it's ready, Settings shows the address with **Copy**. **Pair a phone** shows a 6-digit
-  one-time code that expires after 10 minutes; the phone asks for it once, and the code goes away
-  when a phone pairs or it expires.
+  one-time code that expires after 10 minutes or 5 wrong tries; the phone asks for it once, and
+  the code goes away when a phone pairs or it expires.
 - Settings lists each paired phone with when it was last seen. **Remove** unpairs it at once, from
   the Mac or from a phone, and that phone asks for a new code.
 - A paired phone gets the same app as the Mac window, live. Calls that need the Mac, such as
-  choosing a folder or turning phone access on, answer "This works only on your Mac."
+  choosing a folder or turning phone access on, answer "This works only on your Mac." A phone
+  doesn't change the Mac window's last view or sidebar.
+- While a phone shows a session's terminal, tmux fits the session to the screen used last, so the
+  Mac's terminal for it can reflow to the phone's width until you use it again.
 - While phone access is on, each notification the Mac shows also goes to every paired phone that
   turned on **Notifications** in **Settings > Phone access** (from the Home Screen app only), with
   the same title and body; tapping it opens the same view. A removed phone stops getting them.

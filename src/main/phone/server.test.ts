@@ -276,7 +276,7 @@ describe('createPhoneServer', () => {
     expect(made[1].terminals.closeAll).not.toHaveBeenCalled()
   })
 
-  it('refuses a send while the desk holds a draft, as at the desk', async () => {
+  it('answers a refused call with 400 and the handler error, as at the desk', async () => {
     const refusal = 'Claude is asking you something. Answer it in the terminal first.'
     const { call } = await start({
       handlers: {
