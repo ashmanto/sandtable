@@ -39,9 +39,10 @@ const distinct = (tools: Tool[]): number => new Set(tools.map((t) => t.summary))
 /** One line summing up a reply's tool calls, such as "Read 2 files, ran 5 commands". */
 export function workSummary(tools: Tool[]): string {
   const of = (...names: string[]): Tool[] => tools.filter((t) => names.includes(t.name))
-  const known = ['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob']
+  const edited = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
+  const known = ['Read', ...edited, 'Bash', 'Grep', 'Glob']
   const reads = distinct(of('Read'))
-  const edits = distinct(of('Edit', 'Write'))
+  const edits = distinct(of(...edited))
   const runs = of('Bash').length
   const searches = of('Grep', 'Glob').length
   const others = tools.filter((t) => !known.includes(t.name)).length

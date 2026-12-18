@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react'
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { useActivity } from '@/hooks/useActivity'
@@ -42,15 +42,6 @@ const sizeOf = (bytes: number): string =>
   bytes < MB ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / MB).toFixed(1)} MB`
 
 const stopped = (entry: ConversationEntry): boolean => entry.kind === 'user' && !!entry.stopped
-
-const barred = (entries: ConversationEntry[], splits: number[]): boolean => {
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const { kind } = entries[i]
-    if (kind === 'tool') return true
-    if (kind !== 'assistant' || splits.includes(i)) return false
-  }
-  return false
-}
 
 const lowered = (entry: WorkEntry): { label: string; body: string } =>
   entry.kind === 'tool'
@@ -170,7 +161,7 @@ function RoundBlock({
   )
 }
 
-function ReplyRow({
+const ReplyRow = memo(function ReplyRow({
   reply,
   working,
   needle
@@ -212,7 +203,7 @@ function ReplyRow({
       </div>
     </>
   )
-}
+})
 
 function Entries({
   sessionId,
@@ -577,13 +568,8 @@ export function SessionConversation({
       {compacting ? 'Compacting the conversation…' : 'Claude is working…'}
     </Working>
   )
-  const stepInBar =
-    !!entries &&
-    !compacting &&
-    barred(
-      entries,
-      rounds.map((r) => r.at)
-    )
+  const ended = settled || seen === settledLength
+  const stepInBar = !ended && entries?.at(-1)?.kind === 'tool'
 
   const above = (
     <>
@@ -631,7 +617,7 @@ export function SessionConversation({
                 sessionId={session.id}
                 entries={entries}
                 query={query ?? ''}
-                ended={settled || seen === settledLength}
+                ended={ended}
                 rounds={rounds}
                 onOpenChanges={onOpenChanges}
               />
@@ -655,7 +641,7 @@ export function SessionConversation({
             )}
             {session.state === 'running' && !asking && (
               <div className="flex items-center gap-2">
-                {stepInBar ? <div className="sr-only">{working}</div> : working}
+                <div className={stepInBar ? 'sr-only' : 'contents'}>{working}</div>
                 {time && (
                   <>
                     <span aria-hidden className="text-fg-3 tabular-nums">

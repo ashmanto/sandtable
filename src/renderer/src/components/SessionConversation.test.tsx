@@ -10,14 +10,14 @@ import type {
 } from '../../../shared/types'
 import { fakeSandtable, session, status } from '../test/fixtures'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
-import { rowsOf } from '@/lib/replies'
+import { rowsOf, workSummary } from '@/lib/replies'
 import { useSessionView } from '@/lib/sessionView'
 import { SessionConversation } from './SessionConversation'
 import type { SessionPrompt } from '../../../shared/prompt'
 
 vi.mock('@/lib/replies', async (actual) => {
   const real = await actual<typeof import('@/lib/replies')>()
-  return { ...real, rowsOf: vi.fn(real.rowsOf) }
+  return { ...real, rowsOf: vi.fn(real.rowsOf), workSummary: vi.fn(real.workSummary) }
 })
 
 vi.mock('./Terminal', () => ({
@@ -367,6 +367,31 @@ describe('SessionConversation', () => {
     expect(marks()[1]).not.toHaveClass('mark-live')
   })
 
+  it('grows no earlier mark again when a paused reply goes live again', () => {
+    const go = [
+      { kind: 'user', text: 'Go' },
+      tool('Read', 'a.ts'),
+      tool('Bash', 'npm test')
+    ] satisfies ConversationEntry[]
+    const { rerender } = render(view('running', go.slice(0, 2)))
+    rerender(view('running', go))
+    rerender(view('idle', go))
+    rerender(view('running', [...go, tool('Grep', 'x', null)]))
+    const bar = screen.getByRole('button', { name: /Read 1 file/ })
+    const marks = [...bar.querySelectorAll('[data-mark]')]
+    expect(marks[1].className).not.toMatch(/mark-in|mark-live/)
+    expect(marks[2]).toHaveClass('mark-live')
+  })
+
+  it("doesn't redraw the bars while you type", async () => {
+    loaded(noted)
+    show(idle)
+    await screen.findByRole('button', { name: 'Ran 1 command' })
+    vi.mocked(workSummary).mockClear()
+    await userEvent.type(box(), 'a')
+    expect(workSummary).not.toHaveBeenCalled()
+  })
+
   it('captions the summary when the live reply ends on a note, with no pulse', () => {
     render(
       view('running', [
@@ -385,7 +410,7 @@ describe('SessionConversation', () => {
     loaded(noted)
     show(idle)
     const bar = await screen.findByRole('button', { name: 'Ran 1 command' })
-    expect(bar.querySelector('.mark-in')).toBeNull()
+    expect(bar.querySelector('.mark-in, .mark-live, .soft-pulse')).toBeNull()
   })
 
   it('offers Copy on code in notes inside an open bar', async () => {
@@ -568,18 +593,6 @@ describe('SessionConversation', () => {
       ).not.toBeNull()
       await userEvent.click(screen.getByRole('button', { name: 'Your messages' }))
       expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Go', 'Again'])
-    })
-
-    it('shows the working line when a review round starts a reply with no call yet', async () => {
-      loaded([
-        { kind: 'user', text: 'Go' },
-        tool('Bash', 'npm test'),
-        { kind: 'assistant', text: 'Fixing' }
-      ])
-      show({ ...idle, state: 'running', reviewRounds: [round({ at: 2, round: 1 })] })
-      const status = await screen.findByRole('status')
-      expect(status).toHaveTextContent('Claude is working…')
-      expect(status.closest('.sr-only')).toBeNull()
     })
   })
 
@@ -1180,14 +1193,52 @@ describe('SessionConversation', () => {
 
   it('leaves the live step to the bar while the newest reply has one', async () => {
     vi.mocked(api.sessions.activity).mockResolvedValue({
-      steps: [{ tool: 'Bash', target: 'npm test', at: null }],
-      since: null
+      steps: [{ tool: 'Bash', target: 'npm test', at: new Date().toISOString() }],
+      since: new Date(Date.now() - 120_000).toISOString()
     })
     loaded([{ kind: 'user', text: 'Go' }, tool('Bash', 'npm test', null)])
     show({ ...idle, state: 'running' })
     expect((await screen.findByTitle('Running npm test')).closest('.sr-only')).not.toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('Claude is working…')
-    expect(screen.getByRole('button', { name: 'Stop' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Stop' }).closest('.sr-only')).toBeNull()
+    expect(screen.getByText('2m').closest('.sr-only')).toBeNull()
+  })
+
+  const stepping = (): void => {
+    vi.mocked(api.sessions.activity).mockResolvedValue({
+      steps: [{ tool: 'Bash', target: 'npm test', at: null }],
+      since: null
+    })
+  }
+
+  it('shows the step on the working line while the bar waits for a new entry', async () => {
+    stepping()
+    const entries = [
+      { kind: 'user', text: 'Go' },
+      tool('Bash', 'npm test', null)
+    ] satisfies ConversationEntry[]
+    const { rerender } = render(view('idle', entries))
+    rerender(view('running', entries))
+    expect((await screen.findByTitle('Running npm test')).closest('.sr-only')).toBeNull()
+  })
+
+  it('shows the step on the working line when the newest reply ends on a note', async () => {
+    stepping()
+    loaded([
+      { kind: 'user', text: 'Go' },
+      tool('Bash', 'ls'),
+      { kind: 'assistant', text: 'Checking' }
+    ])
+    show({ ...idle, state: 'running' })
+    expect((await screen.findByTitle('Running npm test')).closest('.sr-only')).toBeNull()
+  })
+
+  it('keeps the same status line when the step moves to the bar', async () => {
+    const go = [{ kind: 'user', text: 'Go' }] satisfies ConversationEntry[]
+    const { rerender } = render(view('running', go))
+    const status = screen.getByRole('status')
+    rerender(view('running', [...go, tool('Bash', 'ls', null)]))
+    expect(screen.getByRole('status')).toBe(status)
   })
 
   it('shows the working line before the first call', async () => {

@@ -21,12 +21,12 @@ them through Tailwind classes and never name a raw color.
   `surface-3` and `raised` white.
 - Text has four levels: `fg` for content, `fg-2` for supporting text, `fg-3` for metadata, and
   `fg-4` for disabled and placeholder text, the **Cache read** shade in **Usage**, diff line
-  numbers, and a pending to-do's ring.
+  numbers, a pending to-do's ring, and a work bar's Bash marks.
 - Lines are `line` and the stronger `line-2`; in dark mode both are white at low alpha, so they
   suit any surface.
 - `accent` (indigo) is the only brand color, used only for focus, selection, links, drop targets,
-  checked checkboxes and switches, and the **Done** status
-  icon and its list header's tint. Buttons never use it. The focus ring is `focus` (the accent), text selection and
+  checked checkboxes and switches, the **Done** status
+  icon and its list header's tint, and a work bar's Read marks (`accent-bright`). Buttons never use it. The focus ring is `focus` (the accent), text selection and
   find matches are `selection` (the accent mixed with 64% transparency), the current find match
   is `find-current` (the accent mixed with 30% transparency), and links are `accent-bright`, which keeps
   4.5:1 on `panel`, on the `window` fill of the chat panel, the routine editor's chat, and the Findings rail, and on the
@@ -41,9 +41,10 @@ them through Tailwind classes and never name a raw color.
 - A diff's added and removed lines have their own tokens, `added` (green) and `removed` (red), each
   with a `-soft` tint for the line's row. Outside the diff they mark only the **Ready to merge**
   chip, a passing check's dot in the Findings rail, what **Apply** adds in the Plan queue dialog,
-  with "(new)", and, `added` alone, the **Done** session state: its chip, count, and routine pill. The `+` or `−` before the line says which it
+  with "(new)", a work bar's edit marks, and, `added` alone, the **Done** session state: its chip, count, and routine pill. The `+` or `−` before the line says which it
   is; the color only backs it up.
-- Status colors mark state only, never decoration. Every colored text keeps WCAG AA (4.5:1) on
+- Status colors mark state only, never decoration, apart from a work bar's marks, whose color
+  names the kind of call that each mark names on hover and the bar's caption says in words. Every colored text keeps WCAG AA (4.5:1) on
   its background in both schemes.
 - Session states are chips with a 12 px icon in the text color and a word, never a color or an
   icon alone: **Needs you** is `amber` (Linear's orange) on `amber-soft` with `CircleAlert`,
@@ -174,11 +175,13 @@ them through Tailwind classes and never name a raw color.
   once. The terminal drawer in a session's conversation slides up from the bottom and back down
   over 250 ms with `ease-drawer`, at once with reduced motion. List navigation and anything repeated
   many times a minute also responds at once.
-- Entrances use opacity plus a 5 to 10 px slide or `scale(.95)` to 1, ease-out, at most 250 ms;
+- Entrances use opacity plus a 5 to 10 px slide or `scale(.95)` to 1, or for a work bar's new
+  mark a grow from 30% of its height, ease-out, at most 250 ms;
   exits are faster. Nothing bounces or overshoots. Movement uses only opacity, transform, and
   filter, except the sidebar's slide, the panel margin that moves with it, and the activity
   strip's height as its earlier steps open, and a conversation's glide to its end; color changes can fade. Nothing outside a drawer runs longer than 350 ms,
-  apart from looping indicators (spinners and the working line) and that glide, which uses the browser's smooth scroll over at most one view's height.
+  apart from looping indicators (spinners, the working line, and the pulses on **Reviewing**'s
+  icon and a work bar's running call) and that glide, which uses the browser's smooth scroll over at most one view's height.
 - Spinners turn once per 700 ms.
 - The working line, which the session conversation, the ticket chat, and the routine chat share,
   is an 18 px raised tool key and one line of text in `fg-3`. The key is a 5 px-radius tile from
@@ -186,9 +189,10 @@ them through Tailwind classes and never name a raw color.
   icon of Claude's latest step in `fg-3`, or `Sparkles` before the first step. The text is that
   step's words, the verb and its target in monospace, cut with an ellipsis and in full on hover,
   or the line's own words, such as "Claude is working…", before the first step. In the session
-  conversation, a step from before your latest prompt doesn't count, and while the newest reply
-  has a work bar, the line hides its key and step, which the bar's caption carries, and keeps its
-  time and **Stop**; before the first call and while compacting it shows in full. Only the latest
+  conversation, a step from before your latest prompt doesn't count, and while Claude works on the
+  newest reply and that reply's last entry is a call, the line hides its key and step, which the
+  bar's caption then names, and keeps its time and **Stop**; otherwise, before the first call,
+  after a message, while compacting, or before the bar goes live, it shows in full. Only the latest
   step shows; a new step replaces it. A shimmer, a band of `fg` across the `fg-3` text, sweeps
   left every 2.4 s. When the step's tool changes, the key flips in from 90° on its horizontal axis
   over 200 ms with `ease-out-cubic`, and between steps it tilts gently every 2.4 s; a new step's
@@ -196,10 +200,10 @@ them through Tailwind classes and never name a raw color.
   hear keeps the line's own words for the whole turn, so a step change isn't announced; the step's
   words stay readable by browsing. With reduced motion the shimmer, the flip, the tilt, and the
   rise stop, and a new step's words only fade in.
-- In a work bar, a mark added while the reply is live grows up from its bottom and fades in over
-  260 ms with `ease-out-quart`; the running call's mark grows in, then pulses until the call ends.
-  Marks already there when the bar appears don't grow. Every work bar's body fades in and slides
-  down 4 px over 200 ms with `ease-out-cubic` as it opens. With reduced motion the marks and the
+- In a work bar, marks added while the reply is live grow up from their bottom and fade in over
+  250 ms with `ease-out-quart`; the running call's mark pulses until the call ends, after its grow
+  when it was added live. Marks already there when the bar appears or the reply goes live again
+  don't grow. Every work bar's body fades in and slides down 6 px over 200 ms with `ease-out-cubic` as it opens. With reduced motion the marks and the
   body appear at once and the pulse stops.
 - The activity strip's earlier steps open and close by growing their row from nothing to their
   height over 200 ms with `ease-out-cubic`, and its chevron turns over 150 ms with `ease-out-quart`,
@@ -1065,7 +1069,7 @@ them through Tailwind classes and never name a raw color.
   for a removed session, has no button for it either. The session's
   model and effort are in the composer, and its live tokens, latest step, branch, and
   **Sandboxed** are in the panel; the latest step also shows at the end of the conversation, in
-  the working line or the work bar's caption. The ticket's actions aren't in the header; they sit under the
+  the working line, or in the newest work bar's caption while that reply's last entry is a call. The ticket's actions aren't in the header; they sit under the
   title at the top of **Details**, next to the text they act on.
 - One line under the header shows errors and results: "Worktree removed", "Session ended and
   worktree removed", "Session ended. Kept the worktree: <reason>", or "Couldn't remove the
@@ -1262,8 +1266,8 @@ them through Tailwind classes and never name a raw color.
     order, bottom-aligned 2 px apart: a call is 5 × 12 px with 2 px corners, `accent-bright` for
     Read, `added` for Edit, Write, MultiEdit, and NotebookEdit, `fg-3` for Grep and Glob, `fg-4` for
     Bash, and `line-2` for any other tool; a failed call is 16 px tall in `danger`; a message is a
-    2 × 16 px `fg-2` line. Each mark's tooltip names it, "Bash: npm test", with " (failed)" for a
-    failed call, or the message's first line. When the strip overflows it keeps the newest marks
+    2 × 16 px `fg-2` line. Each mark names itself on hover, such as "Bash: npm test", with " (failed)"
+    for a failed call, or the message's first line. When the strip overflows it keeps the newest marks
     and clips the oldest at its left. Then "N failed" in `danger`, when a call failed, "N calls" in
     tabular `fg-3`, and the chevron. Under the header, a caption in 11 px `fg-3` on one line,
     truncated: the live step, such as "Running npm test", while Claude works on the newest reply
@@ -1273,7 +1277,7 @@ them through Tailwind classes and never name a raw color.
     each of Claude's messages in the bar follows under the caption in 12 px `fg-3`, as plain text on
     one line each, truncated. The whole closed bar is one button named by its summary, with ", N
     failed" when a call failed, so its name doesn't change with the caption. Marks added while the
-    reply is live grow in, and the running call's mark grows in, then pulses. The chevron points
+    reply is live grow in; the running call's mark pulses, after its grow when it was added live. The chevron points
     right, and down while the bar is open. Open, the bar lists its
     messages in full in 13 px `fg-2` Markdown, with **Copy** on their code blocks and tables, and
     its calls in order, separated by `line` rules: each call an 11 px row with a chevron, the tool
@@ -1311,7 +1315,7 @@ them through Tailwind classes and never name a raw color.
     match** (`ChevronDown`, "Next match (↩)"), both disabled with no matches, and **Close** (`X`,
     "Close (Esc)"). Matches are case-insensitive, in messages and tool rows, including the input and
     output of folded tool calls. Find skips Sandtable's own labels: **You** and **Claude**, a work
-    bar's summary, its "N failed", and its first lines of Claude's messages, **Input**, **Output**,
+    bar's caption, its "N failed" and "N calls", and its first lines of Claude's messages, **Input**, **Output**,
     "No output", "Command output", "You stopped Claude.", "Conversation compacted at …", "Deleted",
     an automatic review round's block, and a code block's or table's bar. Each match is highlighted
     in `selection` and the current one in `find-current`, without changing the text. The first
@@ -1321,9 +1325,11 @@ them through Tailwind classes and never name a raw color.
     **Find in conversation** when there's no composer to type in.
   - While the session is **Running** and Claude isn't asking you something, the list ends with
     the working line (see Motion), reading "Claude is working…" before Claude's first step and announced as a status, then the time
-    since your prompt, as the activity strip shows it, and a ghost xs **Stop**. While the newest
-    reply has a work bar, the key and step are hidden, since the bar's caption carries them, and
-    only the time and **Stop** show; the status stays for screen readers. **Stop** sends Esc
+    since your prompt, as the activity strip shows it, and a ghost xs **Stop**. While Claude works
+    on the newest reply and its last entry is a call, the key and step are hidden, since the bar's
+    caption names that call, and only the time and **Stop** show; the status stays for screen
+    readers. Before the first call, after a message, while compacting, and before the bar goes
+    live, the line shows in full. **Stop** sends Esc
     to the session, which interrupts Claude's turn; it's disabled after a click until the session
     leaves **Running**, or for 3 s. It's refused while Claude asks you something and while the
     session starts, as every send is, and while a message is being typed into the session. Once

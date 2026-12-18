@@ -135,7 +135,8 @@ export function WorkBar({
   reveals: boolean[]
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
-  const [first] = useState(reply.work.length)
+  const [first, setFirst] = useState(reply.work.length)
+  if (!working && first !== reply.work.length) setFirst(reply.work.length)
   const id = useId()
   const tools = reply.work.flatMap(({ entry }) => (entry.kind === 'tool' ? [entry] : []))
   const failed = tools.filter((t) => t.error).length
@@ -219,7 +220,7 @@ export function WorkBar({
         <div
           data-fold
           hidden={!open}
-          className="animate-in border-t border-line duration-200 ease-(--ease-out-cubic) fade-in slide-in-from-top-1 motion-reduce:animate-none"
+          className="animate-in border-t border-line duration-200 ease-(--ease-out-cubic) fade-in slide-in-from-top-1.5 motion-reduce:animate-none"
         >
           {reply.work.map(({ at, entry }, i) => (
             <div key={at} className="border-t border-line first:border-t-0">

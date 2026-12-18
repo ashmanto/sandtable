@@ -132,7 +132,12 @@ describe('workSummary', () => {
     { name: 'searches', tools: [tool('Glob'), tool('Grep')], summary: 'Searched 2 times' },
     { name: 'one command', tools: [tool('Bash')], summary: 'Ran 1 command' },
     { name: 'other tools', tools: [tool('Task'), tool('WebFetch')], summary: 'Used 2 other tools' },
-    { name: 'one read', tools: [tool('Read', 'a.ts')], summary: 'Read 1 file' }
+    { name: 'one read', tools: [tool('Read', 'a.ts')], summary: 'Read 1 file' },
+    {
+      name: 'MultiEdit and NotebookEdit as edits',
+      tools: [tool('MultiEdit', 'a.ts'), tool('NotebookEdit', 'b.ipynb')],
+      summary: 'Edited 2 files'
+    }
   ])('summarizes $name', ({ tools, summary }) => {
     expect(workSummary(tools)).toBe(summary)
   })

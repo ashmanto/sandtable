@@ -216,7 +216,7 @@
 }
 
 @utility mark-in {
-  animation: mark-in 260ms var(--ease-out-quart) both;
+  animation: mark-in 250ms var(--ease-out-quart) both;
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
@@ -224,8 +224,8 @@
 
 @utility mark-live {
   animation:
-    mark-in 260ms var(--ease-out-quart) both,
-    soft-pulse 1.6s ease-in-out 260ms infinite;
+    mark-in 250ms var(--ease-out-quart) both,
+    soft-pulse 1.6s ease-in-out 250ms infinite;
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }

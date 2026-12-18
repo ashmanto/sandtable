@@ -723,9 +723,10 @@ refusal, a notification title, or a format example.
   those you type while Claude is working, and Claude's as Markdown.
 - Each code block and table in Claude's replies has **Copy**, which copies the code without its
   fence, or the table as its Markdown rows.
-- Each Claude reply shows its tool calls and in-between messages in one bar that sums up the work,
-  such as "Read 2 files, ran 5 commands", with failed calls counted, then its answer in full. The
-  bar opens to the messages and a row per call, which opens to show its input and output.
+- Each Claude reply shows its tool calls and in-between messages in one bar: a mark per call that
+  names it on hover, the number of calls, and a line that sums up the work, such as "Read 2 files,
+  ran 5 commands", with failed calls counted, then its answer in full. The bar opens to the
+  messages and a row per call, which opens to show its input and output.
 - Links in tool input and output open in the browser.
 - A slash command you ran, such as `/context`, shows as a card with what it printed. A skill shows
   the card alone, and `/clear` and `/compact` don't get one.
@@ -734,8 +735,8 @@ refusal, a notification title, or a format example.
 - After `/clear`, the conversations before and after it show as one list with a "/clear" message
   from you between them.
 - While Claude works, the last line shows Claude's latest step, with the time since your prompt and
-  **Stop**; once the reply has a tool call, its bar shows the step instead. During a compaction
-  it says "Compacting the conversation…", with the time since it started and **Stop**.
+  **Stop**; while the reply's last entry is a tool call, its bar shows the step instead. During a
+  compaction it says "Compacting the conversation…", with the time since it started and **Stop**.
 - **Stop** presses Esc in the session to interrupt the turn and sets the session to **Needs you**.
 - The conversation stays at its end as it grows until you scroll up; then **Scroll to end** brings
   you back, and the conversation follows again.
@@ -1150,7 +1151,7 @@ refusal, a notification title, or a format example.
 - A board card and a **Sessions** strip card show the step as a strip that, once there's an earlier
   step, opens the last five steps in place.
 - A list row and the side panel show it as a pill whose tooltip lists the last steps, and an open
-  conversation shows the latest step at its end.
+  conversation shows the latest step at its end, in its newest bar while that reply ends on a call.
 - The state word stays beside the step. **Needs you**, **Reviewing**, **Idle**, **Done**,
   **Limit reached**, **API error**, and finished sessions show no step.
 
