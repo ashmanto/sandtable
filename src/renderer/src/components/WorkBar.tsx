@@ -162,7 +162,7 @@ export function WorkBar({
             data-strip
             className="flex h-4 min-w-0 flex-1 justify-end overflow-hidden"
           >
-            <span className="mr-auto flex shrink-0 items-end gap-0.5">
+            <span className="mr-auto flex shrink-0 items-end gap-0.5 [&:has(>:hover)>:not(:hover)]:opacity-35">
               {reply.work.map(({ at, entry }, i) => {
                 const kind = kindOf(entry)
                 const fresh = working && i >= first
@@ -177,7 +177,7 @@ export function WorkBar({
                       <span
                         data-mark={kind}
                         className={cn(
-                          'origin-bottom',
+                          'origin-bottom transition-opacity duration-100 ease-out motion-reduce:transition-none',
                           looks[kind],
                           running ? (fresh ? 'mark-live' : 'soft-pulse') : fresh && 'mark-in'
                         )}

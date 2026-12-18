@@ -321,6 +321,8 @@ describe('SessionConversation', () => {
       'search',
       'other'
     ])
+    expect(marks[0].parentElement).toHaveClass('[&:has(>:hover)>:not(:hover)]:opacity-35')
+    expect(marks[0]).toHaveClass('transition-opacity')
     for (const [i, tip] of [
       [0, 'Read: a.ts'],
       [1, 'Message: Plan: fix it'],
