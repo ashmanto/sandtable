@@ -1,4 +1,10 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page
+} from '@playwright/test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,7 +43,7 @@ function seedProject(): string {
   return userData
 }
 
-test('pairs a phone through the published address and shows the board with its column bar and drawer', async () => {
+async function launchPaired(): Promise<{ app: ElectronApplication; phone: Page }> {
   const serveLog = join(tempDir('sandtable-serve-'), 'serve.log')
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${seedProject()}`],
@@ -74,7 +80,16 @@ test('pairs a phone through the published address and shows the board with its c
     ).toBeVisible()
     await phone.getByLabel('Code').fill(code)
     await phone.getByRole('button', { name: 'Pair' }).click()
+    return { app, phone }
+  } catch (e) {
+    await app.close()
+    throw e
+  }
+}
 
+test('pairs a phone through the published address and shows the board with its column bar and drawer', async () => {
+  const { app, phone } = await launchPaired()
+  try {
     const columns = phone.getByRole('group', { name: 'Pages' })
     await expect(columns).toBeVisible()
     await expect(columns.getByRole('button', { name: /In progress/ })).toHaveAttribute(
@@ -88,6 +103,25 @@ test('pairs a phone through the published address and shows the board with its c
         .getByRole('dialog', { name: 'Sidebar' })
         .getByRole('button', { name: 'App', exact: true })
     ).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+test('opens Edit project on a phone and reaches Save on the Review step', async () => {
+  const { app, phone } = await launchPaired()
+  try {
+    await phone.getByRole('button', { name: 'Show sidebar' }).click()
+    await phone
+      .getByRole('dialog', { name: 'Sidebar' })
+      .getByRole('button', { name: 'More for App' })
+      .press('Enter')
+    await phone.getByRole('menuitem', { name: 'Edit project' }).click()
+    await phone
+      .getByRole('list', { name: 'Steps' })
+      .getByRole('button', { name: /^4\s*Review/ })
+      .click()
+    await expect(phone.getByRole('button', { name: 'Save' })).toBeInViewport()
   } finally {
     await app.close()
   }
