@@ -81,6 +81,12 @@ describe('SessionCard', () => {
     expect(onOpen).not.toHaveBeenCalled()
   })
 
+  it('shows End session on a screen that has no hover', () => {
+    fakeSandtable()
+    render(<SessionCard session={adhoc()} onOpen={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'End session' })).toHaveClass('no-hover:opacity-100')
+  })
+
   it('asks before ending a worktree session, and Cancel changes nothing', async () => {
     const api = fakeSandtable()
     const onOpen = vi.fn()

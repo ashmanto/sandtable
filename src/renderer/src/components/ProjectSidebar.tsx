@@ -2,11 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
   pointerWithin,
   useDraggable,
   useDroppable,
-  useSensor,
   useSensors,
   type Announcements
 } from '@dnd-kit/core'
@@ -42,6 +40,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { useDragSensors } from '@/hooks/useDragSensors'
 import { useLiveUsage } from '@/hooks/useLiveUsage'
 import {
   cardUsage,
@@ -236,7 +235,8 @@ const dropMark = (place?: Drop['place']): string =>
     place === 'into' && 'bg-accent/15 ring-1 ring-accent ring-inset'
   )
 
-const reveal = 'group-hover:w-5 group-has-focus-visible:w-5 group-has-data-[state=open]:w-5'
+const reveal =
+  'group-hover:w-5 group-has-focus-visible:w-5 group-has-data-[state=open]:w-5 no-hover:w-5'
 const heading = 'flex h-7 items-center gap-1 rounded-full pr-1.5 pl-3 text-xs font-medium text-fg-3'
 
 function DndRow({
@@ -260,10 +260,14 @@ function DndRow({
         setNodeRef(el)
         setDropRef(el)
       }}
-      {...listeners}
-      onPointerDown={(e) => {
-        if (e.currentTarget.contains(e.target as Node)) listeners?.onPointerDown?.(e)
-      }}
+      {...Object.fromEntries(
+        Object.entries(listeners ?? {}).map(([name, on]) => [
+          name,
+          (e: React.SyntheticEvent) => {
+            if (e.currentTarget.contains(e.target as Node)) on(e)
+          }
+        ])
+      )}
       className={cn(className, dropMark(mark), isDragging && 'opacity-40')}
     >
       {children}
@@ -335,7 +339,7 @@ function NameField({
   )
 }
 
-/** The app's left sidebar: projects in groups, their live sessions, and app controls. */
+/** The app's left sidebar: projects in groups, their live sessions, and app controls; `drawer` fills a phone's drawer instead of the window's edge. */
 export function ProjectSidebar({
   projects,
   groups,
@@ -359,6 +363,7 @@ export function ProjectSidebar({
   backForward,
   hidden = false,
   inset = false,
+  drawer = false,
   onHide,
   width = SIDEBAR_WIDTH.default,
   onResize
@@ -385,6 +390,7 @@ export function ProjectSidebar({
   backForward?: Nav
   hidden?: boolean
   inset?: boolean
+  drawer?: boolean
   onHide?: () => void
   width?: number
   onResize?: (width: number) => void
@@ -408,7 +414,7 @@ export function ProjectSidebar({
   const [editing, setEditing] = useState<Editing | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
   const [drop, setDrop] = useState<Drop | null>(null)
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useSensors(...useDragSensors())
   const parts = sections(projects, groups)
   const nav = useRef<HTMLElement>(null)
   const refocus = useRef<string | null>(null)
@@ -470,10 +476,12 @@ export function ProjectSidebar({
     )
   }
 
+  const tall = drawer && 'h-11'
   const row = (selected: boolean): string =>
     cn(
       'highlight group flex h-7 items-center gap-1.5 rounded-full pr-1 pl-2 hover:bg-surface-3 has-focus-visible:bg-surface-3 has-data-[state=open]:bg-surface-3',
-      selected && 'bg-surface-3'
+      selected && 'bg-surface-3',
+      tall
     )
   const isOpen = (s: SessionRecord): boolean =>
     s.ticketKey
@@ -682,7 +690,7 @@ export function ProjectSidebar({
           id={`g:${g.id}`}
           drag={!renaming}
           mark={mark === 'into' ? mark : undefined}
-          className={cn('group', heading)}
+          className={cn('group', heading, tall)}
         >
           {renaming ? (
             <NameField label="Group name" value={g.name} onDone={save} />
@@ -789,10 +797,14 @@ export function ProjectSidebar({
       ref={nav}
       id="sidebar"
       inert={hidden}
-      style={{ width, marginLeft: hidden ? `calc(-1 * min(${width}px, 100vw - 568px))` : 0 }}
+      style={
+        drawer
+          ? undefined
+          : { width, marginLeft: hidden ? `calc(-1 * min(${width}px, 100vw - 568px))` : 0 }
+      }
       className={cn(
-        '@container/sidebar relative flex max-w-[calc(100vw-568px)] shrink-0 flex-col',
-        slide
+        '@container/sidebar relative flex flex-col',
+        drawer ? 'h-full [&_button]:min-h-11' : ['max-w-[calc(100vw-568px)] shrink-0', slide]
       )}
     >
       <div
@@ -802,7 +814,10 @@ export function ProjectSidebar({
         )}
       >
         {onHide && (
-          <Tip label="Hide sidebar" shortcut="⌃⌘S">
+          <Tip
+            label={drawer ? 'Close sidebar' : 'Hide sidebar'}
+            shortcut={drawer ? undefined : '⌃⌘S'}
+          >
             <Button variant="ghost" size="icon-sm" className="text-fg-2" onClick={onHide}>
               <PanelLeft />
             </Button>
@@ -829,7 +844,7 @@ export function ProjectSidebar({
         }}
         onDragCancel={endDrag}
       >
-        <DndRow id="u:" mark={markOf('u:')} className={cn('mt-1 justify-between', heading)}>
+        <DndRow id="u:" mark={markOf('u:')} className={cn('mt-1 justify-between', heading, tall)}>
           <h2 id="sidebar-projects">Projects</h2>
           <div className="flex items-center">
             <Tip label="New group">
@@ -856,7 +871,7 @@ export function ProjectSidebar({
           </ul>
           {parts.map((part, i) => groupSection(part, i - 1))}
           {editing && !editing.group && (
-            <div className={cn('mt-3', heading)}>
+            <div className={cn('mt-3', heading, tall)}>
               <NameField label="New group name" onDone={save} />
             </div>
           )}

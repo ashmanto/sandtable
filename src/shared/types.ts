@@ -247,6 +247,8 @@ export type SessionRecord = {
   stop?: SessionStop
   continuedFor?: number
   asking?: true
+  /** The ISO time Sandtable saw Claude Code start compacting the conversation; unset once it ends. */
+  compacting?: string
   removedAt?: string
   mergedAt?: string
   /** Set while Autopilot means to end the session after its merge; `from` is the events-file size when it saw the merge. */
@@ -472,6 +474,38 @@ export type NotificationSettings = {
   limitPct: number | null
 }
 
+/** A browser's Web Push subscription: where to post, and the keys that encrypt for it. */
+export type WebPushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } }
+
+/** A phone paired with Sandtable; `hash` is the SHA-256 of its cookie's token, `push` its notification subscription. */
+export type PhoneDevice = {
+  id: string
+  name: string
+  hash: string
+  pairedAt: string
+  lastSeen?: string
+  push?: WebPushSubscription
+}
+
+/** What Phone access needs from Tailscale: installed, signed in, and HTTPS certificates on. */
+export type TailscaleState = {
+  installed: boolean
+  signedIn: boolean
+  /** Tailscale's `BackendState`, such as `Running`, `Stopped`, or `NeedsMachineAuth`. */
+  state?: string
+  https: boolean
+  host?: string
+  error?: string
+}
+
+/** Phone access as Settings shows it; `address` only while `tailscale serve` publishes it. */
+export type PhoneStatus = {
+  on: boolean
+  tailscale: TailscaleState
+  address?: string
+  serveError?: string
+}
+
 /** One line of a diff hunk, with its line number on the side it exists on. */
 export type DiffLine = {
   kind: 'context' | 'added' | 'removed'
@@ -541,7 +575,8 @@ export type ComposerDraft = { text: string; images: DraftImage[] }
 
 /** One step of a Claude Code conversation, as the Conversation tab shows it. */
 export type ConversationEntry =
-  | { kind: 'user' | 'assistant'; text: string; stopped?: true }
+  | { kind: 'user'; text: string; stopped?: true }
+  | { kind: 'assistant'; text: string }
   | {
       kind: 'tool'
       name: string
@@ -561,6 +596,17 @@ export type TranscriptFacts = {
   permissionMode: string | null
   compactions: string[]
 }
+
+const MODES: Record<string, string> = {
+  default: 'Default',
+  acceptEdits: 'Accept edits',
+  plan: 'Plan',
+  bypassPermissions: 'Bypass permissions'
+}
+
+/** A Claude Code permission mode's name, such as "Accept edits". */
+export const permissionModeLabel = (mode: string): string =>
+  Object.hasOwn(MODES, mode) ? MODES[mode] : mode
 
 /** A conversation update: entries from index `from` replace the renderer's, and the latest facts; `missing` when a session that isn't live has no file. */
 export type ConversationChunk = {

@@ -8,11 +8,23 @@ import type {
   SessionCommand,
   SessionRecord
 } from '../../../shared/types'
-import { fakeSandtable, session } from '../test/fixtures'
+import { fakeSandtable, onPhone, session, status } from '../test/fixtures'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
+import { rowsOf, workSummary } from '@/lib/replies'
 import { useSessionView } from '@/lib/sessionView'
 import { SessionConversation } from './SessionConversation'
 import type { SessionPrompt } from '../../../shared/prompt'
+
+vi.mock('@/lib/replies', async (actual) => {
+  const real = await actual<typeof import('@/lib/replies')>()
+  return { ...real, rowsOf: vi.fn(real.rowsOf), workSummary: vi.fn(real.workSummary) }
+})
+
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
 
 vi.mock('./Terminal', () => ({
   Terminal: ({ active }: { active?: boolean }) => (
@@ -77,6 +89,8 @@ const terminalFocused = (): boolean => screen.getByTestId('terminal').dataset.ac
 beforeEach(() => {
   api = fakeSandtable()
 })
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('SessionConversation', () => {
   describe('in the Terminal view', () => {
@@ -158,7 +172,7 @@ describe('SessionConversation', () => {
     })
   })
 
-  it('groups a run of tool calls', async () => {
+  it("sums up a reply's work in one bar and shows its answer", async () => {
     loaded([
       { kind: 'user', text: 'Go' },
       tool('Read', 'a.ts'),
@@ -168,13 +182,276 @@ describe('SessionConversation', () => {
       { kind: 'assistant', text: 'Done' }
     ])
     show(idle)
-    const group = await screen.findByRole('button', { name: /Ran 4 tools/ })
-    expect(group).toHaveTextContent('Bash · npm test')
+    const bar = await screen.findByRole('button', {
+      name: /Read 2 files, edited 1 file, ran 1 command/
+    })
+    expect(bar).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Done')).toBeVisible()
+    expect(screen.getAllByText('Claude')).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /a\.ts/ })).not.toBeInTheDocument()
-    await userEvent.click(group)
-    expect(group).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: /a\.ts/ })).toBeInTheDocument()
-    expect(screen.getByText('Panel')).toBeInTheDocument()
+  })
+
+  it('shows a reply with no tool call as its messages under one label, with no bar', async () => {
+    loaded([
+      { kind: 'user', text: 'Go' },
+      { kind: 'assistant', text: 'Looking **now**\n\nsecond paragraph' },
+      { kind: 'assistant', text: 'Done' }
+    ])
+    show(idle)
+    expect(await screen.findByText('now')).toBeVisible()
+    expect(screen.getByText('now').tagName).toBe('STRONG')
+    expect(screen.getByText('second paragraph')).toBeVisible()
+    expect(screen.getByText('Done')).toBeVisible()
+    expect(screen.getAllByText('Claude')).toHaveLength(1)
+    expect(screen.getByText('now').closest('button')).toBeNull()
+  })
+
+  const noted: ConversationEntry[] = [
+    { kind: 'user', text: 'Go' },
+    { kind: 'assistant', text: "I'll check **tests**\n\nmore" },
+    tool('Bash', 'npm test'),
+    { kind: 'assistant', text: 'Done' }
+  ]
+
+  it('shows the first line of each note under a closed bar', async () => {
+    loaded([...noted, tool('Bash', 'npm run lint'), { kind: 'assistant', text: 'All good' }])
+    show(idle)
+    expect(await screen.findByText("I'll check tests")).toBeVisible()
+    expect(screen.getByText('Done')).toBeVisible()
+    expect(screen.queryByText('more')).not.toBeInTheDocument()
+  })
+
+  it('shows only the newest three notes under a closed bar, after a count of the earlier ones', async () => {
+    loaded([
+      { kind: 'user', text: 'Go' },
+      ...[1, 2, 3, 4, 5].flatMap((n): ConversationEntry[] => [
+        { kind: 'assistant', text: `Note ${n}` },
+        tool('Bash', `step ${n}`)
+      ]),
+      { kind: 'assistant', text: 'Answer' }
+    ])
+    show(idle)
+    expect(await screen.findByText('2 earlier messages')).toBeVisible()
+    expect(screen.queryByText('Note 2')).not.toBeInTheDocument()
+    expect(screen.getByText('Note 3')).toHaveClass('text-fg-3')
+    expect(screen.getByText('Note 5')).toHaveClass('text-fg-2')
+  })
+
+  it('opens to notes and calls, each call to Input and Output', async () => {
+    loaded(noted)
+    show(idle)
+    const bar = await screen.findByRole('button', { name: /Ran 1 command/ })
+    await userEvent.click(bar)
+    expect(bar).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('more')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: /^Bash/ }))
+    expect(screen.getByText('Input')).toBeVisible()
+  })
+
+  it('counts failed calls', async () => {
+    loaded([
+      { ...tool('Bash', 'npm test'), error: true } as ConversationEntry,
+      tool('Read', 'a.ts')
+    ])
+    show(idle)
+    const bar = await screen.findByRole('button', { name: /Read 1 file, ran 1 command/ })
+    expect(bar).toHaveTextContent('1 failed')
+  })
+
+  it('shows only the bar while Claude works on the newest reply', async () => {
+    loaded(noted)
+    show(session('T1', { id: 's1', state: 'running' }))
+    const bar = await screen.findByRole('button', { name: /Ran 1 command/ })
+    expect(screen.getByText('Done')).toBeInTheDocument()
+    expect(screen.getByText('Done').closest('button')).toBe(bar)
+    expect(bar.querySelector('.lucide-loader-circle')).not.toBeNull()
+    expect(bar.querySelector('.lucide-square-terminal')).toBeNull()
+  })
+
+  it('shows the answer while Claude compacts', async () => {
+    loaded(noted)
+    show(session('T1', { id: 's1', state: 'running', compacting: '2026-12-18T10:00:00Z' }))
+    const bar = await screen.findByRole('button', { name: /Ran 1 command/ })
+    expect(screen.getByText('Done').closest('button')).toBeNull()
+    expect(bar.querySelector('.lucide-square-terminal')).not.toBeNull()
+  })
+
+  const view = (
+    state: SessionRecord['state'],
+    entries: ConversationEntry[],
+    start = 0
+  ): React.JSX.Element => (
+    <SessionConversation
+      session={session('T1', { id: 's1', state })}
+      conversation={{
+        entries,
+        start,
+        facts: { todos: [], permissionMode: null, compactions: [] },
+        error: null,
+        missing: false
+      }}
+      panel={null}
+    />
+  )
+
+  it("keeps the answer out of the bar until the new turn's first entry arrives", async () => {
+    const { rerender } = render(view('idle', noted))
+    const bar = screen.getByRole('button', { name: /Ran 1 command/ })
+    rerender(view('running', noted))
+    expect(screen.getByText('Done').closest('button')).toBeNull()
+    expect(bar.querySelector('.lucide-square-terminal')).not.toBeNull()
+    rerender(view('running', [...noted, tool('Bash', 'npm run lint')]))
+    expect(screen.getByText('Done').closest('button')).toBe(bar)
+    expect(bar.querySelector('.lucide-loader-circle')).not.toBeNull()
+  })
+
+  it('shows the newest reply as live when a new entry arrives at the entry cap', async () => {
+    const { rerender } = render(view('idle', noted))
+    rerender(view('running', [...noted.slice(1), { kind: 'assistant', text: 'Checking lint' }], 1))
+    const bar = screen.getByRole('button', { name: /Ran 1 command/ })
+    expect(screen.getByText('Checking lint').closest('button')).toBe(bar)
+    expect(bar.querySelector('.lucide-loader-circle')).not.toBeNull()
+  })
+
+  it('draws one mark per call and note, in order, with words for each', async () => {
+    loaded([
+      { kind: 'user', text: 'Go' },
+      tool('Read', 'a.ts'),
+      { kind: 'assistant', text: 'Plan: **fix** it\n\nmore' },
+      { ...tool('Bash', 'npm test'), error: true } as ConversationEntry,
+      tool('Edit', 'b.ts'),
+      tool('Grep', 'foo'),
+      tool('WebFetch', 'https://x.dev'),
+      { kind: 'assistant', text: 'Done' }
+    ])
+    show(idle)
+    const bar = await screen.findByRole('button', {
+      name: 'Read 1 file, edited 1 file, ran 1 command, searched once, used 1 other tool, 1 failed'
+    })
+    const marks = [...bar.querySelectorAll('[data-mark]')]
+    expect(marks.map((m) => m.getAttribute('data-mark'))).toEqual([
+      'read',
+      'note',
+      'failed',
+      'edit',
+      'search',
+      'other'
+    ])
+    expect(marks[0].parentElement).toHaveClass('[&:has(>:hover)>:not(:hover)]:opacity-35')
+    expect(marks[0]).toHaveClass('transition-opacity')
+    for (const [i, tip] of [
+      [0, 'Read: a.ts'],
+      [1, 'Message: Plan: fix it'],
+      [2, 'Bash: npm test (failed)']
+    ] as const) {
+      expect(marks[i]).not.toHaveAttribute('title')
+      await userEvent.hover(marks[i])
+      await vi.waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent(tip))
+    }
+    expect(bar.querySelector('[data-strip]')).toHaveAttribute('aria-hidden', 'true')
+    expect(bar).toHaveTextContent('5 calls')
+    expect(bar).toHaveTextContent('1 failed')
+    expect(bar).toHaveTextContent('Read 1 file, edited 1 file, ran 1 command')
+  })
+
+  it('keeps the newest marks in view when the strip overflows', async () => {
+    loaded([{ kind: 'user', text: 'Go' }, tool('Bash', 'ls'), { kind: 'assistant', text: 'Done' }])
+    show(idle)
+    const bar = await screen.findByRole('button', { name: 'Ran 1 command' })
+    const strip = bar.querySelector('[data-strip]')!
+    expect(strip).toHaveClass('justify-end', 'overflow-hidden')
+    expect(strip.firstElementChild).toHaveClass('mr-auto', 'shrink-0')
+  })
+
+  it('captions the live call and pulses its mark while Claude works on it', () => {
+    const live = [
+      { kind: 'user', text: 'Go' },
+      tool('Read', 'a.ts'),
+      tool('Bash', 'npm test', null)
+    ] satisfies ConversationEntry[]
+    const { rerender } = render(view('running', live))
+    const bar = screen.getByRole('button', { name: 'Read 1 file, ran 1 command' })
+    expect(bar).toHaveTextContent('Running npm test')
+    const marks = bar.querySelectorAll('[data-mark]')
+    expect(marks[1]).toHaveClass('soft-pulse')
+    expect(marks[1]).not.toHaveClass('mark-in')
+    expect(marks[0]).not.toHaveClass('mark-in')
+    rerender(
+      view('running', [...live.slice(0, 2), tool('Bash', 'npm test'), tool('Bash', 'ls', null)])
+    )
+    const next = bar.querySelectorAll('[data-mark]')[2]
+    expect(next).toHaveClass('mark-live')
+    expect(next).not.toHaveClass('soft-pulse')
+  })
+
+  it('grows only the marks added while the reply is live', () => {
+    const done = [{ kind: 'user', text: 'Go' }, tool('Read', 'a.ts')] satisfies ConversationEntry[]
+    const { rerender } = render(view('running', done))
+    rerender(view('running', [...done, tool('Bash', 'npm test', null)]))
+    const bar = screen.getByRole('button', { name: 'Read 1 file, ran 1 command' })
+    const marks = (): Element[] => [...bar.querySelectorAll('[data-mark]')]
+    expect(marks()[1]).toHaveClass('mark-live')
+    expect(marks()[0].className).not.toMatch(/mark-in|mark-live|soft-pulse/)
+    rerender(view('running', [...done, tool('Bash', 'npm test')]))
+    expect(marks()[1]).toHaveClass('mark-in')
+    expect(marks()[1]).not.toHaveClass('mark-live')
+  })
+
+  it('grows no earlier mark again when a paused reply goes live again', () => {
+    const go = [
+      { kind: 'user', text: 'Go' },
+      tool('Read', 'a.ts'),
+      tool('Bash', 'npm test')
+    ] satisfies ConversationEntry[]
+    const { rerender } = render(view('running', go.slice(0, 2)))
+    rerender(view('running', go))
+    rerender(view('idle', go))
+    rerender(view('running', [...go, tool('Grep', 'x', null)]))
+    const bar = screen.getByRole('button', { name: /Read 1 file/ })
+    const marks = [...bar.querySelectorAll('[data-mark]')]
+    expect(marks[1].className).not.toMatch(/mark-in|mark-live/)
+    expect(marks[2]).toHaveClass('mark-live')
+  })
+
+  it("doesn't redraw the bars while you type", async () => {
+    loaded(noted)
+    show(idle)
+    await screen.findByRole('button', { name: 'Ran 1 command' })
+    vi.mocked(workSummary).mockClear()
+    await userEvent.type(box(), 'a')
+    expect(workSummary).not.toHaveBeenCalled()
+  })
+
+  it('captions the summary when the live reply ends on a note, with no pulse', () => {
+    render(
+      view('running', [
+        { kind: 'user', text: 'Go' },
+        tool('Bash', 'ls'),
+        { kind: 'assistant', text: 'Checking' }
+      ])
+    )
+    const bar = screen.getByRole('button', { name: 'Ran 1 command' })
+    expect(bar).toHaveTextContent('Ran 1 command')
+    expect(bar).not.toHaveTextContent('Running ls')
+    expect(bar.querySelector('.soft-pulse')).toBeNull()
+  })
+
+  it('draws a finished reply without motion', async () => {
+    loaded(noted)
+    show(idle)
+    const bar = await screen.findByRole('button', { name: 'Ran 1 command' })
+    expect(bar.querySelector('.mark-in, .mark-live, .soft-pulse')).toBeNull()
+  })
+
+  it('offers Copy on code in notes inside an open bar', async () => {
+    loaded([
+      tool('Bash', 'ls'),
+      { kind: 'assistant', text: '```\nnote code\n```' },
+      tool('Read', 'a.ts')
+    ])
+    show(idle)
+    await userEvent.click(await screen.findByRole('button', { name: /Read 1 file/ }))
+    expect(screen.getAllByRole('button', { name: 'Copy code' })).toHaveLength(1)
   })
 
   it('offers Copy on code in replies from Claude, not in yours', async () => {
@@ -189,7 +466,7 @@ describe('SessionConversation', () => {
   it('links URLs in tool output', async () => {
     loaded([tool('Bash', 'gh pr create', 'Opened https://github.com/o/r/pull/1\n')])
     show(idle)
-    await userEvent.click(await screen.findByRole('button', { name: /Ran 1 tool/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Ran 1 command/ }))
     await userEvent.click(screen.getByRole('button', { name: /^Bash/ }))
     const link = screen.getByRole('link', { name: 'https://github.com/o/r/pull/1' })
     expect(link).toHaveAttribute('href', 'https://github.com/o/r/pull/1')
@@ -246,8 +523,9 @@ describe('SessionConversation', () => {
       await screen.findByText('Go')
       expect(rows().map((r) => r.slice(0, 31))).toEqual([
         'YouGo',
-        'Ran 2 toolsRead · b.ts',
+        'Claude1 callRead 1 file',
         'Automatic review · round 1 of 3',
+        'Claude1 callRead 1 file',
         'Automatic review · round 3 of 3'
       ])
     })
@@ -348,12 +626,54 @@ describe('SessionConversation', () => {
     })
   })
 
+  it('puts the session chips after Terminal in the composer, and the compact line above it', async () => {
+    vi.mocked(api.sessions.status).mockResolvedValue(
+      status({ contextPct: 84, contextUsed: 168_000, fiveHour: null, sevenDay: null })
+    )
+    loaded([{ kind: 'user', text: 'Go' }])
+    show(idle)
+    const chip = await screen.findByRole('button', { name: /Opus 5\.5, High effort/ })
+    expect(toggle().compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const compact = screen.getByRole('button', { name: 'Prepare to compact' })
+    expect(compact.compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('shows working with Stop', async () => {
     loaded([{ kind: 'user', text: 'Go' }])
     show({ ...idle, state: 'running' })
     expect(await screen.findByText(/Claude is working…/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
     expect(api.sessions.interrupt).toHaveBeenCalledWith('s1')
+  })
+
+  it('says Claude is compacting, with Stop', async () => {
+    show({ ...idle, state: 'running', compacting: '2026-12-18T10:20:34Z' })
+    expect(await screen.findByRole('status')).toHaveTextContent('Compacting the conversation…')
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    expect(screen.queryByText(/Claude is working…/)).not.toBeInTheDocument()
+  })
+
+  it('shows no working line or Stop at Needs you, even while compacting', async () => {
+    loaded([{ kind: 'user', text: 'Go' }])
+    show({ ...idle, state: 'needsYou', compacting: '2026-12-18T10:20:34Z' })
+    await screen.findByText('Go')
+    expect(screen.queryByText('Compacting the conversation…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
+  })
+
+  it('leaves out the step while compacting', async () => {
+    vi.mocked(api.sessions.activity).mockResolvedValue({
+      steps: [{ tool: 'Edit', target: 'src/a.ts', at: null }],
+      since: null
+    })
+    show({
+      ...idle,
+      state: 'running',
+      compacting: new Date(Date.now() - 120_000).toISOString()
+    })
+    expect(await screen.findByText('2m')).toBeInTheDocument()
+    expect(screen.queryByTitle('Editing src/a.ts')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(/^Compacting the conversation…$/)
   })
 
   it('sends Stop once', async () => {
@@ -375,6 +695,29 @@ describe('SessionConversation', () => {
     expect(api.sessions.send).toHaveBeenCalledWith('s1', 'one\ntwo', [])
     expect(scrolled).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
     expect(box()).toHaveValue('')
+  })
+
+  it("doesn't lowercase the conversation again while you type with a find query", async () => {
+    loaded([{ kind: 'user', text: 'Go' }, tool('Bash', 'npm test', 'HUGE_OUTPUT')])
+    show({ ...idle, reviewRounds: [] })
+    await userEvent.click(await screen.findByRole('button', { name: 'Find in conversation' }))
+    await userEvent.type(findBox(), 'npm')
+    const lower = vi.spyOn(String.prototype, 'toLowerCase')
+    await userEvent.type(box(), 'abc')
+    const lowered = lower.mock.contexts.some((c) => String(c).includes('HUGE_OUTPUT'))
+    expect(lowered).toBe(false)
+  })
+
+  it('neither regroups nor lowercases the conversation while you type', async () => {
+    loaded([{ kind: 'user', text: 'Go' }, tool('Bash', 'npm test', 'HUGE_OUTPUT')])
+    show({ ...idle, reviewRounds: [] })
+    await screen.findByRole('button', { name: /Ran 1 command/ })
+    vi.mocked(rowsOf).mockClear()
+    const lower = vi.spyOn(String.prototype, 'toLowerCase')
+    await userEvent.type(box(), 'abc')
+    const lowered = lower.mock.contexts.some((c) => String(c).includes('HUGE_OUTPUT'))
+    expect(rowsOf).not.toHaveBeenCalled()
+    expect(lowered).toBe(false)
   })
 
   const png = (name = 'image.png'): File => new File(['png'], name, { type: 'image/png' })
@@ -840,13 +1183,6 @@ describe('SessionConversation', () => {
     expect(screen.queryByText(/Request interrupted/)).not.toBeInTheDocument()
   })
 
-  it('leaves out the dot after a tool with no summary', async () => {
-    loaded([tool('AskUserQuestion', '')])
-    show(idle)
-    const group = await screen.findByRole('button', { name: /Ran 1 tool/ })
-    expect(group).toHaveTextContent(/AskUserQuestion$/)
-  })
-
   it('keeps the working time out of the live region', async () => {
     vi.mocked(api.sessions.activity).mockResolvedValue({
       steps: [],
@@ -885,6 +1221,72 @@ describe('SessionConversation', () => {
     expect(screen.queryByTitle('Running npm test')).not.toBeInTheDocument()
   })
 
+  it('leaves the live step to the bar while the newest reply has one', async () => {
+    vi.mocked(api.sessions.activity).mockResolvedValue({
+      steps: [{ tool: 'Bash', target: 'npm test', at: new Date().toISOString() }],
+      since: new Date(Date.now() - 120_000).toISOString()
+    })
+    loaded([{ kind: 'user', text: 'Go' }, tool('Bash', 'npm test', null)])
+    show({ ...idle, state: 'running' })
+    expect((await screen.findByTitle('Running npm test')).closest('.sr-only')).not.toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Claude is working…')
+    expect(screen.getByRole('button', { name: 'Stop' }).closest('.sr-only')).toBeNull()
+    expect(screen.getByText('2m').closest('.sr-only')).toBeNull()
+  })
+
+  const stepping = (): void => {
+    vi.mocked(api.sessions.activity).mockResolvedValue({
+      steps: [{ tool: 'Bash', target: 'npm test', at: null }],
+      since: null
+    })
+  }
+
+  it('shows the step on the working line while the bar waits for a new entry', async () => {
+    stepping()
+    const entries = [
+      { kind: 'user', text: 'Go' },
+      tool('Bash', 'npm test', null)
+    ] satisfies ConversationEntry[]
+    const { rerender } = render(view('idle', entries))
+    rerender(view('running', entries))
+    expect((await screen.findByTitle('Running npm test')).closest('.sr-only')).toBeNull()
+  })
+
+  it('shows the step on the working line when the newest reply ends on a note', async () => {
+    stepping()
+    loaded([
+      { kind: 'user', text: 'Go' },
+      tool('Bash', 'ls'),
+      { kind: 'assistant', text: 'Checking' }
+    ])
+    show({ ...idle, state: 'running' })
+    expect((await screen.findByTitle('Running npm test')).closest('.sr-only')).toBeNull()
+  })
+
+  it('keeps the same status line when the step moves to the bar', async () => {
+    const go = [{ kind: 'user', text: 'Go' }] satisfies ConversationEntry[]
+    const { rerender } = render(view('running', go))
+    const status = screen.getByRole('status')
+    rerender(view('running', [...go, tool('Bash', 'ls', null)]))
+    expect(screen.getByRole('status')).toBe(status)
+  })
+
+  it('shows the working line before the first call', async () => {
+    loaded([{ kind: 'user', text: 'Go' }])
+    show({ ...idle, state: 'running' })
+    const status = await screen.findByRole('status')
+    expect(status).toHaveTextContent('Claude is working…')
+    expect(status.closest('.sr-only')).toBeNull()
+  })
+
+  it('shows the compacting line in full under a bar', async () => {
+    loaded(noted)
+    show(session('T1', { id: 's1', state: 'running', compacting: '2026-12-18T10:00:00Z' }))
+    const status = await screen.findByRole('status')
+    expect(status).toHaveTextContent('Compacting the conversation…')
+    expect(status.closest('.sr-only')).toBeNull()
+  })
+
   it('sends once on a double Enter', async () => {
     vi.mocked(api.sessions.send).mockReturnValue(new Promise(() => {}))
     show(idle)
@@ -914,6 +1316,20 @@ describe('SessionConversation', () => {
     expect(box()).not.toHaveFocus()
     rerender(<Live session={idle} active />)
     expect(box()).toHaveFocus()
+  })
+
+  it('leaves the composer unfocused on a phone when it becomes active, so the keyboard stays down', () => {
+    onPhone()
+    web.on = true
+    try {
+      const { rerender } = render(<Live session={idle} active={false} />)
+      rerender(<Live session={idle} active />)
+      expect(box()).not.toHaveFocus()
+      expect(document.activeElement).toBe(document.body)
+    } finally {
+      web.on = false
+      vi.unstubAllGlobals()
+    }
   })
 
   const mine: ConversationEntry[] = [
@@ -1027,12 +1443,30 @@ describe('SessionConversation', () => {
     show(idle)
     await userEvent.click(await screen.findByRole('button', { name: 'Find in conversation' }))
     await userEvent.type(findBox(), 'board')
-    const group = screen.getByRole('button', { name: /Ran 1 tool/ })
-    expect(group).toHaveAttribute('aria-expanded', 'false')
+    const bar = screen.getByRole('button', { name: /Read 1 file/ })
+    expect(bar).toHaveAttribute('aria-expanded', 'false')
     await userEvent.keyboard('{Enter}')
     expect(counter()).toHaveTextContent(/^2 of 3$/)
-    expect(group).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: /^Read/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(bar).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /a\.ts/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it("opens the bar that holds a match in a note's later paragraph", async () => {
+    loaded([
+      { kind: 'user', text: 'Go' },
+      { kind: 'assistant', text: 'Checking\n\nthe hidden word' },
+      tool('Bash', 'npm test'),
+      { kind: 'assistant', text: 'Done' }
+    ])
+    show(idle)
+    await userEvent.click(await screen.findByRole('button', { name: 'Find in conversation' }))
+    await userEvent.type(findBox(), 'hidden')
+    expect(counter()).toHaveTextContent(/^1 of 1$/)
+    expect(screen.getByRole('button', { name: /Ran 1 command/ })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
+    expect(screen.getByText('the hidden word')).toBeVisible()
   })
 
   it('closes the find bar on Esc and returns to the composer', async () => {
@@ -1065,6 +1499,7 @@ describe('SessionConversation', () => {
         entries={[
           { kind: 'user', text: 'Thank you' },
           tool('Read', 'a.ts', null),
+          { ...tool('Bash', 'ls'), error: true } as ConversationEntry,
           { kind: 'user', text: '[Request interrupted by user]', stopped: true },
           { kind: 'compact', at: '2026-10-30T14:05:00', trigger: 'auto' },
           { kind: 'assistant', text: 'Sure' }
@@ -1073,12 +1508,12 @@ describe('SessionConversation', () => {
     )
     await findWord('you')
     expect(counter()).toHaveTextContent(/^1 of 1$/)
-    for (const word of ['claude', 'ran', 'compacted', 'input', 'output']) {
+    for (const word of ['claude', 'file', 'compacted', 'input', 'output', 'failed']) {
       await userEvent.clear(findBox())
       await userEvent.type(findBox(), word)
       expect(counter()).toHaveTextContent(/^No matches$/)
     }
-    await userEvent.click(screen.getByRole('button', { name: /Ran 1 tool/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Read 1 file/ }))
     expect(screen.queryByText('Input')).not.toBeInTheDocument()
   })
 
@@ -1437,6 +1872,29 @@ describe('SessionConversation commands and suggestion', () => {
     expect(screen.queryByText('Suggested · Tab')).not.toBeInTheDocument()
     await userEvent.clear(box())
     expect(box()).toHaveAttribute('placeholder', 'run the tests')
+  })
+
+  it('offers Use in the box on a phone instead of the pill, and leaves the Send row alone', async () => {
+    onPhone()
+    web.on = true
+    try {
+      vi.mocked(api.sessions.suggestion).mockResolvedValue('run the tests')
+      show(idle)
+      const use = await screen.findByRole('button', { name: 'Use suggestion' })
+      expect(screen.queryByText('Suggested · Tab')).toBeNull()
+      expect(box()).toHaveAccessibleDescription('Suggestion: run the tests.')
+      expect(use).toHaveClass('absolute')
+      expect(box()).toHaveClass('pr-20')
+      const row = screen.getByRole('button', { name: 'Send' }).parentElement!
+      expect(row).not.toContainElement(use)
+      await userEvent.click(use)
+      expect(box()).toHaveValue('run the tests')
+      expect(screen.queryByRole('button', { name: 'Use suggestion' })).toBeNull()
+      expect(box()).not.toHaveClass('pr-20')
+    } finally {
+      web.on = false
+      vi.unstubAllGlobals()
+    }
   })
 
   it('leaves Shift+Tab to move the focus, with a suggestion shown', async () => {

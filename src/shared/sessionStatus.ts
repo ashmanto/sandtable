@@ -21,8 +21,15 @@ export type SessionStatus = {
   background: BackgroundTask[]
 }
 
+/** Whether a limit window is reported and hasn't reset yet. */
+export const unexpired = (w: LimitWindow | null): w is LimitWindow => !!w && w.resetsAt > Date.now()
+
+/** Whether a percent, as shown rounded, has reached a threshold. */
+export const reached = (pct: number, at: number): boolean => Math.round(pct) >= at
 /** Context percent from which the meter warns. */
 export const CONTEXT_WARN = 80
+/** Whether a context percent, as shown rounded, has reached the warning threshold. */
+export const contextFull = (pct: number): boolean => reached(pct, CONTEXT_WARN)
 /** Rate-limit percent from which the meter warns. */
 export const LIMIT_WARN = 90
 /** The plan-limit percents a notification can be set to. */

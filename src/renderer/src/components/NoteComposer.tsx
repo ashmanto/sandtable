@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { cn, noDrag } from '@/lib/utils'
 import type { NoteProps } from '@/hooks/useStartNote'
 import { bare, enter, field } from './NewTicketComposer'
 
@@ -17,7 +17,7 @@ export function NoteComposer({
       aria-label="Start with note"
       className={cn(field, enter, 'text-left', className)}
       onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
+      {...noDrag}
       onSubmit={(e) => {
         e.preventDefault()
         start()

@@ -1,10 +1,16 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelUsage, Routine } from '../../../shared/types'
 import { adhoc, fakeSandtable, project } from '../test/fixtures'
 import { ProjectSidebar } from './ProjectSidebar'
+
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
 
 const other = { ...project, id: 'p2', name: 'Sandtable' }
 
@@ -174,6 +180,11 @@ describe('ProjectSidebar', () => {
     render(sidebar({ projects: [{ ...project, icon: '🦊' }, other] }))
     expect(screen.getByRole('button', { name: /sessions of Shop/ })).toHaveTextContent(/^🦊$/)
     expect(screen.getByRole('button', { name: /sessions of Sandtable/ })).toHaveTextContent(/^S$/)
+  })
+
+  it('shows More on a screen that has no hover', () => {
+    render(sidebar({ selectedId: null }))
+    expect(screen.getByRole('button', { name: 'More for Shop' })).toHaveClass('no-hover:w-5')
   })
 
   it('reaches the tile, the name, and More by Tab, and More back by Shift+Tab', async () => {
@@ -864,5 +875,78 @@ describe('ProjectSidebar', () => {
       )
     )
     expect(onOpenTicket).toHaveBeenCalledWith('p1', 'octo/shop#52')
+  })
+
+  describe('in a browser', () => {
+    beforeEach(() => {
+      web.on = true
+    })
+    afterEach(() => {
+      web.on = false
+    })
+
+    const row = (): HTMLElement => screen.getByRole('button', { name: 'Shop' })
+    const touch = (clientY: number): TouchEventInit => {
+      const at = [{ clientX: 10, clientY }] as unknown as Touch[]
+      return { touches: at, changedTouches: at }
+    }
+
+    it("doesn't take a swipe on a project as a drag", () => {
+      render(sidebar())
+      const at = (clientY: number): PointerEventInit => ({
+        button: 0,
+        isPrimary: true,
+        pointerType: 'touch',
+        clientX: 10,
+        clientY
+      })
+      fireEvent.pointerDown(row(), at(10))
+      fireEvent.pointerMove(row(), at(40))
+      expect(screen.queryByText(/Picked up/)).not.toBeInTheDocument()
+      fireEvent.pointerUp(row(), at(40))
+    })
+
+    it('picks a project up after a 250 ms press', () => {
+      render(sidebar())
+      vi.useFakeTimers()
+      try {
+        fireEvent.touchStart(row(), touch(10))
+        act(() => {
+          vi.advanceTimersByTime(250)
+        })
+        fireEvent.touchMove(row(), touch(40))
+        expect(screen.getByText('Picked up Shop.')).toBeInTheDocument()
+        fireEvent.touchEnd(row(), touch(40))
+        act(() => {
+          vi.advanceTimersByTime(50)
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("doesn't drag the row when a mouse press or a long press on its menu moves", async () => {
+      const onArrange = vi.fn()
+      render(sidebar({ onArrange }))
+      await userEvent.click(screen.getByRole('button', { name: 'More for Shop' }))
+      const item = screen.getByRole('menuitem', { name: 'Edit project' })
+      fireEvent.mouseDown(item, { button: 0, clientX: 10, clientY: 10 })
+      fireEvent.mouseMove(item, { clientX: 10, clientY: 40 })
+      expect(screen.queryByText(/Picked up/)).not.toBeInTheDocument()
+      fireEvent.mouseUp(item, { clientX: 10, clientY: 40 })
+      vi.useFakeTimers()
+      try {
+        fireEvent.touchStart(item, touch(10))
+        act(() => {
+          vi.advanceTimersByTime(300)
+        })
+        fireEvent.touchMove(item, touch(40))
+        expect(screen.queryByText(/Picked up/)).not.toBeInTheDocument()
+        fireEvent.touchEnd(item, touch(40))
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(onArrange).not.toHaveBeenCalled()
+    })
   })
 })

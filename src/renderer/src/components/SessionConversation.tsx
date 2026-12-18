@@ -1,15 +1,17 @@
-import { ChevronRight, Search, X } from 'lucide-react'
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Search, X } from 'lucide-react'
+import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { useActivity } from '@/hooks/useActivity'
 import { useFind } from '@/hooks/useFind'
 import { useFollowEnd } from '@/hooks/useFollowEnd'
 import { useLoad } from '@/hooks/useLoad'
+import { usePhone } from '@/hooks/usePhone'
 import type { useLiveConversation } from '@/hooks/useLiveConversation'
 import { useRun } from '@/hooks/useRun'
 import { runOf, spoken } from '@/lib/activity'
 import { type Queued, waiting } from '@/lib/queued'
+import { type Reply, rowsOf, type WorkEntry } from '@/lib/replies'
 import { useComposerDraft } from '@/lib/composerDrafts'
 import { useSessionView } from '@/lib/sessionView'
 import { cn, errorMessage, optionId, plural, textLink } from '@/lib/utils'
@@ -28,172 +30,26 @@ import { Composer, FollowScroller, Working } from './ChatParts'
 import { CommandPalette } from './CommandPalette'
 import { FindBar, type Mine, YourMessages } from './ConversationTools'
 import { QuestionCard } from './QuestionCard'
+import { CompactLine, SessionChips } from './SessionChips'
 import { Spinner } from './StepFlow'
-import { Loading, Message, Said } from './TabContent'
+import { Loading, Md, Message, Said } from './TabContent'
 import { Terminal } from './Terminal'
 import { Tip } from './Tip'
+import { Pre, WorkBar } from './WorkBar'
 
-type Tool = Extract<ConversationEntry, { kind: 'tool' }>
 const MB = 1024 * 1024
 const sizeOf = (bytes: number): string =>
   bytes < MB ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / MB).toFixed(1)} MB`
 
-const linked = (text: string): React.ReactNode[] =>
-  text.split(/(https?:\/\/\S+)/).map((part, i) =>
-    i % 2 ? (
-      <a
-        key={i}
-        href={part}
-        title={part}
-        target="_blank"
-        rel="noreferrer"
-        className="text-accent-bright underline underline-offset-2"
-      >
-        {part}
-      </a>
-    ) : (
-      part
-    )
-  )
-
-const Pre = ({
-  children,
-  className
-}: {
-  children: string
-  className?: string
-}): React.JSX.Element => (
-  <pre
-    className={cn(
-      'rounded-sm bg-surface-3 px-3 py-2 font-mono text-xs break-words whitespace-pre-wrap',
-      className
-    )}
-  >
-    {linked(children)}
-  </pre>
-)
-
-const lowered = (t: Tool): { label: string; body: string } => ({
-  label: `${t.name}\0${t.summary}\0${t.error ? 'error' : ''}`.toLowerCase(),
-  body: `${t.input}\0${t.output ?? ''}`.toLowerCase()
-})
-
-function Fold({
-  label,
-  reveal = false,
-  children
-}: {
-  label: React.ReactNode
-  reveal?: boolean
-  children: React.ReactNode
-}): React.JSX.Element {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button
-        aria-expanded={open}
-        className="highlight -mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1 text-left hover:bg-surface-3"
-        onClick={() => setOpen((o) => !o)}
-      >
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            'size-3.5 shrink-0 text-fg-3 transition-transform duration-150 ease-(--ease-out-quart) motion-reduce:transition-none',
-            open && 'rotate-90'
-          )}
-        />
-        {label}
-      </button>
-      {(open || reveal) && (
-        <div data-fold hidden={!open} className="contents">
-          {children}
-        </div>
-      )}
-    </>
-  )
-}
-
-function ToolRow({ entry, reveal }: { entry: Tool; reveal: boolean }): React.JSX.Element {
-  return (
-    <Fold
-      reveal={reveal}
-      label={
-        <>
-          <span className="font-mono">{entry.name}</span>
-          <span className="min-w-0 flex-1 truncate text-fg-2">{entry.summary}</span>
-          {entry.error && <span className="text-xs text-danger">Error</span>}
-        </>
-      }
-    >
-      <div className="flex flex-col gap-1 py-2 pl-5.5">
-        <p data-find-skip className="text-xs text-fg-3">
-          Input
-        </p>
-        <Pre>{entry.input}</Pre>
-        <p data-find-skip className="text-xs text-fg-3">
-          Output
-        </p>
-        {!entry.output ? (
-          <p data-find-skip className="text-fg-2">
-            No output
-          </p>
-        ) : (
-          <Pre>{entry.output}</Pre>
-        )}
-      </div>
-    </Fold>
-  )
-}
-
-function ToolGroup({
-  tools,
-  reveal,
-  reveals
-}: {
-  tools: Tool[]
-  reveal: boolean
-  reveals: boolean[]
-}): React.JSX.Element {
-  const last = tools[tools.length - 1]
-  return (
-    <Fold
-      reveal={reveal}
-      label={
-        <>
-          <span data-find-skip className="text-fg-3">
-            Ran {plural(tools.length, 'tool')}
-          </span>
-          <span className="min-w-0 flex-1 truncate font-mono text-fg-2">
-            {last.summary ? `${last.name} · ${last.summary}` : last.name}
-          </span>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-0.5 pt-1 pl-5.5">
-        {tools.map((t, i) => (
-          <ToolRow key={i} entry={t} reveal={reveals[i] ?? false} />
-        ))}
-      </div>
-    </Fold>
-  )
-}
-
 const stopped = (entry: ConversationEntry): boolean => entry.kind === 'user' && !!entry.stopped
 
-type Row =
-  | { at: number; entry: Exclude<ConversationEntry, Tool> }
-  | { at: number; tools: Tool[]; text: { label: string; body: string }[] }
-
-const rowsOf = (entries: ConversationEntry[]): Row[] =>
-  entries.reduce<Row[]>((rows, entry, at) => {
-    const prev = rows[rows.length - 1]
-    if (entry.kind !== 'tool') rows.push({ at, entry })
-    else if (prev && 'tools' in prev) {
-      prev.tools.push(entry)
-      prev.text.push(lowered(entry))
-    } else rows.push({ at, tools: [entry], text: [lowered(entry)] })
-    return rows
-  }, [])
+const lowered = (entry: WorkEntry): { label: string; body: string } =>
+  entry.kind === 'tool'
+    ? {
+        label: `${entry.name}\0${entry.summary}\0${entry.error ? 'error' : ''}`.toLowerCase(),
+        body: `${entry.input}\0${entry.output ?? ''}`.toLowerCase()
+      }
+    : { label: '', body: entry.text.toLowerCase() }
 
 function SentImages({
   sessionId,
@@ -305,22 +161,72 @@ function RoundBlock({
   )
 }
 
+const ReplyRow = memo(function ReplyRow({
+  reply,
+  working,
+  needle
+}: {
+  reply: Reply
+  working: boolean
+  needle: string
+}): React.JSX.Element {
+  const text = useMemo(
+    () => (needle ? reply.work.map(({ entry }) => lowered(entry)) : []),
+    [reply, needle]
+  )
+  return (
+    <>
+      <Said user={false} />
+      <div className="flex flex-col gap-3">
+        {reply.work.some(({ entry }) => entry.kind === 'tool') ? (
+          <WorkBar
+            reply={reply}
+            working={working}
+            reveal={!!needle && text.some((t) => `${t.label}\0${t.body}`.includes(needle))}
+            reveals={text.map((t) => !!needle && t.body.includes(needle))}
+          />
+        ) : (
+          reply.work.map(
+            ({ at, entry }) =>
+              entry.kind === 'assistant' && (
+                <Md key={at} copy className="readable">
+                  {entry.text}
+                </Md>
+              )
+          )
+        )}
+        {reply.answer && (
+          <Md copy className="readable">
+            {reply.answer.entry.text}
+          </Md>
+        )}
+      </div>
+    </>
+  )
+})
+
 function Entries({
   sessionId,
   entries,
   query,
   rounds,
+  ended,
   onOpenChanges,
   ref
 }: {
   sessionId: string
   entries: ConversationEntry[]
   query: string
+  ended: boolean
   rounds: (ReviewRound & { at: number })[]
   onOpenChanges?: () => void
   ref: React.Ref<HTMLOListElement>
 }): React.JSX.Element {
-  const rows = useMemo(() => rowsOf(entries), [entries])
+  const splits = rounds.map((r) => r.at).join()
+  const rows = useMemo(
+    () => rowsOf(entries, splits ? splits.split(',').map(Number) : [], ended),
+    [entries, splits, ended]
+  )
   const needle = query.toLowerCase()
   const blocks = (after: number, upTo: number): React.ReactNode =>
     rounds
@@ -341,11 +247,11 @@ function Entries({
                 'max-w-4/5 self-end rounded-card bg-card px-3 py-2'
             )}
           >
-            {'tools' in row ? (
-              <ToolGroup
-                tools={row.tools}
-                reveal={!!needle && row.text.some((t) => `${t.label}\0${t.body}`.includes(needle))}
-                reveals={row.text.map((t) => !!needle && t.body.includes(needle))}
+            {'reply' in row ? (
+              <ReplyRow
+                reply={row.reply}
+                working={i === rows.length - 1 && !ended}
+                needle={needle}
               />
             ) : stopped(row.entry) ? (
               <p data-find-skip className="text-xs text-fg-3">
@@ -371,9 +277,7 @@ function Entries({
                   <Pre className="rounded-none bg-transparent">{row.entry.output}</Pre>
                 )}
               </div>
-            ) : (
-              <Said user={false} copy text={row.entry.text} />
-            )}
+            ) : null}
           </li>
         </Fragment>
       ))}
@@ -433,6 +337,7 @@ export function SessionConversation({
   if (stopping && session.state !== 'running') setStopping(false)
   const live = isLive(session)
   const [view] = useSessionView()
+  const phone = usePhone()
   const talking = live && view === 'conversation'
   const [queued, setQueued] = useState<Queued[]>([])
   const shown = !live ? [] : entries ? waiting(queued, entries, start) : queued
@@ -518,13 +423,14 @@ export function SessionConversation({
   }, [open])
 
   useEffect(() => {
-    if (active && (sheet.current?.hasAttribute('inert') ?? true)) box.current?.focus()
-  }, [active])
+    if (!phone && active && (sheet.current?.hasAttribute('inert') ?? true)) box.current?.focus()
+  }, [active, phone])
 
   const carded = !!prompt
   useEffect(() => {
-    if (!carded && active && document.activeElement === document.body) box.current?.focus()
-  }, [carded, active])
+    if (!phone && !carded && active && document.activeElement === document.body)
+      box.current?.focus()
+  }, [carded, active, phone])
 
   useEffect(() => {
     if (open && drawer.typing) hide.current?.focus()
@@ -639,13 +545,191 @@ export function SessionConversation({
     deliver({ ...q, from: start + (entries?.length ?? 0), error: null })
     refocus()
   }
-  const time = session.state === 'running' && runOf(activity?.since ?? null, activity?.now ?? 0)
+  const compacting = session.compacting
+  const settled = session.state !== 'running' || !!compacting
+  const [settledLength, setSettledLength] = useState(-1)
+  const seen = start + (entries?.length ?? 0)
+  if (settled && entries && settledLength !== seen) setSettledLength(seen)
+  const time =
+    activity &&
+    (compacting
+      ? runOf(compacting, activity.now)
+      : session.state === 'running' && runOf(activity.since, activity.now))
   const latest = activity?.steps[0]
   const current =
     latest &&
     (!activity.since || (latest.at && Date.parse(latest.at) >= Date.parse(activity.since)))
       ? latest
       : undefined
+  const rounds = (session.reviewRounds ?? []).flatMap(({ at, ...r }) =>
+    at === undefined || at < start ? [] : [{ ...r, at: at - start }]
+  )
+  const working = (
+    <Working step={compacting ? undefined : current}>
+      {compacting ? 'Compacting the conversation…' : 'Claude is working…'}
+    </Working>
+  )
+  const ended = settled || seen === settledLength
+  const stepInBar = !ended && entries?.at(-1)?.kind === 'tool'
+
+  const above = (
+    <>
+      <FollowScroller
+        follower={follower}
+        away={away && !open}
+        onEnd={() => {
+          follow()
+          refocus()
+        }}
+        className={cn(open && !phone && 'pb-70')}
+      >
+        {head && (
+          <div
+            className={cn(
+              'mx-auto w-full max-w-180 px-8 pt-6',
+              phone && 'px-4',
+              findable && '@max-[800px]:pr-20'
+            )}
+          >
+            {head}
+          </div>
+        )}
+        {loadError ? (
+          <Message title="Couldn't load the conversation" text={loadError} />
+        ) : !entries ? (
+          <Loading label="Loading conversation" />
+        ) : missing ? (
+          <Message
+            title="Conversation not found"
+            text="Claude Code hasn't written this session's conversation, or its history was cleared."
+          />
+        ) : (
+          <div
+            className={cn(
+              'mx-auto flex w-full max-w-180 flex-col gap-5 px-8 py-6',
+              phone && 'px-4'
+            )}
+          >
+            {entries.length === 0 ? (
+              <Message title="No messages yet" text="The conversation is empty." />
+            ) : (
+              <Entries
+                ref={list}
+                sessionId={session.id}
+                entries={entries}
+                query={query ?? ''}
+                ended={ended}
+                rounds={rounds}
+                onOpenChanges={onOpenChanges}
+              />
+            )}
+            <p aria-live="polite" data-find-skip className="sr-only">
+              {newestRound &&
+                (newestRound.endedAt
+                  ? outcome(newestRound)
+                  : `Automatic review round ${newestRound.round} of ${AUTO_REVIEW_ROUNDS} started.`)}
+            </p>
+            {prompt && (
+              <QuestionCard
+                key={JSON.stringify(prompt)}
+                sessionId={session.id}
+                prompt={prompt}
+                onTerminal={() =>
+                  setDrawer((d) => ({ ...d, open: true, mine: true, typing: false }))
+                }
+                onAnswered={() => setAnswers((n) => n + 1)}
+              />
+            )}
+            {session.state === 'running' && !asking && (
+              <div className="flex items-center gap-2">
+                <div className={stepInBar ? 'sr-only' : 'contents'}>{working}</div>
+                {time && (
+                  <>
+                    <span aria-hidden className="text-fg-3 tabular-nums">
+                      {time.short}
+                    </span>
+                    <span className="sr-only">{spoken(time)}</span>
+                  </>
+                )}
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={stopping}
+                  onClick={() => {
+                    setStopping(true)
+                    void run(() => window.sandtable.sessions.interrupt(session.id))
+                  }}
+                >
+                  Stop
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </FollowScroller>
+      {findable &&
+        (query === null ? (
+          <div className="absolute top-2 right-4 z-10 flex gap-0.5 rounded-full bg-panel p-0.5 ring-1 ring-line">
+            <Tip label="Find in conversation" shortcut="⌘F">
+              <Button
+                ref={findButton}
+                size="icon-xs"
+                variant="ghost"
+                className="text-fg-3"
+                onClick={() => setQuery('')}
+              >
+                <Search />
+              </Button>
+            </Tip>
+            {mine.length > 0 && <YourMessages mine={mine} list={list} scroller={scroller} />}
+          </div>
+        ) : (
+          <FindBar
+            inputRef={findBox}
+            query={query}
+            found={found}
+            onQuery={setQuery}
+            onStep={step}
+            onClose={closeFind}
+          />
+        ))}
+    </>
+  )
+  const terminal = live && (
+    <section
+      ref={sheet}
+      aria-label="Terminal"
+      inert={!open}
+      className={cn(
+        'absolute z-10 flex flex-col overflow-hidden bg-surface transition-transform duration-250 ease-(--ease-drawer) motion-reduce:transition-none',
+        phone
+          ? ['inset-0', !open && 'translate-y-full']
+          : [
+              'inset-x-4 bottom-0 h-70 rounded-t-card shadow-card ring-1 ring-line-2',
+              !open && 'translate-y-[calc(100%+8px)]'
+            ]
+      )}
+    >
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-2 pl-3.5 text-xs text-fg-3">
+        <span className={cn('flex-1', asking && 'text-amber')}>
+          {asking ? 'Claude is asking you something' : 'Terminal'}
+        </span>
+        <Button
+          ref={hide}
+          size="xs"
+          variant="ghost"
+          onClick={() => setDrawer((d) => ({ ...d, open: false }))}
+        >
+          Hide
+        </Button>
+      </div>
+      <Terminal
+        key={`${session.id}-${!!session.remoteControl}`}
+        sessionId={session.id}
+        active={open && active && !drawer.typing}
+      />
+    </section>
+  )
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -668,126 +752,20 @@ export function SessionConversation({
         </div>
       ) : (
         <div className="@container relative flex min-w-0 flex-1 flex-col overflow-hidden">
-          <FollowScroller
-            follower={follower}
-            away={away && !open}
-            onEnd={() => {
-              follow()
-              refocus()
-            }}
-            className={cn(open && 'pb-70')}
-          >
-            {head && (
-              <div
-                className={cn(
-                  'mx-auto w-full max-w-180 px-8 pt-6',
-                  findable && '@max-[800px]:pr-20'
-                )}
-              >
-                {head}
-              </div>
-            )}
-            {loadError ? (
-              <Message title="Couldn't load the conversation" text={loadError} />
-            ) : !entries ? (
-              <Loading label="Loading conversation" />
-            ) : missing ? (
-              <Message
-                title="Conversation not found"
-                text="Claude Code hasn't written this session's conversation, or its history was cleared."
-              />
-            ) : (
-              <div className="mx-auto flex w-full max-w-180 flex-col gap-5 px-8 py-6">
-                {entries.length === 0 ? (
-                  <Message title="No messages yet" text="The conversation is empty." />
-                ) : (
-                  <Entries
-                    ref={list}
-                    sessionId={session.id}
-                    entries={entries}
-                    query={query ?? ''}
-                    rounds={(session.reviewRounds ?? []).flatMap(({ at, ...r }) =>
-                      at === undefined || at < start ? [] : [{ ...r, at: at - start }]
-                    )}
-                    onOpenChanges={onOpenChanges}
-                  />
-                )}
-                <p aria-live="polite" data-find-skip className="sr-only">
-                  {newestRound &&
-                    (newestRound.endedAt
-                      ? outcome(newestRound)
-                      : `Automatic review round ${newestRound.round} of ${AUTO_REVIEW_ROUNDS} started.`)}
-                </p>
-                {prompt && (
-                  <QuestionCard
-                    key={JSON.stringify(prompt)}
-                    sessionId={session.id}
-                    prompt={prompt}
-                    onTerminal={() =>
-                      setDrawer((d) => ({ ...d, open: true, mine: true, typing: false }))
-                    }
-                    onAnswered={() => setAnswers((n) => n + 1)}
-                  />
-                )}
-                {session.state === 'running' && !asking && (
-                  <div className="flex items-center gap-2">
-                    <Working step={current}>Claude is working…</Working>
-                    {time && (
-                      <>
-                        <span aria-hidden className="text-fg-3 tabular-nums">
-                          {time.short}
-                        </span>
-                        <span className="sr-only">{spoken(time)}</span>
-                      </>
-                    )}
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      disabled={stopping}
-                      onClick={() => {
-                        setStopping(true)
-                        void run(() => window.sandtable.sessions.interrupt(session.id))
-                      }}
-                    >
-                      Stop
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </FollowScroller>
-          {findable &&
-            (query === null ? (
-              <div className="absolute top-2 right-4 z-10 flex gap-0.5 rounded-full bg-panel p-0.5 ring-1 ring-line">
-                <Tip label="Find in conversation" shortcut="⌘F">
-                  <Button
-                    ref={findButton}
-                    size="icon-xs"
-                    variant="ghost"
-                    className="text-fg-3"
-                    onClick={() => setQuery('')}
-                  >
-                    <Search />
-                  </Button>
-                </Tip>
-                {mine.length > 0 && <YourMessages mine={mine} list={list} scroller={scroller} />}
-              </div>
-            ) : (
-              <FindBar
-                inputRef={findBox}
-                query={query}
-                found={found}
-                onQuery={setQuery}
-                onStep={step}
-                onClose={closeFind}
-              />
-            ))}
+          {phone ? (
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+              {above}
+              {terminal}
+            </div>
+          ) : (
+            above
+          )}
           {(refused ?? error) && (
             <p role="alert" className="bg-danger-soft px-4 py-1.5 text-xs text-danger">
               {refused ?? error}
             </p>
           )}
-          <div className="px-8 pt-2 pb-4">
+          <div className={phone ? 'px-3 pt-2 pb-2' : 'px-8 pt-2 pb-4'}>
             <div className="mx-auto w-full max-w-180">
               <p aria-live="polite" className="sr-only">
                 {queued.length > 0 && `${plural(queued.length, 'message')} waiting for Claude`}
@@ -844,6 +822,7 @@ export function SessionConversation({
                   ))}
                 </ul>
               )}
+              {live && <CompactLine session={session} entries={entries ?? []} />}
               {live ? (
                 <Composer
                   value={text}
@@ -861,6 +840,7 @@ export function SessionConversation({
                   onKey={onKey}
                   box={{
                     role: 'combobox',
+                    className: cn(phone && suggestion && 'pr-20'),
                     'aria-describedby': suggestion ? hintId : undefined,
                     'aria-expanded': palette && !!matches?.length,
                     'aria-autocomplete': 'list',
@@ -869,7 +849,7 @@ export function SessionConversation({
                       palette && matches?.length ? optionId(paletteId, at) : undefined
                   }}
                   overlay={
-                    palette && (
+                    palette ? (
                       <CommandPalette
                         id={paletteId}
                         query={slash}
@@ -879,6 +859,19 @@ export function SessionConversation({
                         onHover={setPicked}
                         onPick={fill}
                       />
+                    ) : (
+                      phone &&
+                      suggestion && (
+                        <Button
+                          variant="outline"
+                          size="lg"
+                          aria-label="Use suggestion"
+                          className="absolute top-1.5 right-1.5"
+                          onClick={() => setText(suggestion)}
+                        >
+                          Use
+                        </Button>
+                      )
                     )
                   }
                   onSend={send}
@@ -925,7 +918,12 @@ export function SessionConversation({
                   >
                     Terminal
                   </Button>
-                  {suggestion && (
+                  <SessionChips
+                    session={session}
+                    permissionMode={conversation.facts.permissionMode}
+                    phone={phone}
+                  />
+                  {suggestion && !phone && (
                     <span
                       aria-hidden
                       className="inline-flex h-4.5 items-center rounded-full bg-neutral-soft px-1.75 text-xs text-fg-3"
@@ -934,7 +932,8 @@ export function SessionConversation({
                     </span>
                   )}
                   <p id={hintId} aria-live="polite" className="sr-only">
-                    {suggestion && `Suggestion: ${suggestion}. Press Tab to use it.`}
+                    {suggestion &&
+                      `Suggestion: ${suggestion}.${phone ? '' : ' Press Tab to use it.'}`}
                   </p>
                 </Composer>
               ) : (
@@ -942,36 +941,7 @@ export function SessionConversation({
               )}
             </div>
           </div>
-          {live && (
-            <section
-              ref={sheet}
-              aria-label="Terminal"
-              inert={!open}
-              className={cn(
-                'absolute inset-x-4 bottom-0 z-10 flex h-70 flex-col overflow-hidden rounded-t-card bg-surface shadow-card ring-1 ring-line-2 transition-transform duration-250 ease-(--ease-drawer) motion-reduce:transition-none',
-                !open && 'translate-y-[calc(100%+8px)]'
-              )}
-            >
-              <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-2 pl-3.5 text-xs text-fg-3">
-                <span className={cn('flex-1', asking && 'text-amber')}>
-                  {asking ? 'Claude is asking you something' : 'Terminal'}
-                </span>
-                <Button
-                  ref={hide}
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setDrawer((d) => ({ ...d, open: false }))}
-                >
-                  Hide
-                </Button>
-              </div>
-              <Terminal
-                key={`${session.id}-${!!session.remoteControl}`}
-                sessionId={session.id}
-                active={open && active && !drawer.typing}
-              />
-            </section>
-          )}
+          {!phone && terminal}
         </div>
       )}
       {panel}

@@ -2,6 +2,9 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
+import { usePhone } from '@/hooks/usePhone'
+
+const PHONE_ROWS = '[&_[role^=menuitem]]:min-h-11'
 
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
@@ -25,6 +28,7 @@ function DropdownMenuContent({
         sideOffset={sideOffset}
         className={cn(
           'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-card bg-popover p-1 text-popover-foreground shadow-lg',
+          usePhone() && PHONE_ROWS,
           className
         )}
         {...props}
@@ -169,6 +173,7 @@ function DropdownMenuSubContent({
         data-slot="dropdown-menu-sub-content"
         className={cn(
           'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-card bg-popover p-1 text-popover-foreground shadow-lg',
+          usePhone() && PHONE_ROWS,
           className
         )}
         {...props}

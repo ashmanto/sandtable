@@ -6,13 +6,15 @@ import {
   Menu,
   Notification,
   nativeTheme,
+  powerMonitor,
   powerSaveBlocker,
   safeStorage,
   screen,
   session
 } from 'electron'
 import { sidebarWidth, type PushArgs, type PushChannel, type WindowFrame } from '../shared/api'
-import type { LastView, Theme } from '../shared/types'
+import type { ComposerDraft, LastView, Theme } from '../shared/types'
+import { randomBytes } from 'crypto'
 import { url as inspectorUrl } from 'inspector'
 import { homedir } from 'os'
 import { join } from 'path'
@@ -51,7 +53,7 @@ import { fetchTicketDetails } from './github/ticketDetails'
 import { failedLog, fetchPullRequests } from './github/pullRequest'
 import { autoMerge, mergePullRequest } from './github/autoMerge'
 import { postComment } from './github/comments'
-import { registerIpc, reloadAfterCrash } from './ipc'
+import { registerIpc, reloadAfterCrash, viewerHandlers } from './ipc'
 import { createDockBadge } from './dockBadge'
 import { createDrafts } from './drafts'
 import { createKeepAwake } from './keepAwake'
@@ -63,6 +65,7 @@ import {
   countNeedsYou,
   readAsking,
   readBackground,
+  readCompacting,
   readLastState,
   watchEvents
 } from './sessions/hookEvents'
@@ -81,11 +84,17 @@ import {
 import { quitAfter } from './quit'
 import { createStore, serial } from './store'
 import { createSyncCache } from './syncCache'
-import { createTerminals } from './terminal'
+import { DESK_VIEWER } from './sync'
+import { createPhoneAuth } from './phone/auth'
+import { createPhonePush } from './phone/push'
+import { createPhoneServer } from './phone/server'
+import { phoneAccess } from './phone/tailscale'
+import { createTerminals, type Terminals } from './terminal'
 import {
   loadSettings,
   limitAlerts,
   notificationOptions,
+  phoneNotified,
   pickerStart,
   saveSettings
 } from './settings'
@@ -96,8 +105,12 @@ let win: BrowserWindow | null = null
 let pendingOpen: LastView | 'settings' | null = null
 let rendererStarted = false
 let lastCrashReload = -Infinity
-const send = <C extends PushChannel>(channel: C, ...args: PushArgs<C>): void =>
+let phone: ReturnType<typeof createPhoneServer> | undefined
+let access: ReturnType<typeof phoneAccess> | undefined
+const send = <C extends PushChannel>(channel: C, ...args: PushArgs<C>): void => {
   win?.webContents.send(channel, ...args)
+  if (channel !== 'terminal.onData') phone?.push(channel, ...args)
+}
 const notifications = new Set<Notification>()
 const dockBadge = createDockBadge((text) => app.dock?.setBadge(text))
 app.on('did-become-active', () => dockBadge.setActive(true))
@@ -224,12 +237,14 @@ async function start(): Promise<void> {
   const toolsPath = process.env.SANDTABLE_TOOLS_PATH ?? process.env.PATH ?? ''
   const tools = await findTools(toolsPath)
 
-  const terminals = createTerminals({
-    tmuxBin: tools.paths.tmux ?? 'tmux',
-    session: (id) => orch.session(id),
-    send: (id, data) => send('terminal.onData', id, data),
-    spawn
-  })
+  const newTerminals = (toRenderer: (id: string, data: string) => void): Terminals =>
+    createTerminals({
+      tmuxBin: tools.paths.tmux ?? 'tmux',
+      session: (id) => orch.session(id),
+      send: toRenderer,
+      spawn
+    })
+  const terminals = newTerminals((id, data) => send('terminal.onData', id, data))
   const dataDir = app.getPath('userData')
   const windowState = createWindowState(join(dataDir, 'window-state.json'))
   await windowState.load()
@@ -238,8 +253,7 @@ async function start(): Promise<void> {
     createWindow(windowState, () => {
       rendererStarted = false
       terminals.closeAll()
-      orch.unwatchAll()
-      orch.watch(null, false)
+      desk.release()
       sessionsChanged()
     })
 
@@ -249,6 +263,7 @@ async function start(): Promise<void> {
   let notifyPrefs = settings.notifications
   let remoteControl = settings.remoteControl
   let lastFolder = settings.lastFolder
+  let phoneSetting = settings.phone
   const openNotificationSettings = (): Promise<void> =>
     shell.openExternal(
       'x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.ashmanto.sandtable'
@@ -266,12 +281,22 @@ async function start(): Promise<void> {
       keepAwake: keepAwake.enabled(),
       notifications: notifyPrefs,
       remoteControl,
-      lastFolder
+      lastFolder,
+      phone: phoneSetting
     }
     writeSettings(() => saveSettings(settingsFile, current)).catch((err) =>
       dialog.showErrorBox(`Sandtable could not save ${name}`, (err as Error).message)
     )
   }
+  const phonePush = createPhonePush({
+    setting: () => phoneSetting,
+    save: (setting) => {
+      phoneSetting = setting
+      saveSetting("the phones' notifications")
+    },
+    subject: () => access?.hosts().map((host) => `https://${host}`)[0],
+    fetch
+  })
   const setTheme = (theme: Theme): void => {
     nativeTheme.themeSource = theme
     saveSetting('the appearance')
@@ -412,17 +437,33 @@ async function start(): Promise<void> {
       print: (cwd, args, env, timeoutMs, live) =>
         runStoppable(claudeBin, args, env && { ...process.env, ...env }, timeoutMs, cwd, live)
     },
-    events: { watchEvents, readLastState, readAsking, readBackground, countNeedsYou },
+    events: {
+      watchEvents,
+      readLastState,
+      readAsking,
+      readCompacting,
+      readBackground,
+      countNeedsYou
+    },
     remoteControl: () => remoteControl,
-    notify: (title, body, onClick) => {
-      const options = notificationOptions(notifyPrefs, BrowserWindow.getFocusedWindow() !== null)
-      if (options) showNotification(title, body, options, onClick)
+    notify: (title, body, view) => {
+      const focused = BrowserWindow.getFocusedWindow() !== null
+      const options = notificationOptions(notifyPrefs, focused)
+      if (options) showNotification(title, body, options, view)
+      const active = powerMonitor.getSystemIdleState(120) === 'active'
+      if (phoneNotified(notifyPrefs, focused, active)) void phonePush.send(title, body, view)
     },
     draft: drafts.get,
     dataDir,
     claudeDir,
     claudeDirSet: process.env.CLAUDE_CONFIG_DIR !== undefined
   })
+  const saveDraft = (key: string, patch: Partial<ComposerDraft>, viewer: string): void => {
+    drafts.save(key, patch)
+    if (viewer !== DESK_VIEWER) win?.webContents.send('app.onDraft', key, patch)
+    phone?.pushExcept(viewer, 'app.onDraft', key, patch)
+  }
+  const desk = viewerHandlers({ orch, saveDraft }, DESK_VIEWER)
   const sessionsChanged = (): void => {
     keepAwake.update()
     const count = orch.needsYouCount()
@@ -439,15 +480,18 @@ async function start(): Promise<void> {
   const limitsSent = new Map<string, number>()
   orch.onStatus((sessionId, status, account) => {
     send('sessions.onStatus', sessionId, status)
-    for (const a of limitAlerts(status, notifyPrefs, limitsSent, new Date(), account))
-      showNotification(a.title, a.body, { silent: a.silent }, () => {})
+    for (const a of limitAlerts(status, notifyPrefs, limitsSent, new Date(), account)) {
+      showNotification(a.title, a.body, { silent: a.silent })
+      void phonePush.send(a.title, a.body)
+    }
   })
   function showNotification(
     title: string,
     body: string,
     options: { silent: boolean },
-    onClick: () => void
+    view?: LastView
   ): void {
+    const onClick = (): void => void (view && openView(view))
     const n = new Notification({ title, body, ...options })
     notifications.add(n)
     n.on('click', () => {
@@ -485,10 +529,11 @@ async function start(): Promise<void> {
     send('tickets.onChatSteps', projectId, ticketKey, steps)
   )
   orch.onRoutineChatSteps((runId, steps) => send('routines.onChatSteps', runId, steps))
-  orch.onOpen((view) => {
+  function openView(view: LastView): void {
     if (!rendererStarted) pendingOpen = view
     send('app.onOpen', view)
-  })
+  }
+  orch.onOpen(openView)
   app.on(
     'before-quit',
     quitAfter(
@@ -498,7 +543,8 @@ async function start(): Promise<void> {
           orch.flush(),
           windowState.flush(),
           writeSettings.flush(),
-          drafts.flush()
+          drafts.flush(),
+          Promise.race([access?.stop(), new Promise((resolve) => setTimeout(resolve, 2000))])
         ])
       },
       () => app.quit()
@@ -537,9 +583,19 @@ async function start(): Promise<void> {
     const res = await (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options))
     return res.canceled ? null : (res.filePaths[0] ?? null)
   }
-  registerIpc({
+  const phoneAuth = createPhoneAuth({
+    devices: () => phoneSetting.devices,
+    save: (devices) => {
+      phoneSetting = { ...phoneSetting, devices }
+      saveSetting('the paired phones')
+    },
+    now: () => new Date(),
+    random: randomBytes
+  })
+  const handlers = registerIpc({
     orch,
     terminals,
+    viewer: desk.handlers,
     ready,
     app: {
       'projects.pickFolder': pickFolder,
@@ -604,9 +660,51 @@ async function start(): Promise<void> {
       'app.setSidebarWidth': (width) =>
         void windowState.update({ sidebarWidth: sidebarWidth(width) }),
       'app.draft': drafts.get,
-      'app.saveDraft': drafts.save
+      'phone.newCode': phoneAuth.newCode,
+      'phone.devices': () => phoneSetting.devices.map(({ hash: _, push: __, ...device }) => device),
+      'phone.removeDevice': (id) => {
+        phoneAuth.remove(id)
+        phone?.dropDevice(id)
+      },
+      'phone.status': () => access!.status(),
+      'phone.setOn': (on) => access!.setOn(on),
+      'phone.pushKey': phonePush.publicKey,
+      'phone.subscribe': () => {
+        throw new Error('This works only on your phone.')
+      }
     }
   })
+  phone = createPhoneServer({
+    ...handlers,
+    ready,
+    rendererDir: join(__dirname, '../renderer'),
+    newTerminals,
+    auth: phoneAuth,
+    hosts: () => access?.hosts() ?? [],
+    subscribe: phonePush.subscribe,
+    viewer: (id) => viewerHandlers({ orch, saveDraft }, id)
+  })
+  access = phoneAccess({
+    server: phone,
+    run: (file, args) => run(file, args, { ...process.env, PATH: toolsPath }, 10_000),
+    bins: [
+      'tailscale',
+      ...(process.env.SANDTABLE_TOOLS_PATH
+        ? []
+        : ['/Applications/Tailscale.app/Contents/MacOS/Tailscale'])
+    ],
+    on: () => phoneSetting.on,
+    save: (on) => {
+      phoneSetting = { ...phoneSetting, on }
+      saveSetting('Phone access')
+    },
+    served: () => phoneSetting.served === true,
+    saveServed: (served) => {
+      phoneSetting = { ...phoneSetting, served }
+      saveSetting('Phone access')
+    }
+  })
+  access.start().catch((err) => console.error('Sandtable could not turn on Phone access', err))
   openWindow()
 }
 

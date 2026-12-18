@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { usePhone } from '@/hooks/usePhone'
 import { ViewHeader } from './ViewHeader'
 
 /** A 12 px spinner that stands still with reduced motion. */
@@ -69,6 +70,7 @@ export function StepFlow({
   footer: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
+  const phone = usePhone()
   return (
     <div className="flex min-w-0 flex-1 animate-in flex-col duration-200 ease-(--ease-out-cubic) fade-in">
       <ViewHeader>
@@ -77,12 +79,18 @@ export function StepFlow({
           Step {step + 1} of {steps.length}
         </span>
       </ViewHeader>
-      <div className="flex min-h-0 flex-1">
-        <ol aria-label="Steps" className="flex w-55 shrink-0 flex-col gap-0.5 border-r px-2 py-4">
+      <div className={cn('flex min-h-0 flex-1', phone && 'flex-col')}>
+        <ol
+          aria-label="Steps"
+          className={cn(
+            'flex shrink-0 gap-0.5 px-2',
+            phone ? 'overflow-x-auto border-b py-2' : 'w-55 flex-col border-r py-4'
+          )}
+        >
           {steps.map((s, i) => {
             const current = i === step
             return (
-              <li key={s.title}>
+              <li key={s.title} className="shrink-0">
                 <button
                   type="button"
                   disabled={!current && !s.open}
@@ -107,6 +115,7 @@ export function StepFlow({
                     <span
                       className={cn(
                         'block truncate text-xs',
+                        phone && 'sr-only',
                         !s.reached ? 'text-fg-3' : s.problem ? 'text-danger' : 'text-fg-2'
                       )}
                     >
@@ -123,7 +132,8 @@ export function StepFlow({
             <div
               key={step}
               className={cn(
-                'max-w-150 px-10 py-8',
+                'max-w-150',
+                phone ? 'px-4 py-5' : 'px-10 py-8',
                 dir && 'animate-in duration-200 ease-(--ease-out-cubic) fade-in',
                 dir === 'fwd' && 'slide-in-from-right-2 motion-reduce:slide-in-from-right-0',
                 dir === 'back' && 'slide-in-from-left-2 motion-reduce:slide-in-from-left-0'
@@ -132,7 +142,7 @@ export function StepFlow({
               {children}
             </div>
           </div>
-          <footer className="border-t px-10 py-3">
+          <footer className={cn('border-t py-3', phone ? 'px-4' : 'px-10')}>
             <div className="flex max-w-130 items-center gap-2">
               {step > 0 && (
                 <Button variant="ghost" size="lg" onClick={() => onGo(step - 1)}>

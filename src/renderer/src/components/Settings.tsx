@@ -16,10 +16,13 @@ import { Switch } from '@/components/ui/switch'
 import { useSetting } from '@/hooks/useSetting'
 import { useRun } from '@/hooks/useRun'
 import { cn, home } from '@/lib/utils'
+import { isWeb } from '@/lib/webTransport'
 import { LeftoverList } from './LeftoverList'
 import { CommandBox } from './SetupGuide'
 import { Problem } from './StepFlow'
 import { SettingSwitch } from './SettingSwitch'
+import { card, Row } from './SettingRow'
+import { PhoneAccess } from './PhoneAccess'
 import { Segmented } from './Segmented'
 import { BackView } from './ViewHeader'
 
@@ -28,34 +31,6 @@ const themes: [Theme, string][] = [
   ['light', 'Light'],
   ['dark', 'Dark']
 ]
-
-const card = 'flex items-center gap-4 rounded-card bg-card p-4'
-
-function Row({
-  id,
-  label,
-  help,
-  children
-}: {
-  id: string
-  label: string
-  help?: React.ReactNode
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div className={card}>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <label htmlFor={id}>{label}</label>
-        {help && (
-          <span id={`${id}-help`} className="text-xs text-fg-2">
-            {help}
-          </span>
-        )}
-      </span>
-      {children}
-    </div>
-  )
-}
 
 const SIGNED_IN = { true: 'Signed in', false: 'Not signed in', null: "Can't check" }
 
@@ -290,18 +265,20 @@ function Notifications(): React.JSX.Element {
           </Select>
         )}
       </Row>
-      <div className={card}>
-        <span className="min-w-0 flex-1 text-fg-2">
-          Banners, alerts, and the lock screen are set in macOS.
-        </span>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void run(window.sandtable.app.openNotificationSettings)}
-        >
-          Open Notification Settings
-        </Button>
-      </div>
+      {!isWeb() && (
+        <div className={card}>
+          <span className="min-w-0 flex-1 text-fg-2">
+            Banners, alerts, and the lock screen are set in macOS.
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void run(window.sandtable.app.openNotificationSettings)}
+          >
+            Open Notification Settings
+          </Button>
+        </div>
+      )}
       {error && <Problem title={error} />}
     </>
   )
@@ -313,25 +290,27 @@ export function Settings({ onBack }: { onBack: () => void }): React.JSX.Element 
   return (
     <BackView title="Settings" onBack={onBack}>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <section className="m-6 flex max-w-130 flex-col gap-2">
-          <h2 id="appearance" className="font-medium">
-            Appearance
-          </h2>
-          <div className={card}>
-            <span className="min-w-0 flex-1 text-fg-2">
-              <b className="font-medium">System</b> follows macOS.
-            </span>
-            {theme && (
-              <Segmented
-                options={themes}
-                value={theme}
-                onChange={setTheme}
-                aria-labelledby="appearance"
-                className="w-56"
-              />
-            )}
-          </div>
-        </section>
+        {!isWeb() && (
+          <section className="m-6 flex max-w-130 flex-col gap-2">
+            <h2 id="appearance" className="font-medium">
+              Appearance
+            </h2>
+            <div className={card}>
+              <span className="min-w-0 flex-1 text-fg-2">
+                <b className="font-medium">System</b> follows macOS.
+              </span>
+              {theme && (
+                <Segmented
+                  options={themes}
+                  value={theme}
+                  onChange={setTheme}
+                  aria-labelledby="appearance"
+                  className="w-56"
+                />
+              )}
+            </div>
+          </section>
+        )}
         <section className="m-6 flex max-w-130 flex-col gap-2">
           <h2 className="font-medium">Sleep</h2>
           <Row
@@ -373,6 +352,10 @@ export function Settings({ onBack }: { onBack: () => void }): React.JSX.Element 
         <section className="m-6 flex max-w-130 flex-col gap-2">
           <h2 className="font-medium">Notifications</h2>
           <Notifications />
+        </section>
+        <section className="m-6 flex max-w-130 flex-col gap-2">
+          <h2 className="font-medium">Phone access</h2>
+          <PhoneAccess />
         </section>
       </div>
     </BackView>

@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useStartModel } from '@/hooks/startFlow'
-import { cn, stop } from '@/lib/utils'
+import { cn, noDrag, stop } from '@/lib/utils'
 import { MODEL_CHOICES, modelLabel, type Model, type Project } from '../../../shared/types'
 
 /** A session's model, read as "Model: Opus"; nothing for the account default. */
@@ -21,6 +21,10 @@ export function ModelName({ model }: { model: Model | undefined }): React.JSX.El
     </span>
   )
 }
+
+/** A chip's pill: the model chip beside Start and the composer's session chips. */
+export const pill =
+  'highlight inline-flex shrink-0 items-center rounded-full bg-fg/5 px-2 text-xs text-fg-2 outline-none hover:bg-fg/8 hover:text-fg focus-ring disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-fg/8'
 
 /** The chip beside Start that shows the model the ticket's session will run, with a menu to change it. */
 export function ModelChip({
@@ -41,10 +45,7 @@ export function ModelChip({
         disabled={disabled}
         aria-label={`Model: ${modelLabel(model)}`}
         onClick={stop}
-        className={cn(
-          'highlight inline-flex shrink-0 items-center gap-0.5 rounded-full bg-fg/5 px-2 text-xs text-fg-2 outline-none hover:bg-fg/8 hover:text-fg focus-ring disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-fg/8',
-          className
-        )}
+        className={cn(pill, 'gap-0.5', className)}
       >
         {modelLabel(model)}
         <ChevronDown aria-hidden className="size-3" />
@@ -53,7 +54,7 @@ export function ModelChip({
         align="start"
         className="w-48"
         onClick={stop}
-        onPointerDown={stop}
+        {...noDrag}
         onKeyDown={stop}
       >
         <DropdownMenuLabel className="pl-8 text-xs text-fg-3">

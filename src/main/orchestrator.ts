@@ -14,6 +14,7 @@ import type {
   Chat,
   ConversationChunk,
   ConversationEntry,
+  Effort,
   Finding,
   ComposerDraft,
   PullRequestState,
@@ -21,6 +22,7 @@ import type {
   LastView,
   LinearTeam,
   LinearWorkspace,
+  Model,
   ModelUsage,
   Overlap,
   Project,
@@ -250,15 +252,21 @@ export type OrchestratorDeps = {
   events: {
     watchEvents(
       dir: string,
-      onChange: (sessionId: string, state: SessionState | null, asking: boolean) => void,
+      onChange: (
+        sessionId: string,
+        state: SessionState | null,
+        asking: boolean,
+        compacting: boolean
+      ) => void,
       ids: { seed: string[]; live: () => string[] }
     ): () => void
     readLastState(file: string): Promise<SessionState | null>
     readAsking(file: string): Promise<boolean>
+    readCompacting(file: string): Promise<boolean>
     readBackground(file: string): Promise<BackgroundTask[]>
     countNeedsYou(file: string): Promise<number>
   }
-  notify: (title: string, body: string, onClick: () => void) => void
+  notify: (title: string, body: string, view: LastView) => void
   draft: (key: string) => Promise<ComposerDraft | null>
   remoteControl(): boolean
   dataDir: string
@@ -268,7 +276,14 @@ export type OrchestratorDeps = {
 }
 
 /** The main-process operations behind `window.sandtable`. */
-export type Orchestrator = Omit<ChannelMethods, 'activity' | 'liveUsage' | 'setupProgress'> & {
+export type Orchestrator = Omit<
+  ChannelMethods,
+  'activity' | 'liveUsage' | 'setupProgress' | 'watch'
+> & {
+  /** Records the board `viewer`, the Mac's window unless named, has open and whether it shows. */
+  watch(projectId: string | null, visible: boolean, viewer?: string): void
+  /** Forgets a viewer that went away. */
+  unwatch(viewer: string): void
   reconnect(tmuxAvailable?: boolean): Promise<void>
   watchTmux(): Promise<void>
   stop(): void
@@ -283,8 +298,6 @@ export type Orchestrator = Omit<ChannelMethods, 'activity' | 'liveUsage' | 'setu
   /** Each status-line update, with the account the session runs as, named '' when it's no longer added. */
   onStatus(cb: (sessionId: string, status: SessionStatus, account: Account) => void): () => void
   onConversation(cb: (sessionId: string, chunk: ConversationChunk) => void): () => void
-  /** Closes every conversation watch, for when the renderer that held them is gone. */
-  unwatchAll(): void
   activity(sessionId: string): Activity | null
   onLiveUsage(cb: (usage: Record<string, ModelUsage[]>) => void): () => void
   liveUsage(): Record<string, ModelUsage[]>
@@ -551,6 +564,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     if (asking) s.asking = true
     else delete s.asking
   }
+  const setCompacting = (s: SessionRecord, on: boolean): void => {
+    if (!on) delete s.compacting
+    else s.compacting ??= now().toISOString()
+  }
 
   const shownTicketKeys = (): Map<string, Set<string> | null> =>
     new Map(
@@ -594,11 +611,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       (s.capped && 'Reached its token cap') ||
       (s.state === 'apiError' && ['API error', s.stop?.message].filter(Boolean).join(': '))
     if (!ticketKey)
-      return deps.notify(
-        `Needs you: ${s.name}`,
-        reason || project.name,
-        open({ projectId: s.projectId, sessionId: s.id })
-      )
+      return deps.notify(`Needs you: ${s.name}`, reason || project.name, {
+        projectId: s.projectId,
+        sessionId: s.id
+      })
     if (reviewLoop.pending(s.id) && !s.asking && !s.capped)
       return void heldNeedsYou.set(s.id, fresh)
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -609,9 +625,17 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       deps.notify(
         `Needs you: ${shortName(ticketKey)}`,
         reason || (ticketOf(s)?.title ?? ticketKey),
-        open({ projectId: s.projectId, ticketKey })
+        { projectId: s.projectId, ticketKey }
       )
     })
+  }
+
+  const endRun = (s: SessionRecord): void => {
+    void cliServer?.close(s.id)
+    commandLists.delete(s.id)
+    eventCounts.delete(s.id)
+    setAsking(s, false)
+    setCompacting(s, false)
   }
 
   const setState = (s: SessionRecord, next: SessionState, warning?: string): void => {
@@ -623,10 +647,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     if (state !== 'limitReached' && state !== 'apiError') delete s.stop
     if (state === 'running') reviewLoop.leaveRound(s.id)
     if (state === 'finished') {
-      void cliServer?.close(s.id)
-      commandLists.delete(s.id)
-      eventCounts.delete(s.id)
-      setAsking(s, false)
+      endRun(s)
       if (warning) s.startWarning = warning
       else delete s.startWarning
     }
@@ -664,14 +685,20 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
   }
   const eventCounts = new Map<string, number>()
 
-  const onEvent = (sessionId: string, state: SessionState | null, asking: boolean): void => {
+  const onEvent = (
+    sessionId: string,
+    state: SessionState | null,
+    asking: boolean,
+    compacting: boolean
+  ): void => {
     void liveView.eventSeen(sessionId)
     const s = sessions.find((x) => x.id === sessionId)
     if (!s || !isLive(s)) return
     const count = (eventCounts.get(s.id) ?? 0) + (state ? 1 : 0)
     eventCounts.set(s.id, count)
-    const askingChanged = !!s.asking !== asking
+    const flagChanged = !!s.asking !== asking || !!s.compacting !== compacting
     setAsking(s, asking)
+    setCompacting(s, compacting)
     if (state === 'apiError')
       void failedState(s).then(({ state: next, stop }) => {
         if (eventCounts.get(s.id) !== count || !isLive(s)) return
@@ -681,7 +708,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         changed(s.projectId)
       })
     else if (state && shownState(s, state) !== s.state) setState(s, state)
-    else if (askingChanged) {
+    else if (flagChanged) {
       void persist().catch(() => undefined)
       changed(s.projectId)
     }
@@ -736,11 +763,31 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     return { removed: true }
   }
 
-  const end = async (sessionId: string): Promise<void> => {
-    const s = sessionById(sessionId)
+  const kill = async (s: SessionRecord): Promise<void> => {
     await deps.tmux.killTmux(s.tmuxName)
     if (await deps.tmux.hasTmux(s.tmuxName)) throw new Error("Couldn't end the session")
+  }
+
+  const end = async (sessionId: string): Promise<void> => {
+    const s = sessionById(sessionId)
+    await kill(s)
     setState(s, 'finished')
+  }
+
+  const restart = async (s: SessionRecord, apply: () => void): Promise<void> => {
+    const dir = folderOf(s)
+    resuming.add(s.id)
+    await kill(s).catch((err) => {
+      resuming.delete(s.id)
+      throw err
+    })
+    endRun(s)
+    await rm(statusFile(s.id), { force: true }).catch(() => {})
+    apply()
+    await relaunch(s, dir).catch((err) => {
+      setState(s, 'finished')
+      throw err
+    })
   }
 
   const clearFixedFolders = async (p: Project): Promise<boolean> => {
@@ -922,47 +969,56 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     if (!ticket) throw new Error('Unknown ticket')
     return ticket
   }
-  const { sync, joinSync, syncWatched, moveTicket, detailsOf, resetSource, writing, watch } =
-    createSync({
-      deps,
-      now,
-      projects: () => projects,
-      sessions: () => sessions,
-      routines: () => routines,
-      startFailures: () => startFailures,
-      setStartFailures: (failures) => {
-        startFailures = failures
-      },
-      synced,
-      mergedPrs,
-      projectById,
-      trackerFor,
-      stampOf,
-      tracked,
-      keepDoneDaysOf,
-      persist,
-      persistCache,
-      changed,
-      clearFixedFolders,
-      ticketId,
-      syncedTicket,
-      onSync: (...a) => onSync(...a),
-      autopilot: (projectId) => {
-        for (const s of sessions)
-          if (s.projectId === projectId && isLive(s)) {
-            void reviewLoop.continueAfterLimit(s).catch(() => undefined)
-            void reviewLoop.retryRound(s).catch(() => undefined)
-          }
-        void autopilot.run(projectId).catch(() => undefined)
-      },
-      autoOn: (s) => reviewLoop.autoOn(s),
-      autoPrFindings: (s) => reviewLoop.autoPrFindings(s),
-      stalls: (projectId, failed) => {
-        if (!projects.find((p) => p.id === projectId)?.autopilot) return
-        for (const s of sessions)
-          if (s.projectId === projectId) void markStall(s, failed).catch(() => undefined)
-      }
-    })
+  const {
+    sync,
+    joinSync,
+    syncWatched,
+    moveTicket,
+    detailsOf,
+    resetSource,
+    writing,
+    watch,
+    unwatch
+  } = createSync({
+    deps,
+    now,
+    projects: () => projects,
+    sessions: () => sessions,
+    routines: () => routines,
+    startFailures: () => startFailures,
+    setStartFailures: (failures) => {
+      startFailures = failures
+    },
+    synced,
+    mergedPrs,
+    projectById,
+    trackerFor,
+    stampOf,
+    tracked,
+    keepDoneDaysOf,
+    persist,
+    persistCache,
+    changed,
+    clearFixedFolders,
+    ticketId,
+    syncedTicket,
+    onSync: (...a) => onSync(...a),
+    autopilot: (projectId) => {
+      for (const s of sessions)
+        if (s.projectId === projectId && isLive(s)) {
+          void reviewLoop.continueAfterLimit(s).catch(() => undefined)
+          void reviewLoop.retryRound(s).catch(() => undefined)
+        }
+      void autopilot.run(projectId).catch(() => undefined)
+    },
+    autoOn: (s) => reviewLoop.autoOn(s),
+    autoPrFindings: (s) => reviewLoop.autoPrFindings(s),
+    stalls: (projectId, failed) => {
+      if (!projects.find((p) => p.id === projectId)?.autopilot) return
+      for (const s of sessions)
+        if (s.projectId === projectId) void markStall(s, failed).catch(() => undefined)
+    }
+  })
   const markStall = async (s: SessionRecord, failed: string | null): Promise<void> => {
     const { ticketKey } = s
     if (!ticketKey || s.state !== 'needsYou' || s.removedAt || s.mergedAt || doneOpen(s)) return
@@ -974,11 +1030,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     Object.assign(stall, why)
     await persist()
     changed(s.projectId)
-    deps.notify(
-      `Stalled: ${shortName(ticketKey)}`,
-      why.reason,
-      open({ projectId: s.projectId, ticketKey })
-    )
+    deps.notify(`Stalled: ${shortName(ticketKey)}`, why.reason, {
+      projectId: s.projectId,
+      ticketKey
+    })
   }
   const candidatesFor = (projectId: string, ticket: Ticket, exclude: string[] = []): Ticket[] => {
     const tickets = synced.get(projectId)?.tickets ?? []
@@ -1093,11 +1148,11 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     serviceOf: (s) => serviceOf(projectById(s.projectId)),
     notifyWaiting: (s, ticketKey, body) => {
       if (doneOpen(s)) return
-      deps.notify(
-        `Review: ${shortName(ticketKey)}`,
-        body,
-        open({ projectId: s.projectId, ticketKey, tab: 'changes' })
-      )
+      deps.notify(`Review: ${shortName(ticketKey)}`, body, {
+        projectId: s.projectId,
+        ticketKey,
+        tab: 'changes'
+      })
     },
     entryCount: (sessionId) => liveView.entryCount(sessionId),
     fingerprint: async (s, tracked = false) => {
@@ -1110,11 +1165,11 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       s.state = 'reviewing'
       if (!doneOpen(s))
         try {
-          deps.notify(
-            `Reviewing: ${shortName(ticketKey)}`,
-            ticketOf(s)?.title ?? ticketKey,
-            open({ projectId: s.projectId, ticketKey, tab: 'changes' })
-          )
+          deps.notify(`Reviewing: ${shortName(ticketKey)}`, ticketOf(s)?.title ?? ticketKey, {
+            projectId: s.projectId,
+            ticketKey,
+            tab: 'changes'
+          })
         } catch (err) {
           console.error('Sandtable could not notify that a review round started', err)
         }
@@ -1325,7 +1380,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
           reviewLoop.pending(s.id) ||
           !(await reviewLoop.untouched(s))
         : !!(await deps.draft(sessionDraft(s.id)))),
-    cleanUp: (sessionId, end) => (end ? api.endAndRemove(sessionId) : removeWorktree(sessionId))
+    cleanUp: async (sessionId, end) => {
+      if (sending.has(sessionId) || resuming.has(sessionId)) throw new Error('Session is busy')
+      return end ? api.endAndRemove(sessionId) : removeWorktree(sessionId)
+    }
   })
 
   const { readLiveUsage, ...usageApi } = createUsageTracking({
@@ -1429,6 +1487,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         } else if (s.ticketKey) await cliServer?.open(s.id).catch(() => undefined)
         setAsking(s, alive && (notStarted(s) || (await deps.events.readAsking(s.eventsFile))))
         if (alive) s.state = shownState(s, (await lastStateOf(s)) ?? s.state)
+        setCompacting(s, s.state === 'running' && (await deps.events.readCompacting(s.eventsFile)))
         if (s.state !== 'limitReached' && s.state !== 'apiError') delete s.stop
         if (alive && notStarted(s)) startBy.set(s.id, now().getTime())
       }
@@ -1520,7 +1579,6 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     status: liveView.status,
     watchConversation: liveView.watchConversation,
     unwatchConversation: liveView.unwatchConversation,
-    unwatchAll: liveView.unwatchAll,
     listProjects: async (): Promise<Project[]> => projects,
 
     listGroups: async (): Promise<ProjectGroup[]> => groups,
@@ -1634,6 +1692,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     sync: async (projectId: string): Promise<void> => void (await joinSync(projectId)),
 
     watch,
+    unwatch,
 
     session: (id: string): SessionRecord | undefined => sessions.find((s) => s.id === id),
 
@@ -1948,6 +2007,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         await assertSendable(s)
         if (!!s.remoteControl === on) return
         if (sending.has(s.id)) throw new Error('Already sending')
+        if (resuming.has(s.id)) throw new Error('Session is already resuming')
         s.remoteControl = true
         resuming.add(s.id)
         let pasted = false
@@ -1975,14 +2035,30 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       }
       if (s.state === 'running')
         throw new Error('Wait until the session needs you to turn Remote Control off')
-      const dir = folderOf(s)
-      resuming.add(s.id)
-      await end(sessionId).catch((err) => {
-        resuming.delete(s.id)
-        throw err
+      await restart(s, () => (s.remoteControl = on))
+    },
+
+    async setModel(sessionId: string, choice: { model?: Model; effort?: Effort }): Promise<void> {
+      const s = sessionById(sessionId)
+      if (typeof choice !== 'object' || choice === null || Array.isArray(choice))
+        throw new Error('Not a model choice')
+      assertModel(choice.model)
+      assertEffort(choice.effort)
+      const model = choice.model ?? s.model
+      const effort = choice.effort ?? s.effort
+      if (model === s.model && effort === s.effort) return
+      const assertFree = (): void => {
+        if (resuming.has(s.id)) throw new Error('Session is already resuming')
+        if (sending.has(s.id)) throw new Error('Already sending')
+      }
+      assertFree()
+      await assertSendable(s)
+      if (s.state === 'running') throw new Error('Wait until Claude stops working.')
+      assertFree()
+      await restart(s, () => {
+        s.model = model
+        s.effort = effort
       })
-      s.remoteControl = on
-      await relaunch(s, dir)
     },
 
     async send(sessionId: string, text: string, images: string[] = []): Promise<string> {

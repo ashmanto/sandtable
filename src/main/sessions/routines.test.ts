@@ -554,7 +554,7 @@ describe('routine schedules', () => {
       expect(t.deps.notify).toHaveBeenCalledWith(
         expect.stringContaining('Needs you'),
         expect.anything(),
-        expect.any(Function)
+        expect.objectContaining({ sessionId: expect.any(String) })
       )
       expect(await t.orch.routineHistory(t.saved().routines[0].id)).toEqual([
         expect.objectContaining({ kind: 'session', warning: NOT_STARTED })

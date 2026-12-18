@@ -34,13 +34,16 @@ make install                     # on master: pull, build the app, run the pre-p
 - `src/main/`: the Electron main process. It owns the GitHub client (`github/`), the Linear
   client (`linear/`), the Jira client and its saved sign-ins (`jira/`), the shared tracker path
   (`tracker.ts`), git worktrees (`git/`), tmux and Claude Code sessions (`sessions/`), program
-  runs and the tool probe (`env/`), the live terminals (`terminal.ts`), the JSON store, and the
-  orchestrator that ties them together. The orchestrator builds board sync and moves
-  (`sync.ts`), session launch and the start flow (`launch.ts`), project and account saving
-  (`projects.ts`), and Autopilot's starts and post-merge cleanup (`autopilot.ts`) as modules, and
-  `channels.ts` maps each IPC channel to its method.
-- `src/preload/`: exposes `src/shared/api.ts` to the renderer as `window.sandtable`.
-- `src/renderer/`: the React UI. It talks to the main process only through `window.sandtable`.
+  runs and the tool probe (`env/`), the live terminals (`terminal.ts`), the phone server and its
+  Tailscale publishing (`phone/`), the JSON store, and the orchestrator that ties them together.
+  The orchestrator builds board sync and moves (`sync.ts`), session launch and the start flow
+  (`launch.ts`), project and account saving (`projects.ts`), and Autopilot's starts and
+  post-merge cleanup (`autopilot.ts`) as modules, and `channels.ts` maps each IPC channel to its
+  method.
+- `src/preload/`: exposes `src/shared/api.ts` to the renderer as `window.sandtable`, built by
+  `buildApi` in `src/shared/bridge.ts` over an IPC transport.
+- `src/renderer/`: the React UI. It talks to the main process only through `window.sandtable`,
+  apart from the pairing screen's `/pair`.
 - `src/shared/`: types and pure helpers used by both sides.
 
 Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
@@ -63,7 +66,7 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
   shown in the draft.
 - Sandtable types into a live session only when you click **Send to session** or **Send all**, send from the
   composer, click **Stop** (Esc), turn on the **Remote Control** switch to type `/remote-control`, or click
-  **Prepare to compact** or **Compact** by the context meter, when an automatic review sends its
+  **Prepare to compact** or **Compact** above the composer, when an automatic review sends its
   **High** proposals, or when an Autopilot project's sync sends a **PR conflict** or **PR check**
   finding, asks Claude to open the pull request after the gate opens, asks Claude to push after
   a push waited for a review round that ended clean, or asks Claude to continue
@@ -106,6 +109,10 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
 - A session's `sandtable` CLI reaches only tickets in its own project, starts a new session only
   through the **Start** checks, resumes a finished one as **Resume** does, never applies triage,
   and never types into a session.
+- Sandtable's phone server listens only on 127.0.0.1, reaches your devices only through
+  `tailscale serve`, answers API calls only from paired devices, runs every call through the same
+  handlers as the window apart from the phone's own push subscription, refuses calls that need the
+  Mac, and drops calls that would change the Mac window's view or sidebar.
 - Every session state is shown as a word, or as an icon whose tooltip and accessible name are the
   word, never only a color.
 
@@ -175,3 +182,5 @@ You may be running inside a Sandtable session, and the person's own Sandtable is
   you may be in, runs there. Tests use their own socket through `setTmuxSocket`.
 - A development run still starts real tmux sessions and creates real worktrees when you click
   **Start**, so use a throwaway project or don't start tickets.
+- Never turn on Phone access in a development run. It replaces the running app's `tailscale serve`
+  entry, and quitting the run turns that off.

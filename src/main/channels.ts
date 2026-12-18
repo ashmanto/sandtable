@@ -4,6 +4,7 @@ import type { ApiMethod, Handlers } from '../shared/api'
 export type WaitingChannel = Exclude<
   keyof Handlers,
   | `app.${string}`
+  | `phone.${string}`
   | 'projects.pickFolder'
   | 'projects.pickEditor'
   | 'accounts.folders'
@@ -93,6 +94,7 @@ export const ORCHESTRATOR_CHANNELS = {
   'sessions.answer': 'answer',
   'sessions.end': 'end',
   'sessions.setRemoteControl': 'setRemoteControl',
+  'sessions.setModel': 'setModel',
   'sessions.clearNeedsYou': 'clearNeedsYou',
   'sessions.leftovers': 'leftovers',
   'sessions.endUnknown': 'endUnknown',

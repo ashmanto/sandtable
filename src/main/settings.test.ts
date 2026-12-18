@@ -7,6 +7,7 @@ import {
   limitAlerts,
   loadSettings,
   notificationOptions,
+  phoneNotified,
   pickerStart,
   saveSettings
 } from './settings'
@@ -21,13 +22,22 @@ afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true })
 })
 
+const p256dh = `BA${'A'.repeat(85)}`
+const auth = 'A'.repeat(22)
+
 const notifications: NotificationSettings = {
   notify: true,
   sound: true,
   quietWhenFocused: false,
   limitPct: 80
 }
-const defaults = { theme: 'system', keepAwake: false, notifications, remoteControl: false }
+const defaults = {
+  theme: 'system',
+  keepAwake: false,
+  notifications,
+  remoteControl: false,
+  phone: { on: false, devices: [] }
+}
 
 describe('settings', () => {
   it('is the defaults when the file is missing', async () => {
@@ -41,10 +51,27 @@ describe('settings', () => {
       keepAwake: true,
       notifications: { notify: false, sound: false, quietWhenFocused: true, limitPct: null },
       remoteControl: true,
-      lastFolder: '/code/sandtable'
+      lastFolder: '/code/sandtable',
+      phone: {
+        on: true,
+        devices: [
+          { id: 'd1', name: 'iPhone', hash: 'ab', pairedAt: '2026-12-17T10:00:00.000Z' },
+          {
+            id: 'd2',
+            name: 'iPad',
+            hash: 'cd',
+            pairedAt: '2026-12-17T10:00:00.000Z',
+            lastSeen: '2026-12-17T11:00:00.000Z',
+            push: { endpoint: 'https://web.push.apple.com/x', keys: { p256dh, auth } }
+          }
+        ],
+        vapid: { kty: 'EC', crv: 'P-256', d: 'd', x: 'x', y: 'y' },
+        served: true
+      }
     }
     await saveSettings(file, saved)
     expect(await loadSettings(file)).toEqual(saved)
+    expect((await fs.stat(file)).mode & 0o777).toBe(0o600)
   })
 
   it('loads a file from before Keep awake, Notifications, and Remote Control existed', async () => {
@@ -60,8 +87,23 @@ describe('settings', () => {
       '{"theme":"blue","keepAwake":"yes","notifications":{"notify":0,"sound":null,"limitPct":"80"},"remoteControl":1,"lastFolder":3}'
     )
     expect(await loadSettings(file)).toEqual(defaults)
+    await fs.writeFile(file, '{"phone":{"on":"yes","devices":[{"id":"d1"},3]}}')
+    expect(await loadSettings(file)).toEqual(defaults)
+    await fs.writeFile(
+      file,
+      '{"phone":{"devices":[{"id":"d1","name":"iPhone","hash":3,"pairedAt":"t"}],"vapid":{"d":1}}}'
+    )
+    expect(await loadSettings(file)).toEqual(defaults)
     await fs.writeFile(file, 'not json')
     expect(await loadSettings(file)).toEqual(defaults)
+  })
+
+  it("drops a saved phone's broken push subscription but keeps the phone", async () => {
+    const file = join(dir, 'settings.json')
+    const phone = { id: 'd1', name: 'iPhone', hash: 'ab', pairedAt: 't' }
+    const bad = { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'BA', auth } }
+    await fs.writeFile(file, JSON.stringify({ phone: { devices: [{ ...phone, push: bad }] } }))
+    expect((await loadSettings(file)).phone.devices).toEqual([phone])
   })
 })
 
@@ -83,6 +125,20 @@ describe('notificationOptions', () => {
     const quiet = { ...notifications, quietWhenFocused: true }
     expect(notificationOptions(quiet, true)).toBeNull()
     expect(notificationOptions(quiet, false)).toEqual({ silent: false })
+  })
+})
+
+describe('phoneNotified', () => {
+  it('notifies the phone whenever notifications are on', () => {
+    expect(phoneNotified(notifications, true, true)).toBe(true)
+    expect(phoneNotified({ ...notifications, notify: false }, false, false)).toBe(false)
+  })
+
+  it('keeps quiet when focused only while you are at the focused Mac', () => {
+    const quiet = { ...notifications, quietWhenFocused: true }
+    expect(phoneNotified(quiet, true, true)).toBe(false)
+    expect(phoneNotified(quiet, true, false)).toBe(true)
+    expect(phoneNotified(quiet, false, true)).toBe(true)
   })
 })
 

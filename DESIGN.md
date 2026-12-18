@@ -20,13 +20,13 @@ them through Tailwind classes and never name a raw color.
   and `raised` each a step above the last; in light mode, darker, with `card-hover` equal to
   `surface-3` and `raised` white.
 - Text has four levels: `fg` for content, `fg-2` for supporting text, `fg-3` for metadata, and
-  `fg-4` for disabled and placeholder text, the **Cache read** shade in **Usage**, and diff line
-  numbers.
+  `fg-4` for disabled and placeholder text, the **Cache read** shade in **Usage**, diff line
+  numbers, a pending to-do's ring, and a work bar's Bash marks.
 - Lines are `line` and the stronger `line-2`; in dark mode both are white at low alpha, so they
   suit any surface.
 - `accent` (indigo) is the only brand color, used only for focus, selection, links, drop targets,
-  checked checkboxes and switches, and the **Done** status
-  icon and its list header's tint. Buttons never use it. The focus ring is `focus` (the accent), text selection and
+  checked checkboxes and switches, the **Done** status
+  icon and its list header's tint, and a work bar's Read marks (`accent-bright`). Buttons never use it. The focus ring is `focus` (the accent), text selection and
   find matches are `selection` (the accent mixed with 64% transparency), the current find match
   is `find-current` (the accent mixed with 30% transparency), and links are `accent-bright`, which keeps
   4.5:1 on `panel`, on the `window` fill of the chat panel, the routine editor's chat, and the Findings rail, and on the
@@ -41,9 +41,10 @@ them through Tailwind classes and never name a raw color.
 - A diff's added and removed lines have their own tokens, `added` (green) and `removed` (red), each
   with a `-soft` tint for the line's row. Outside the diff they mark only the **Ready to merge**
   chip, a passing check's dot in the Findings rail, what **Apply** adds in the Plan queue dialog,
-  with "(new)", and, `added` alone, the **Done** session state: its chip, count, and routine pill. The `+` or `−` before the line says which it
+  with "(new)", a work bar's edit marks, and, `added` alone, the **Done** session state: its chip, count, and routine pill. The `+` or `−` before the line says which it
   is; the color only backs it up.
-- Status colors mark state only, never decoration. Every colored text keeps WCAG AA (4.5:1) on
+- Status colors mark state only, never decoration, apart from a work bar's marks, whose color
+  names the kind of call that each mark names on hover and the bar's caption says in words. Every colored text keeps WCAG AA (4.5:1) on
   its background in both schemes.
 - Session states are chips with a 12 px icon in the text color and a word, never a color or an
   icon alone: **Needs you** is `amber` (Linear's orange) on `amber-soft` with `CircleAlert`,
@@ -51,8 +52,8 @@ them through Tailwind classes and never name a raw color.
   with `CirclePause`, **Finished** is `neutral` on `neutral-soft` with `CircleCheck`, and
   **Done**, a routine session that ended its turn without asking, is `added` on `added-soft` with
   `CircleCheckBig`. **Reviewing**, while an automatic review round runs, is `blue` on `blue-soft`
-  with `ScanSearch`, whose opacity pulses to 55% and back every 1.6 s. **Done,
-  session open** is `neutral-soft` with `fg` text, a 1 px `line-2` inset ring, and
+  with `ScanSearch`, whose opacity pulses to 55% and back every 1.6 s. **Done, session open** is
+  `neutral-soft` with `fg` text, a 1 px `line-2` inset ring, and
   `CircleDashed`; a sidebar session row shortens it to **Done**, with "Done, session open" as
   its accessible name. **Limit reached** is `fg-2` on `neutral-soft` with `Hourglass`, followed by
   the reset time, as "Limit reached · Resets 16:00". **API error** is `danger` on `danger-soft`
@@ -60,7 +61,9 @@ them through Tailwind classes and never name a raw color.
   accessible name. A **Needs you** sidebar row follows its badge with "asking" or "capped" in
   `fg-3`, hidden like the badge's word in a narrow sidebar but kept in its name. A sidebar session row's tooltip is its full title and state word, as
   "Rate limits — Idle", and a live session's usage on a line of its own. **Can't start** is `danger` on `danger-soft` with
-  `CircleX`. The sidebar's per-project count is the bare number with `CircleAlert` in the same
+  `CircleX`. **Running** also covers a compaction: Claude Code's `PreCompact` hook sets it, and
+  `PostCompact` restores **Running** or **Idle** if the session had it before, and **Needs you**
+  otherwise. The sidebar's per-project count is the bare number with `CircleAlert` in the same
   `amber` on `amber-soft`, with "3 need you" (or "1 needs you") as its accessible name and
   tooltip; the total beside **Show sidebar** is the same chip in those words. A collapsed
   project's **Running**, **Reviewing**, **Idle**, **Done**, **Done, session open**, and
@@ -100,6 +103,7 @@ them through Tailwind classes and never name a raw color.
 
 - System UI font at 13 px; 11 px for labels and metadata.
 - A project's emoji is 15 px (`text-emoji`), in the sidebar tile and the board header.
+- The Gauges panel's tile figures are 15 px, weight 500 (`text-figure`).
 - Issue numbers (`#147`) and ticket keys are monospace.
 - Page headings in the add-project flow are 18 px, weight 500; section headings in the ticket
   details are 11 px, weight 500, in `fg-3`.
@@ -169,13 +173,17 @@ them through Tailwind classes and never name a raw color.
   focus or when another tooltip closed less than 300 ms before. The board's **To clean up** and **Run history** panels are drawers: each slides in from the right over
   250 ms with `ease-drawer` and leaves over 150 ms; with reduced motion it appears and goes at
   once. The terminal drawer in a session's conversation slides up from the bottom and back down
-  over 250 ms with `ease-drawer`, at once with reduced motion. List navigation and anything repeated
+  over 250 ms with `ease-drawer`, at once with reduced motion. On a phone, the board's **View**
+  sheet slides up from the bottom over 250 ms with `ease-drawer` and leaves over 150 ms, at once
+  with reduced motion. List navigation and anything repeated
   many times a minute also responds at once.
-- Entrances use opacity plus a 5 to 10 px slide or `scale(.95)` to 1, ease-out, at most 250 ms;
+- Entrances use opacity plus a 5 to 10 px slide or `scale(.95)` to 1, or for a work bar's new
+  mark a grow from 30% of its height, ease-out, at most 250 ms;
   exits are faster. Nothing bounces or overshoots. Movement uses only opacity, transform, and
   filter, except the sidebar's slide, the panel margin that moves with it, and the activity
   strip's height as its earlier steps open, and a conversation's glide to its end; color changes can fade. Nothing outside a drawer runs longer than 350 ms,
-  apart from looping indicators (spinners and the working line) and that glide, which uses the browser's smooth scroll over at most one view's height.
+  apart from looping indicators (spinners, the working line, and the pulses on **Reviewing**'s
+  icon and a work bar's running call) and that glide, which uses the browser's smooth scroll over at most one view's height.
 - Spinners turn once per 700 ms.
 - The working line, which the session conversation, the ticket chat, and the routine chat share,
   is an 18 px raised tool key and one line of text in `fg-3`. The key is a 5 px-radius tile from
@@ -183,7 +191,10 @@ them through Tailwind classes and never name a raw color.
   icon of Claude's latest step in `fg-3`, or `Sparkles` before the first step. The text is that
   step's words, the verb and its target in monospace, cut with an ellipsis and in full on hover,
   or the line's own words, such as "Claude is working…", before the first step. In the session
-  conversation, a step from before your latest prompt doesn't count. Only the latest
+  conversation, a step from before your latest prompt doesn't count, and while Claude works on the
+  newest reply and that reply's last entry is a call, the line hides its key and step, which the
+  bar's caption then names, and keeps its time and **Stop**; otherwise, before the first call,
+  after a message, while compacting, or before the bar goes live, it shows in full. Only the latest
   step shows; a new step replaces it. A shimmer, a band of `fg` across the `fg-3` text, sweeps
   left every 2.4 s. When the step's tool changes, the key flips in from 90° on its horizontal axis
   over 200 ms with `ease-out-cubic`, and between steps it tilts gently every 2.4 s; a new step's
@@ -191,6 +202,11 @@ them through Tailwind classes and never name a raw color.
   hear keeps the line's own words for the whole turn, so a step change isn't announced; the step's
   words stay readable by browsing. With reduced motion the shimmer, the flip, the tilt, and the
   rise stop, and a new step's words only fade in.
+- In a work bar, marks added while the reply is live grow up from their bottom and fade in over
+  250 ms with `ease-out-quart`; the running call's mark pulses until the call ends, after its grow
+  when it was added live. Marks already there when the bar appears or the reply goes live again
+  don't grow. Every work bar's body fades in and slides down 6 px over 200 ms with `ease-out-cubic` as it opens. With reduced motion the marks and the
+  body appear at once and the pulse stops.
 - The activity strip's earlier steps open and close by growing their row from nothing to their
   height over 200 ms with `ease-out-cubic`, and its chevron turns over 150 ms with `ease-out-quart`,
   like the sidebar's chevrons; with reduced motion both happen at once.
@@ -208,8 +224,9 @@ them through Tailwind classes and never name a raw color.
   both happen at once.
 - With reduced motion, transforms drop: every slide, rise, or scale becomes a short opacity fade,
   carets and switch thumbs jump, conversations jump to their end, the find bar and command palette
-  appear at once, spinners stand still, the working line's shimmer and tool key stop, and
-  **Reviewing**'s icon stops pulsing.
+  appear at once, spinners stand still, the working line's shimmer and tool key stop, the work
+  bar's marks and open body appear at once, and **Reviewing**'s icon and the work bar's newest mark
+  stop pulsing.
 
 ## Layout
 
@@ -238,9 +255,10 @@ them through Tailwind classes and never name a raw color.
   the left; only its title shrinks, truncating to a 48 px floor, and the Back button, key, and
   chips beside it keep their width. On the right sit only the session's state chip, the buttons
   that need you (**Clear Needs you** and **Raise cap**), and the **Context** button while the
-  [Gauges panel](#gauges-panel) isn't on screen. Every other session detail, the model, live
-  tokens, latest step, branch and folders, and **Sandboxed**, lives in the panel, so no session
-  detail shows in both. The pull request chip on the left is the ticket's own, from the board,
+  [Gauges panel](#gauges-panel) isn't on screen. Every other session detail lives in the
+  composer (model, effort, context, and the 5-hour limit) or the panel (live tokens, latest step,
+  branch and folders, and **Sandboxed**); only the **Context** button repeats the context
+  percentage, while the panel is folded. The pull request chip on the left is the ticket's own, from the board,
   and shows with or without a session. The session view adds a 1 px by 20 px `line` rule, then its actions.
 - Ghost 28 px icon buttons **Go back** (`ChevronLeft`) and **Go forward** (`ChevronRight`), in
   `fg-2`, end the sidebar's strip, 8 px from the sidebar's edge and right after **Hide sidebar**, with the tooltips "Go back
@@ -346,8 +364,9 @@ them through Tailwind classes and never name a raw color.
 - Focus stays in the sidebar after a keyboard action: on the project's name after **Move to**,
   on the group's heading after Enter or Escape in a name field (on **New group** when a new group
   is canceled), and on **New group** after **Delete group**.
-- A project row or a group heading drags with the pointer after 5 px; the keyboard path is the
-  **More** menus. A project drops between projects, onto a group's heading or its "Drag
+- A project row or a group heading drags with the pointer after 5 px, or in a browser with the
+  mouse after 5 px or a finger after a 250 ms press, so a swipe in the drawer still scrolls; the
+  keyboard path is the **More** menus. A project drops between projects, onto a group's heading or its "Drag
   projects here" line (the end of that group), or onto **Projects** (the end of the ungrouped
   ones); a group drops between groups. Whether it lands before or after the row under the
   pointer follows the pointer's height against that row's middle. A 2 px `accent` line at the top
@@ -472,6 +491,110 @@ them through Tailwind classes and never name a raw color.
   ends the **To do** column's cards: a placeholder in a card's place, at least 56 px tall,
   with `radius-card` corners, a 1 px dashed `line-2` border, no fill, and a centered 14 px plus and
   "New ticket" in `fg-3`. On hover it takes the `card` fill, a `fg-4` border, and `fg-2` text.
+
+### Phone
+
+- Under 560 px of viewport width, the desk's smallest panel, Sandtable in a browser shows the
+  phone layout: the desk layout folded for a narrow screen. The Mac's window keeps the desk
+  layout at any width and zoom. The panel fills the screen on `panel` with no margin,
+  border, or rounded corners, padded in from the safe areas on every side, and no header leaves
+  room for window controls.
+- On a phone, every view's header is 56 px tall with 16 px text, and a menu's rows are at least
+  44 px tall.
+- The sidebar leaves the layout. Every view's header starts with a ghost 44 px **Show sidebar**
+  button with a 20 px `Menu` icon, 4 px from the screen's edge, its tooltip without a shortcut,
+  then the total "3 need you" (or "1 needs you") in `amber` on `amber-soft` after its
+  `CircleAlert` icon when any session needs you, then the `line` rule. **Go back** and **Go forward** stay in the
+  sidebar's strip.
+- On a phone, one finger that starts within 24 px of the screen's left edge and moves 40 px right,
+  more across than down, also opens the drawer, and the page under it doesn't scroll.
+- **Show sidebar** opens the sidebar as a 300 px drawer from the left edge, on `window` with
+  `shadow-lg`, over the `scrim`. It slides in over 350 ms on `ease-drawer` and out over 150 ms,
+  while the scrim fades over 250 ms; under reduced motion both appear and go at once. The drawer
+  pads in from the top, bottom, and left safe areas, has no **Resize sidebar** separator, keeps
+  focus inside, and closes on Escape, a tap on the scrim, **Close sidebar**, or any control in it
+  that goes somewhere: a project, a session's row, **Add project**, **New session**, a routine,
+  **Settings**, **Usage**, **Go back**, or **Go forward**. Escape, the scrim, and **Close
+  sidebar** return focus to **Show sidebar**; a control that goes somewhere leaves focus to the
+  new screen.
+- In the drawer, the strip's **Hide sidebar** becomes **Close sidebar**, same icon, with no
+  shortcut in its tooltip. Project rows, session rows, and headings are 44 px tall, and every
+  button in the drawer, **New session** and the icon buttons included, is at least 44 px tall;
+  the desk sidebar keeps its sizes.
+- In a browser, the sidebar is this drawer at every width, since the Mac's window keeps its own
+  sidebar setting, and the window pads in from the safe areas at every width. Above 559 px the
+  rest stays the desk layout: the panel keeps its 8 px margin on `window`, and **Show sidebar** keeps its 28 px `PanelLeft` button followed by **Go back** and **Go
+  forward**.
+- On a phone, the board's columns are pages, each the full width, that you swipe between, one
+  page per swipe. Above them, 8 px under the header, or the search field while it shows, and 12 px
+  in from the sides, a bar of 44 px buttons, 4 px apart, holds the **Sessions** button and, for
+  each column, its status icon, title in 11 px weight 500, and count in `fg-3`, like the column
+  headings, which the pages leave out. The button of the page in view is `aria-current`, `fg` on
+  `surface-3` with `radius` corners; the others are `fg-3`. A tap scrolls to its page, at once
+  under reduced motion. The board opens on **In progress**.
+- On a phone, the bar starts with a **Sessions** button sized to its content: a 14 px
+  `SquareTerminal` and the count in `fg-3`, named "Sessions" with its count, and, while any
+  session there needs you, the Needs you count as its icon and number, named in words. Its page,
+  before the columns, holds the [Routines section](#routines-section) and the **Sessions** strip,
+  whose cards stack the full width, with **New session** at least 56 px tall. The list view keeps
+  both above its groups, the strip scrolling sideways as on the desk.
+- On a phone, the board's header holds **Show sidebar**, the Needs you total as its icon and
+  number, named in words, the rule, and, 8 px apart, the project's icon and name, which gives up
+  its width first so **View** stays on a 320 px screen, **To clean up** at 44 px, a ghost 44 px
+  **Search tickets** (`Search`), and a ghost 44 px **View** (`SlidersHorizontal`) 4 px from the
+  right edge, with an 8 px `accent-bright` dot while filters or the search hide tickets, labeled
+  then "View, <n> hidden by filter". The source line, the **Autopilot** badge, the sync time,
+  **Plan queue**, and **Sync** leave the header, and the toolbar leaves the layout.
+  **Search tickets** opens the 44 px search field the full width under the header, focused, with
+  a ghost **Cancel** that empties and closes it and returns focus to **Search tickets**; it stays
+  open while it holds text, and has no **Clear search**. **View** opens a bottom sheet on
+  `popover` over the `scrim`, with `radius-card` top corners, at most 85% of the screen tall,
+  padded in from the bottom safe area. Under its **View** bar it holds the view switcher the full
+  width with 40 px buttons, then **Display**, **Filters**, and **Assignees** as full-width 44 px
+  ghost rows: the icon and name, with what's set in `fg-3` at the end, opening the same menus.
+  Then "<n> hidden by filter", **Plan queue** as the same row on an Autopilot project, and, over a
+  `line` rule, the sync time in 11 px `fg-3` with a ghost 44 px **Sync**. Closing the sheet
+  returns focus to **View**, unless **Plan queue** opened its dialog. A sheet's **Close** is 44 px
+  on a phone.
+- On a phone, a 250 ms press picks a card up, so a swipe still scrolls. A column's bar button
+  takes a drop, but **Sessions** doesn't, and gains the 1 px inset `line-2` ring while a card is
+  over it; the card moves to that column in its own lane, by the same move as a drop on the column.
+- In swimlanes on a phone, each page stacks the lanes, each with only that column's cell, or
+  when collapsed, its header with that column's count; the rest of the header row takes no drop.
+  The list view stays one full-width list of its groups, with no bar.
+- On a phone, the ticket view's and the session view's header holds **Show sidebar**, the Needs
+  you total as its icon and number, named in words, the rule, a 44 px **Back to board**, the
+  title, the state chip in words, and a 44 px **More actions** 4 px from the right edge, 8 px
+  apart. The title gives up its whole width before anything else, so **More actions** stays on a
+  320 px screen. **More actions** holds the rest of the desk header: **Rename session** in the
+  session view, **Clear Needs you** or **Raise cap**, **Session details**, which opens the
+  [Gauges panel](#gauges-panel) as a dialog, then the session's actions and **Save as routine**.
+  The ticket's `#number` leaves the header, and its **Blocked by** and pull request chips move
+  under the title in **Details**.
+- On a phone, the ticket view's tab bar is 44 px tall and scrolls sideways, and the chat leaves
+  **Details** for its own **Chat** tab after it, the full width, with no **Hide chat**; a question
+  sent to the chat and **Summarize session** open it, and reopening Sandtable returns to
+  **Details**. The conversation and **Details** sit 16 px from the sides. The composer sits 12 px
+  from the sides and 8 px above the shell's safe area, which already clears the home indicator.
+  The terminal drawer covers the conversation above the composer, the full width, with no corners
+  or shadow, sliding up from the composer's top edge, and the terminal fits its rows to it.
+- On a phone, a dialog fills the screen on `popover` with no corners or ring, padded in from the
+  safe areas, and its **Close** is 44 px, 4 px in from the top and right safe areas. A row that
+  can't wrap is cut off at the dialog's width, so a dialog never scrolls sideways. Every 44 px
+  icon button on a phone, in a header or a dialog, shows a 20 px icon. In the New
+  session dialog and the routine editor, **Model** and **Effort** scroll sideways when they're
+  wider than the screen, and the routine editor stacks its form above **Build with Claude**, each
+  the full width.
+- On a screen without hover, controls that otherwise show only on hover always show: the
+  sidebar's **More** and **Clear Needs you**, a session card's end button, a code block's
+  **Copy**, and a diff line's comment button.
+- In a browser, at every width, a control whose only action needs the Mac is left out: the
+  **Appearance** section, which sets the Mac's theme, **Open Notification Settings** with its row,
+  **Add from a folder…**, where typing owner/name still adds a repo, **Choose editor**, and the
+  Gauges panel's **Open in**. **Choose folder…** stays, as nothing takes its place, and shows
+  "This works only on your Mac."
+- Text fields, text areas, and selects are 16 px on the phone so iOS doesn't zoom into them, and a
+  tap shows no highlight flash; the desk keeps its sizes.
 
 ## Cards
 
@@ -812,7 +935,8 @@ them through Tailwind classes and never name a raw color.
 ### Drag and drop
 
 - Any card drags to any column. A drag starts after the pointer moves 5 px, so a click still opens
-  the ticket. With the keyboard, Space on a focused card picks it up, Left and Right Arrow
+  the ticket. In a browser a mouse drag starts the same way, and a finger drag after a 250 ms press
+  that moves less than 5 px, so a swipe still scrolls. With the keyboard, Space on a focused card picks it up, Left and Right Arrow
   choose a column, Space drops it, and Escape cancels; Enter still opens the ticket, and
   Space on a button inside the card stays the button's. Releasing the pointer outside every column
   cancels the drag.
@@ -976,8 +1100,9 @@ them through Tailwind classes and never name a raw color.
   **Conversation** it opens the newest session, whichever one **Conversation** shows, and a removed
   session's too, as **Conversation** still shows its panel; the session view, which shows no panel
   for a removed session, has no button for it either. The session's
-  model, live tokens, latest step, branch, and **Sandboxed** are in the panel; the latest step
-  also shows as the working line at the end of the conversation. The ticket's actions aren't in the header; they sit under the
+  model and effort are in the composer, and its live tokens, latest step, branch, and
+  **Sandboxed** are in the panel; the latest step also shows at the end of the conversation, in
+  the working line, or in the newest work bar's caption while that reply's last entry is a call. The ticket's actions aren't in the header; they sit under the
   title at the top of **Details**, next to the text they act on.
 - One line under the header shows errors and results: "Worktree removed", "Session ended and
   worktree removed", "Session ended. Kept the worktree: <reason>", or "Couldn't remove the
@@ -1009,7 +1134,8 @@ them through Tailwind classes and never name a raw color.
   **Conversation**, **Details**, or **Changes**, or on the default tab when that tab isn't there,
   as **Conversation** with no session or **Changes** with no worktree. **Start** and **Resume**
   switch to **Conversation**. Selecting **Conversation** focuses the composer, the terminal
-  while the drawer is open, or the terminal in the **Terminal** view.
+  while the drawer is open, or the terminal in the **Terminal** view. On a phone it leaves the
+  composer unfocused, so the keyboard stays down until you tap the composer.
 - Every tab stays mounted behind the others, so the session's terminal keeps its scrollback while
   another tab is showing. While another tab is selected and the session needs you, the
   **Conversation** tab shows the **Needs you** chip, or **Reviewing** while an automatic review
@@ -1124,8 +1250,12 @@ them through Tailwind classes and never name a raw color.
     the line: each option is the session's start time, as "Oct 24, 2026, 10:00", and its state
     chip, newest first. The toolbar stays above the loading, error, not-found, and empty states, so
     you can pick another session there.
-  - Each message has an 11 px `fg-3` label, **You** or **Claude**, over its text as Markdown, as
-    **Details** renders it (raw HTML isn't rendered). Your messages also sit in a `card` fill with
+  - Each message of yours has an 11 px `fg-3` label, **You**, over its text as Markdown, as
+    **Details** renders it (raw HTML isn't rendered). Each Claude reply, the run of Claude's
+    messages and tool calls between two other rows (your message, a stop, a compaction, a command
+    card, a review round), has one **Claude** label. Claude's messages stop at 600 px wide, with
+    24 px above an h2, 18 px above an h3, 4 px under any heading, and 4 px between list items;
+    **Details** and the chat panel keep their spacing. Your messages also sit in a `card` fill with
     `radius-card` corners and 8 px by 12 px padding, on the right, at most 80% of the column;
     Claude's are open text, so the label and the shape, not a color, tell them apart. Each code block
     and table in Claude's replies sits in a `neutral-soft` box with `radius` corners under a 28 px
@@ -1149,28 +1279,55 @@ them through Tailwind classes and never name a raw color.
     `/compact` get no card, since the list already shows them.
   - Each automatic review round shows as a block in the same shape, the **Own color, one block**
     direction picked from a prototype, before the entry that came after Claude's turn ended, or
-    after the last row when nothing has come since. Inside a run of tool calls, it goes before the
-    next row. Its header bar holds "Automatic review · round 2 of 3" in 11 px `fg-2` on the left
-    and the time the round started, such as "14:02", in 11 px `fg-3` on the right. Under it, 8 px
-    by 12 px in 11 px `fg-2`: while the round runs, a spinner and "Reviewing 4 changed files…";
-    once it ends, how it went: "Sent 1 proposal to Claude. 2 wait for you.", "Sent 2 proposals to
-    Claude. None wait for you.", "Sent nothing to Claude. 1 waits for you.", "Found nothing new.
-    2 wait for you." when the round found nothing and earlier proposals still wait, "Found nothing
-    to fix.", or why it ended early, such as "The review failed: <reason>", one line of at most
-    300 characters with anything that looks like a token replaced by "[redacted]", wrapping at any
-    character. A hidden live region tells screen readers when the newest round starts and how it
-    ends. In the ticket view, an **Open Changes** link in `accent-bright` sits at the
-    right of that line and opens the **Changes** tab with keyboard focus on it. The block is Sandtable's note, not part of Claude's conversation: Claude
-    never sees it, and a round that started before the loaded part of the conversation doesn't
-    show.
-  - Each run of tool calls between messages is one row: a chevron, "Ran N tools" in `fg-3`, then
-    the last call's tool name and a short summary of what it acted on, in monospace `fg-2`,
-    truncated, with no dot when there's no summary. The chevron points right, and down while the row is open. An open group lists its
-    calls 22 px in, each a row of the same shape: the tool name in monospace, its summary in
-    `fg-2`, truncated, and **Error** in `danger` when the call failed. An open call shows **Input**
-    and **Output**, each an 11 px `fg-3` label over monospace text on `surface-3` that wraps, or
-    "No output" when the call returned no text. A URL in a call's input or output is an
-    `accent-bright` underlined link, with the URL on hover, that opens in the browser.
+    after the last row when nothing has come since. Inside a reply, it splits the reply there, and
+    each part gets its own label and work bar. Its header bar holds "Automatic review · round 2 of
+    3" in 11 px `fg-2` on the left and the time the round started, such as "14:02", in 11 px `fg-3`
+    on the right. Under it, 8 px by 12 px in 11 px `fg-2`: while the round runs, a spinner and
+    "Reviewing 4 changed files…"; once it ends, how it went: "Sent 1 proposal to Claude. 2 wait for
+    you.", "Sent 2 proposals to Claude. None wait for you.", "Sent nothing to Claude. 1 waits for
+    you.", "Found nothing new. 2 wait for you." when the round found nothing and earlier proposals
+    still wait, "Found nothing to fix.", or why it ended early, such as "The review failed:
+    <reason>", one line of at most 300 characters with anything that looks like a token replaced by
+    "[redacted]", wrapping at any character. A hidden live region tells screen readers when the
+    newest round starts and how it ends. In the ticket view, an **Open Changes** link in
+    `accent-bright` sits at the right of that line and opens the **Changes** tab with keyboard focus
+    on it. The block is Sandtable's note, not part of Claude's conversation: Claude never sees it,
+    and a round that started before the loaded part of the conversation doesn't show.
+  - A reply with at least one tool call puts everything but its answer in one work bar, the **Work
+    bar** direction picked from a prototype: `surface-2` fill, a 1 px `line` ring, `radius` corners.
+    Its 32 px header, in 11 px text, holds a `SquareTerminal` icon in `fg-3`, a spinner in its place
+    while Claude still works on the newest reply, then a strip of marks, one per call and message in
+    order, bottom-aligned 2 px apart: a call is 5 × 12 px with 2 px corners, `accent-bright` for
+    Read, `added` for Edit, Write, MultiEdit, and NotebookEdit, `fg-3` for Grep and Glob, `fg-4` for
+    Bash, and `line-2` for any other tool; a failed call is 16 px tall in `danger`; a message is a
+    2 × 16 px `fg-2` line. Each mark names itself in a tooltip on hover, such as "Bash: npm test", with
+    " (failed)" for a failed call, or "Message: " and the message's first line. While the pointer is on
+    a mark, the others fade to 35% over 100 ms, at once under reduced motion, so the bright one is
+    the one the tooltip names. A mark's tooltip closes as soon as the pointer leaves the mark, so
+    the next mark's tooltip shows at once. When the strip overflows it keeps the newest marks
+    and clips the oldest at its left. Then "N failed" in `danger`, when a call failed, "N calls" in
+    tabular `fg-3`, and the chevron. Under the header, a caption in 11 px `fg-3` on one line,
+    truncated: the live step, such as "Running npm test", while Claude works on the newest reply
+    and its last entry is a call, otherwise a summary, such as "Read 2 files, edited 2 files, ran 5
+    commands, searched once" (read and edited count distinct files, then "ran N commands",
+    "searched once" or "searched N times", "used N other tools"). Closed, the first paragraph of
+    each of Claude's newest three messages in the bar follows under the caption in 12 px, as plain
+    text on one line each, truncated, each led by a 2 × 12 px message mark: the newest in `fg-2`
+    with an `fg-2` mark, the others in `fg-3` with `fg-3` marks. With more than three, "N earlier
+    messages" in 11 px `fg-4` comes first. The whole closed bar is one button named by its summary, with ", N
+    failed" when a call failed, so its name doesn't change with the caption. Marks added while the
+    reply is live grow in; the running call's mark pulses, after its grow when it was added live. The chevron points
+    right, and down while the bar is open. Open, the bar lists its
+    messages in full in 13 px `fg-2` Markdown, with **Copy** on their code blocks and tables, and
+    its calls in order, separated by `line` rules: each call an 11 px row with a chevron, the tool
+    name in monospace, its summary in `fg-2`, truncated, and **Error** in `danger` when it failed.
+    An open call shows **Input** and **Output**, each an 11 px `fg-3` label over monospace text on
+    `surface` that wraps, or "No output" when the call returned no text. A URL in a call's input or
+    output is an `accent-bright` underlined link, with the URL on hover, that opens in the browser.
+    The reply's answer, its last message once the reply has ended (another row follows, the session
+    isn't **Running** or is compacting, or no entry has come since the session went **Running**),
+    shows under the bar at full strength; a reply that ends in a tool call shows only its bar. A
+    reply with no tool call shows its messages under its label, with no bar.
   - A pill at the top right of the conversation area, 8 px from the top and 16 px from the right,
     floats over the list: `panel` with a 1 px `line` ring, holding two 24 px ghost icon buttons
     in `fg-3`, **Find in conversation** (`Search`, tooltip "Find in conversation (⌘F)") and
@@ -1186,35 +1343,40 @@ them through Tailwind classes and never name a raw color.
     closes the popover. The message you're scrolled to when it opens is the one first selected,
     and it keeps a `neutral-soft` fill when the selection moves off it. "No message matches." in
     `fg-3`, announced politely, when the filter leaves none.
-  - ⌘F, while **Conversation** shows and no dialog is open, or **Find in conversation** replaces
-    the pill with a 36 px find bar in the same spot, on `raised` with `radius-card` corners, a
-    1 px `line-2` ring, and a shadow, scaling in from its top-right corner over 150 ms (no motion
-    with reduced motion), floating over the ticket view's toolbar line, so it covers **Summarize
+  - ⌘F, while **Conversation** shows and no dialog is open, or **Find in conversation** replaces the
+    pill with a 36 px find bar in the same spot, on `raised` with `radius-card` corners, a 1 px
+    `line-2` ring, and a shadow, scaling in from its top-right corner over 150 ms (no motion with
+    reduced motion), floating over the ticket view's toolbar line, so it covers **Summarize
     session** while it's open: a 200 px field, "Find in conversation", a count in 11 px tabular
     `fg-3`, "3 of 12", "3 of 1000+" past 1,000 matches, or "No matches" in `danger`, announced
-    politely when the query or the current match changes, not when new entries change the
-    total, then ghost icon buttons
-    **Previous match** (`ChevronUp`, tooltip "Previous match (⇧↩)"), **Next match**
-    (`ChevronDown`, "Next match (↩)"), both disabled with no matches, and **Close** (`X`, "Close
-    (Esc)"). Matches are case-insensitive, in messages and tool rows, including the input and
-    output of folded tool calls. Find skips Sandtable's own labels: **You** and **Claude**, "Ran N
-    tools", **Input**, **Output**, "No output", "Command output", "You stopped Claude.",
-    "Conversation compacted at …", "Deleted", an automatic review round's block, and a code block's
-    or table's bar. Each match is highlighted in `selection` and the current one in
-    `find-current`, without changing the text. The first current match is the first at or below
-    the top of the view. Enter and Shift+Enter step to the next and previous match, wrapping,
-    open any folded group and call around it, and scroll it to the middle. Esc or **Close** clears
-    the highlights and returns the focus to the composer, or to **Find in conversation** when
-    there's no composer to type in.
+    politely when the query or the current match changes, not when new entries change the total,
+    then ghost icon buttons **Previous match** (`ChevronUp`, tooltip "Previous match (⇧↩)"), **Next
+    match** (`ChevronDown`, "Next match (↩)"), both disabled with no matches, and **Close** (`X`,
+    "Close (Esc)"). Matches are case-insensitive, in messages and tool rows, including the input and
+    output of folded tool calls. Find skips Sandtable's own labels: **You** and **Claude**, a work
+    bar's caption, its "N failed" and "N calls", and its first lines of Claude's messages, **Input**, **Output**,
+    "No output", "Command output", "You stopped Claude.", "Conversation compacted at …", "Deleted",
+    an automatic review round's block, and a code block's or table's bar. Each match is highlighted
+    in `selection` and the current one in `find-current`, without changing the text. The first
+    current match is the first at or below the top of the view. Enter and Shift+Enter step to the
+    next and previous match, wrapping, open any folded work bar and call around it, and scroll it to
+    the middle. Esc or **Close** clears the highlights and returns the focus to the composer, or to
+    **Find in conversation** when there's no composer to type in.
   - While the session is **Running** and Claude isn't asking you something, the list ends with
     the working line (see Motion), reading "Claude is working…" before Claude's first step and announced as a status, then the time
-    since your prompt, as the activity strip shows it, and a ghost xs **Stop**. **Stop** sends Esc
+    since your prompt, as the activity strip shows it, and a ghost xs **Stop**. While Claude works
+    on the newest reply and its last entry is a call, the key and step are hidden, since the bar's
+    caption names that call, and only the time and **Stop** show; the status stays for screen
+    readers. Before the first call, after a message, while compacting, and before the bar goes
+    live, the line shows in full. **Stop** sends Esc
     to the session, which interrupts Claude's turn; it's disabled after a click until the session
     leaves **Running**, or for 3 s. It's refused while Claude asks you something and while the
     session starts, as every send is, and while a message is being typed into the session. Once
     Esc reaches the session, it shows **Needs you**, since Claude Code fires no hook at an
     interrupt. Claude Code's "[Request interrupted by user]" marker shows as "You stopped Claude."
-    in 11 px `fg-3` on a line of its own, not as your message.
+    in 11 px `fg-3` on a line of its own, not as your message. While Claude Code compacts the
+    conversation, the line reads "Compacting the conversation…", with no step, the time since the
+    compaction started, and **Stop**, which cancels the compaction.
   - Without a file for the session, a centered message says "Conversation not found" / "Claude
     Code hasn't written this session's conversation, or its history was cleared."; with an empty
     file, "No messages yet" / "The conversation is empty."
@@ -1228,6 +1390,39 @@ them through Tailwind classes and never name a raw color.
     Claude asks you something, the box is disabled and its placeholder reads
     "Answer Claude's question to send a message" while the question card shows, or "Answer Claude
     in the terminal first" without it.
+  - Chips follow **Terminal** in the composer's bottom bar, each a 24 px pill in 11 px tabular
+    figures on `fg` at 5% in `fg-2` (8% and `fg` on hover), 4 px between their parts. The model
+    chip reads the model Claude Code reports, or the session's picked one until it does, or
+    "Account default" with neither, then `·`
+    and the effort word, such as "Opus 5.5 · High", then a 12 px chevron; on a phone the effort
+    word drops. Screen readers hear "Opus 5.5, High effort. Change model or effort". Once Claude
+    Code reports context, a chip with a 12 px ring, a `conic-gradient` of `currentColor` over
+    `line-2` filled to the percentage, and "42%" follows; once it reports a 5-hour limit that
+    hasn't reset, "5h 31%". Their tooltips read "Context window 42%" over "84K of 200K", and
+    "5-hour limit 31%" over "Resets 15:20" and, when reported, "7-day limit 61%". From 80% context
+    the context chip turns `amber-soft` with `amber` text and its accessible name, such as
+    "Context window 86% used", adds ", nearly full"; the "Context nearly full." line above says it
+    in words. From 90% of the 5-hour or the 7-day limit, the limit chip turns `amber-soft` with
+    `amber` text and reads "5h 93% · near limit", or "5h 31% · 7-day near limit" when only the
+    7-day limit is near, and its accessible name adds the same words.
+  - The model chip opens a 224 px menu: "Model for this session" in `fg-3` over radio items
+    **Fable**, **Opus**, **Sonnet**, and **Haiku**, a rule, "Effort" over **Low**, **Medium**,
+    **High**, **Extra high**, and **Max**, then, past a rule, an 11 px `fg-3` footer. The checked
+    model is the session's, or the one whose name starts the reported model; the checked effort
+    is the session's, or the reported one. The footer reads "Permissions: Accept edits" when the
+    transcript names a mode, "Change these after Claude stops working." while **Running**, or
+    "Answer Claude first." while Claude asks; the items are disabled in those two cases and while
+    a switch runs. Picking an unchecked item restarts Claude Code on it and closes the menu;
+    picking the checked one does nothing. A refusal shows in 11 px `danger` after the chips.
+  - From 80% context, a line 6 px above the composer, under the message tray, reads "Context
+    nearly full." in `amber`,
+    then an outline `xs` button: **Prepare to compact**, which asks Claude to write its goal,
+    decisions, changed files, open to-dos, and next step to a notes file in Sandtable's data
+    folder, then **Compact** once that message is the latest, which types `/compact` keeping the
+    notes file. A compaction or another message turns it back to **Prepare to compact**. While
+    Claude works or asks, it's disabled, with "After Claude stops working" or "After you answer
+    Claude" beside it in `fg-3`. After a click it stays disabled, with "Sent" or "Compacting…",
+    until a reply, tool call, or compaction lands. A refusal shows under it in `danger`.
   - While the field's text is `/` and any characters but a space, and you haven't pressed Esc
     since it last changed, the command palette, the **Palette** direction picked from a prototype,
     floats 6 px above the field, as wide as it and 250 px tall, on `raised` with `radius-card`
@@ -1260,16 +1455,19 @@ them through Tailwind classes and never name a raw color.
   - While the session is live and isn't **Running**, Claude isn't asking, and the field is empty,
     Sandtable reads Claude Code's suggested next message from the terminal every 3 s while the
     conversation shows. The suggestion is the field's placeholder, a "Suggested · Tab" pill, 18 px
-    on `neutral-soft` in 11 px `fg-3`, hidden from screen readers, follows **Terminal**, and screen
+    on `neutral-soft` in 11 px `fg-3`, hidden from screen readers, follows the chips, and screen
     readers hear "Suggestion: <text>. Press Tab to use it." as the field's description and, when it
     arrives, as a polite announcement. Tab or
     Right fills the field with it, with the caret at the end, and Shift+Tab moves the focus; Sandtable never types it into the
-    session. It goes as soon as Claude works or asks or you send, isn't read while a message you sent is
+    session. On a phone, the pill gives way to an outline 36 px **Use** button, named "Use
+    suggestion", 6 px inside the box's top-right corner, with the field's text kept 80 px clear of
+    it; a tap fills the field the same way, and the row with **Send** never changes. The
+    description leaves out "Press Tab to use it." It goes as soon as Claude works or asks or you send, isn't read while a message you sent is
     still being typed, and comes back when you empty
     the field while Claude Code still suggests it.
   - **Send** empties the field and puts the message in a tray over it at once, the **Tray**
     direction picked from a prototype: a list named "Messages waiting for Claude", 6 px above the
-    field, of rows 4 px apart. Each row is at least 32 px tall, on `surface-2` with `radius` corners
+    field, or above the compact line while it shows, of rows 4 px apart. Each row is at least 32 px tall, on `surface-2` with `radius` corners
     and a 1 px `line` inset ring: a 56 px state word in 11 px `fg-3`, **Queued** while the session
     is **Running** and **Sending** otherwise, then the message's first line in `fg-2`, truncated,
     or "2 images" for a message of only images. A polite screen-reader status reads "2 messages
@@ -1374,7 +1572,7 @@ them through Tailwind classes and never name a raw color.
     Code, so F6 moves the focus to the next control after it, and Shift+F6 to the one before, also
     in the drawer. The ticket view's toolbar line, with the **Session**
     picker and **Summarize session**, stays above it, with 12 px above, 8 px below, and 16 px at the sides. There's no drawer,
-    question card, working line, message tray, find pill, or find bar. On a session that isn't
+    question card, working line, message tray, compact line, find pill, or find bar. On a session that isn't
     live, a centered "The session ended." with "Its terminal closed with it." in `fg-2` replaces
     the terminal, with the buttons the **Conversation** view shows where the composer was under it.
 - **Changes** shows the diff of the ticket's latest session's worktrees against each one's merge base
@@ -1655,71 +1853,56 @@ them through Tailwind classes and never name a raw color.
   you send a message during the round, or when Claude asks you something.
 - On **Running** (not **Done, session open**), the list row's activity pill follows that block at 24 px, as wide as its step
   and at most the panel's width, with the last steps in its tooltip.
-- A `card` box with `radius` corners and 12 px padding follows it. It holds the **Context
-  window** meter, its percentage in 13 px weight 500, with "92K of 200K" under it, or "Waiting for
-  Claude's first reply" in `fg-3` before Claude Code has reported any. On a live session, the
-  **5-hour limit** and **7-day limit** meters follow, each with its percentage and "Resets 16:00",
-  or "Resets Mon 09:00" beyond today. A limit shows once Claude Code reports it, which it doesn't
-  on an API key. A limit whose reset time has passed shows its label and "Reset at 16:00" in
-  `fg-3`, with no meter, until Claude Code reports it again.
-- Each meter is a 4 px pill on `surface-3` with a `fg-3` fill. From 80% for context and 90% for a
-  limit, the fill is `amber` and "Nearly full" or "Near limit" shows under it in `amber`, so the
-  word, not only the color, carries it. Each meter is a `meter` for screen readers, such as "46%
-  used, 92K of 200K".
-- From 80% context on a live session, an outline `xs` button sits under the context meter:
-  **Prepare to compact**, which asks Claude to write its goal, decisions, changed files, open
-  to-dos, and next step to a notes file in Sandtable's data folder, then **Compact** once that
-  message is the latest, which types `/compact` keeping the notes file. A compaction or another
-  message turns it back to **Prepare to compact**. While Claude works or asks, it's disabled, with
-  "After Claude stops working" or "After you answer Claude" beside it in `fg-3`. After a click it
-  stays disabled, with "Sent" or "Compacting…", until a reply, tool call, or compaction lands. A refusal shows
-  under it in `danger`.
-- Folded rows follow, each a chevron, its title in weight 500, and a summary in `fg-3` on the
-  right, truncated. The chevron points right, and down while the row is open; an open row's
-  contents sit 20 px in, each `fg-3` label beside its `fg-2` value, truncated, except in
-  **Where**, whose values wrap anywhere so a long branch reads in full.
-  - **This session**: the tokens, price, and elapsed time, such as "8.4M · $12.30 · 42m". It
-    opens to the card's usage row with the token cap, then "Price" with Claude Code's own estimate
-    when no model in the transcript has a price, **Started by** "Autopilot" on a session
-    Autopilot started, **Elapsed**, **API time** (the time Claude
-    spent on API calls), and **Compactions**, "1 · last at 14:05" or "None yet".
-  - **Model**: the model, then the permission mode on a live session. The model is the one Claude
-    Code reports, or the session's picked **Fable**, **Opus**, **Sonnet**, or **Haiku** until it
-    reports one. It opens to **Model**, such as "<model> · high effort", and **Permissions**: **Default**, **Accept edits**, **Plan**, or
-    **Bypass permissions**. With neither known, there's no row.
-  - **Where**, open by default: "Worktree", "Worktree removed", or "Main checkout", then
-    " · Sandboxed" when the session's record says it was sandboxed and it isn't removed. It opens to **Branch** in monospace for a worktree,
-    **Repo** (or **Repos**), **Folder** (or **Folders**) in `fg-3` over each folder in monospace
-    `fg-2`, wrapping anywhere, and, on the same terms as the summary, **Sandbox** with the quiet **Sandboxed** label: 11 px `fg-3`
-    text, focusable, an image named by its tooltip, which lists the limits and the session's
-    allowed domains. Under each folder, until the worktree is removed, an **Open in** text link
-    opens a menu with **Finder**, then the editor's name, or a separator and **Set editor…** when the
-    project has none; with more than one folder, the link's accessible name adds the repo, such as
-    "Open in, shop". A failed open shows its message in `danger` under it.
-  - **Work**, open by default: the files changed and the pull request, such as "3 files · #12 PR
-    open". It opens to **Files** with lines added in `added` and removed in
-    `danger`, a **Pull request** row per pull request from the branch, its number a link to GitHub
-    and its stage word, and **Review findings**, the count of findings you kept, or "None". In the
-    ticket view, on the latest session with a worktree, the file count and a nonzero findings
-    count are `accent-bright` links that open **Changes**, closing the **Context** popover and
-    moving focus to the **Changes** tab. On **Changes** itself, and in the session view, which has
-    no **Changes**, they're plain text.
-  - **Agents and tasks**, "N running", on a live session with subagents still running or
-    background shells still open: each one's kind in monospace and what it's doing in `fg-3`.
-    Hidden when there are none.
-  - **Claude's to-dos**, open by default, "N of M" done, from Claude's latest to-do list: a done
-    item is struck through in `fg-3` and the one in progress is weight 500 in `fg`, and each says
-    so to screen readers. Hidden when there are none.
-- On a finished session, "Finished" in `fg-3` comes after that block, and the panel leaves out the limits,
-  the permission mode, and **Agents and tasks**. With no status left, as after its worktree is
-  removed, it also leaves out the `card` box and the elapsed time.
+- Open sections follow, 20 px apart, each a `section` named by its heading: 11 px `fg-3` at weight
+  400, 8 px above its tiles. A tile has a 1 px `line` ring, `radius` corners, and 8 by 10 px
+  padding; a number tile shows a 15 px weight 500 (`text-figure`) figure in `fg` over an 11 px `fg-3` label, in a
+  two-column grid with 6 px gaps. Nothing folds.
+  - **This session**: tiles for the tokens ("2.1M", "Tokens", with the full count on hover), the
+    price from the transcript ("$4.18", "Price", with `*` when a model has no price, which screen
+    readers hear as "leaves out a model with no price"), the elapsed time ("42m",
+    "Elapsed"), and compactions ("1", "Compaction · 11:02", or "0", "Compactions"); a tile with
+    nothing to show is left out. Under them, the card's usage row with the token cap when the
+    project sets one, "Price" with Claude Code's own estimate when no model in the transcript has
+    a price, **Started by** "Autopilot" on a session Autopilot started, and **API time** (the
+    time Claude spent on API calls), each `fg-3` label beside its `fg-2` value.
+  - **Claude's to-dos**, from Claude's latest to-do list: one tile with "2 of 5" in 15 px weight
+    500 and "done" in `fg-3`, a 4 px `fg-3` bar on `surface-3`, then the list. Each item has a
+    12 px circle: a 1.25 px `fg-4` ring for pending, half filled in `fg-2` for in progress, and
+    filled `fg-3` with a `panel` check for done, struck through in `fg-3`. The item in progress
+    is weight 500 in `fg` on `neutral-soft` with `radius` corners. Screen readers hear "(done)"
+    and "(in progress)". Hidden when there are none.
+  - **Agents and tasks**, with "2 running" at the heading's right, on a live session with
+    subagents still running or background shells still open: one tile with a row per agent, rows
+    split by 1 px `line`, each a spinning 10 px ring (`line-2` with an `fg-2` arc) that stops
+    under reduced motion, the kind in monospace weight 500, and what it's doing under it in
+    `fg-3`, truncated. Hidden when there are none.
+  - **Work**: the files tile ("12 files" over "+340" in `added` and "−85" in `removed`) and the
+    findings tile (the count of findings you kept, or "None", over "Review findings"). In the
+    ticket view, on the latest session with a worktree, the files tile and a nonzero findings
+    tile are buttons, `surface-3` on hover with the `highlight` fade, that open **Changes**, closing the **Context** popover
+    and moving focus to the **Changes** tab. On **Changes** itself, and in the session view, which
+    has no **Changes**, they're plain tiles. Then a wide tile per pull request from the branch,
+    "Pull request" with its number an `accent-bright` link to GitHub and its stage badge. Then a
+    wide tile with the branch, for a worktree, as a `neutral-soft` chip with a 12 px `GitBranch`
+    and the name in monospace `fg-2`, wrapping anywhere; the repos in `fg-2` with a
+    `neutral-soft` badge on the right, "Worktree", "Worktree removed", or "Main checkout", and,
+    when the session's record says it was sandboxed and it isn't removed, the quiet
+    **Sandboxed** label: 11 px `fg-3` text, focusable, an image named by its tooltip, which lists
+    the limits and the session's allowed domains; then each folder in monospace `fg-2`, wrapping
+    anywhere. Under each folder, until the worktree is removed, an **Open in** text link opens a
+    menu with **Finder**, then the editor's name, or a separator and **Set editor…** when the
+    project has none; with more than one folder, the link's accessible name adds the repo, such
+    as "Open in, shop". A failed open shows its message in `danger` under it.
+- On a finished session, "Finished" in `fg-3` comes after that block, and the panel leaves out
+  **Agents and tasks**. With no status left, as after its worktree is removed, it also leaves out
+  the elapsed time.
 - Under 900 px of panel width, and on the ticket view's **Details** and **Changes** tabs, the
   panel folds into the **Context** button in the view's header. On **Details** and **Changes**,
   where there's no conversation to switch, its popover leaves out the **View** switch. The button is a 24 px pill on `surface-3` in `fg-2` with a 24 px meter and "Context 46%", or "Session" with
   no meter before Claude Code reports any context. Its tooltip reads "Session details", and its
   accessible name adds that to its text, as "Context 46%, session details". Near a limit, it
   turns `amber-soft` with `amber` text, its meter `amber`, and reads "Context 84% · Nearly full"
-  or "Context 46% · Near limit", judged on the rounded percentages the panel shows and never on
+  or "Context 46% · Near limit", judged on the rounded context, 5-hour, and 7-day percentages and never on
   a finished session's limits. It opens the panel in a popover aligned to its right edge.
 
 ## Session view
@@ -1971,7 +2154,7 @@ them through Tailwind classes and never name a raw color.
   ticket, session, or add-project flow), with the sidebar beside it. Over the setup guide it takes
   the guide's place in the panel. The view behind it stays as you left it, and it isn't saved as the last view, so a
   restart opens where you were before it.
-- The header has a ghost 28 px icon button labeled **Back**, with an arrow icon, then **Settings** as the title. **Back**
+- The header has a ghost 28 px icon button labeled **Back** (44 px on a phone), with an arrow icon, then **Settings** as the title. **Back**
   returns to the previous view; choosing anything else in the sidebar or clicking a notification also
   leaves it.
 - Under the header, the body scrolls. Each group of settings is a section up to 520 px wide with
@@ -2063,13 +2246,45 @@ them through Tailwind classes and never name a raw color.
   last row reads "Banners, alerts, and the lock screen are set in macOS." in `fg-2`, with an
   outline small **Open Notification Settings** button on the right. If System Settings doesn't open, its error shows under the rows
   in `danger` on `danger-soft`.
+- **Phone access** has a row in the **Sleep** style: **Use Sandtable from your phone**, with the
+  helper "Reach this Mac's Sandtable from anywhere through Tailscale. Only phones you pair can use
+  it. Anything else you serve on this Mac's Tailscale name can receive their sign-in." Its switch
+  is off by default and disabled while a change saves.
+  - While it's on and Tailscale isn't ready, a `card` under it holds the first missing piece in
+    `fg-2`: "Install Tailscale on your Mac and on your phone." with the setup guide's command box
+    for `brew install --cask tailscale`; "Open Tailscale and connect." when Tailscale is off;
+    "Approve this Mac in the Tailscale admin console, under Machines." when it awaits approval;
+    "Open Tailscale and sign in."; or "Turn on MagicDNS and
+    HTTPS Certificates in the Tailscale admin console, under DNS." with **Tailscale admin console**
+    as an `accent-bright` link to its DNS page. A Tailscale or `tailscale serve` error shows in
+    `danger` on `danger-soft` instead. With nothing missing and no address yet, it reads "Tailscale
+    is ready. Click Check again to publish the address." An outline small **Check again** ends the
+    card, reading
+    "Checking…" with a spinner while it runs.
+  - When it's ready, the card reads "Open this address on your phone, with Tailscale signed in to
+    the same account." in `fg-2`, then the address in the command box, then an outline small
+    **Pair a phone**. The code takes the button's place: 18 px monospace digits with wide tracking,
+    then "Expires at 14:32" in 11 px `fg-2`, announced as a status.
+  - Each paired phone is its own `card`, in the **Claude Code accounts** style: the name in `fg`,
+    "Last seen Oct 25, 14:32" (or "Paired …" before its first visit) in 11 px `fg-2` under it,
+    and an outline small **Remove**. They load on their own, so they show while Tailscale's state
+    is still read or after reading it failed. A failed call shows in `danger` on `danger-soft`
+    under them.
+  - While it's off, a failure to stop publishing the address shows what Tailscale said in `danger`
+    on `danger-soft` under the switch.
+  - In a browser the section holds a **Notifications** `card` and that phone's own card. The card
+    reads **Notifications** in `fg` with an 11 px `fg-2` line under it: "Add Sandtable to your
+    Home Screen first" outside the Home Screen app, else "Get the Mac's notifications on this
+    phone" and an outline small **Turn on**, which reads **On** in `fg-2` once the phone
+    subscribed. A refusal shows in `danger` on `danger-soft` under the phones, and on iOS before
+    16.4 **Turn on** shows "Notifications need iOS 16.4 or later." there.
 
 ## Usage
 
 - **Usage** in the sidebar footer opens Usage in place of the main view, with the sidebar beside
   it, the way Settings opens; the view behind it stays as you left it. Choosing anything else in
   the sidebar, opening Settings, or clicking a notification leaves it.
-- The header has a ghost 28 px icon button labeled **Back**, with an arrow icon, then **Usage** as
+- The header has a ghost 28 px icon button labeled **Back** (44 px on a phone), with an arrow icon, then **Usage** as
   the title. **Back** returns to the previous view.
 - While it reads the transcripts: the spinner and "Reading transcripts…" in `fg-2`. When reading
   fails, "Couldn't read token use: <message>" in `danger`. With no use in any project, "No token
@@ -2110,6 +2325,15 @@ them through Tailwind classes and never name a raw color.
   throughput row shown has such an estimate, "\* Leaves out tokens from a model with no price." in
   11 px `fg-3` follows **Throughput**.
 - A selected project that no longer exists falls back to **All projects**.
+- On a phone, Usage opens on the left pane's list alone, the full width, each row at least 44 px
+  tall, padded 12 px across and 10 px down, with a 16 px `fg-4` `ChevronRight` after the tokens
+  and no selected look. The list keeps its scroll while hidden. A tap opens that
+  entry's right pane in its place, sliding in from the right over 350 ms on `ease-drawer` (at once
+  under reduced motion), padded 16 px, with the entry's name as the header title in place of
+  **Usage** and no name heading. **Back** returns to the list, and from the list leaves Usage. A
+  **By week** row stacks: the label, tokens, and estimate, then the bar the full width, then
+  "Claude worked 2h" in 11 px `fg-3`. In **Throughput**, **Start to merge** takes the last row, the
+  full width.
 
 ## Add project
 
@@ -2125,6 +2349,9 @@ them through Tailwind classes and never name a raw color.
   - Visited step with a problem: the problem, such as "Enter a name".
   - Step not reached: "Not started", in `fg-3`, disabled.
     You can jump to any step you've visited when every step before it is complete.
+- On a phone, the rail is a row above the step that scrolls sideways, with a `line` rule under it,
+  each step its circle and name, its summary only in its accessible name. The content and the
+  footer sit 16 px from the sides, and the content 20 px from the top.
 - The content column is up to 600 px wide with 32 px and 40 px padding: an 18 px heading, a
   `fg-2` lede, then the step. A footer holds **Back** (ghost, from step 2 on), a hint that names
   what blocks the step, **Cancel** (outline), and **Continue**, or **Save** on the last step
@@ -2373,6 +2600,16 @@ them through Tailwind classes and never name a raw color.
   opacity and an 8 px slide from the right over 200 ms with `ease-out-cubic`; moving back, it
   slides from the left. The old step leaves at once. Rail circles change color over 100 ms
   ease-out. With reduced motion, steps only fade.
+
+## Pairing screen
+
+- In a browser the Mac hasn't paired, the first call it refuses replaces the app with a centered
+  column up to 320 px wide on `window`, 24 px from the edges: "Pair this phone" at 18 px medium,
+  "Enter the code shown in Sandtable's Settings on your Mac." in `fg-2`, a **Code** field that
+  takes only digits and offers the one-time code to autofill, and a large primary **Pair**, enabled
+  at 6 digits. A refused code shows "That code didn't work. Check it, or make a new one on your
+  Mac." in `danger` as an alert, and a failed request "Couldn't reach your Mac. Check the
+  connection and try again."; a paired phone reloads into the app.
 
 ## Setup guide
 

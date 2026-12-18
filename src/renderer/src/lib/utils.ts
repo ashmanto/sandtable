@@ -1,6 +1,10 @@
 import { clsx, type ClassValue } from 'clsx'
-import { twMerge } from 'tailwind-merge'
+import { extendTailwindMerge } from 'tailwind-merge'
 import { messageOf } from '../../../shared/errors'
+
+const twMerge = extendTailwindMerge({
+  extend: { classGroups: { 'font-size': [{ text: ['emoji', 'figure'] }] } }
+})
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs))
@@ -8,6 +12,9 @@ export function cn(...inputs: ClassValue[]): string {
 
 /** Keeps an event from reaching the card or row around it. */
 export const stop = (e: React.SyntheticEvent): void => e.stopPropagation()
+
+/** Handlers that keep a press from starting a drag of the card around it, by pointer, mouse, or touch. */
+export const noDrag = { onPointerDown: stop, onMouseDown: stop, onTouchStart: stop }
 
 /** The ID of the option at `at` in the listbox whose ID is `list`. */
 export const optionId = (list: string, at: number): string => `${list}-${at}`

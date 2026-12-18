@@ -99,6 +99,9 @@ export const laneCells = <T>(lanes: Lane<T>[], columnOf: (t: T) => string): Lane
 /** A drag or drop ID inside a lane: `<lane>|<ticket key or column>`. */
 export const laneId = (lane: string, rest: string): string => `${lane}|${rest}`
 
+/** A column bar button's drop ID: the column, in whatever lane the dragged card is in. */
+export const barId = (column: BoardColumn): string => laneId('', column)
+
 /** A drag or drop ID's lane, null outside lanes, and the rest. */
 export function splitLane(id: string): [string | null, string] {
   const at = id.indexOf('|')
@@ -192,7 +195,8 @@ export function placeDrop(
   columnOf: (key: string) => BoardColumn
 ): Drop {
   const [from, key] = splitLane(activeId)
-  const [to, over] = overId === undefined ? [from, ''] : splitLane(overId)
+  const [onto, over] = overId === undefined ? [from, ''] : splitLane(overId)
+  const to = onto === '' ? from : onto
   const fromColumn = columnOf(key)
   const column = (over || fromColumn) as BoardColumn
   const lane =

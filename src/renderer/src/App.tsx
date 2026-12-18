@@ -11,10 +11,15 @@ import { SetupGuide } from './components/SetupGuide'
 import { Spinner } from './components/StepFlow'
 import { TicketView } from './components/TicketView'
 import { UsagePage } from './components/UsagePage'
+import { Sheet, SheetContent, SheetTitle } from './components/ui/sheet'
 import { HeaderFrame, panelWidth } from '@/lib/headerFrame'
 import { push, reachable, replace, same, walk, type History, type Route } from '@/lib/history'
 import { cn, errorMessage } from '@/lib/utils'
+import { applyDraft } from '@/lib/composerDrafts'
+import { isWeb } from '@/lib/webTransport'
 import { useBoard } from './hooks/useBoard'
+import { usePhone } from './hooks/usePhone'
+import { useEdgeSwipe } from './hooks/useEdgeSwipe'
 import { SIDEBAR_WIDTH, type BoardView, type WindowFrame } from '../../shared/api'
 import {
   TICKET_TABS,
@@ -30,6 +35,8 @@ type Page = 'settings' | 'usage' | null
 type Screen = { route: Route | null; page: Page }
 
 const panel = 'm-2 flex min-w-0 flex-1 overflow-hidden rounded-card border bg-panel'
+const shell = 'flex h-dvh overflow-hidden bg-window'
+const phonePanel = 'm-0 rounded-none border-0'
 
 const homeRoute = (projects: Project[]): Route =>
   projects[0] ? { name: 'board', projectId: projects[0].id } : { name: 'add', projectId: 'new' }
@@ -58,6 +65,8 @@ const restoreRoute = (
 }
 
 const none = { tickets: [], sessions: [] }
+
+const away = (drawer: boolean | 'away'): boolean | 'away' => (drawer === true ? 'away' : drawer)
 
 function App(): React.JSX.Element | null {
   const [projects, setProjects] = useState<Project[]>([])
@@ -111,6 +120,19 @@ function App(): React.JSX.Element | null {
     sidebarWidth: SIDEBAR_WIDTH.default,
     fullScreen: false
   })
+  const phone = usePhone()
+  const drawerOnly = phone || isWeb()
+  const shellClass = cn(shell, drawerOnly && 'safe-areas', phone && 'bg-panel')
+  const [drawer, setDrawer] = useState<boolean | 'away'>(false)
+  const opener = useRef<HTMLElement | null>(null)
+  const leave = (): void => setDrawer(away)
+  useEdgeSwipe(phone && drawer !== true, () => setDrawer(true))
+  const closing =
+    <A extends unknown[]>(fn: (...args: A) => void) =>
+    (...args: A): void => {
+      leave()
+      fn(...args)
+    }
 
   const checkTools = (live = (): boolean => true): Promise<ToolCheck | { error: string }> =>
     window.sandtable.app
@@ -166,9 +188,16 @@ function App(): React.JSX.Element | null {
             : r
       )
     const offFrame = window.sandtable.app.onFrame(setFrame)
+    const offDraft = window.sandtable.app.onDraft(applyDraft)
     void window.sandtable.app.frame().then((f) => live && setFrame(f))
-    const off = window.sandtable.app.onOpen(open)
-    const offSettings = window.sandtable.app.onSettings(() => setPage('settings'))
+    const off = window.sandtable.app.onOpen((view) => {
+      setDrawer(away)
+      open(view)
+    })
+    const offSettings = window.sandtable.app.onSettings(() => {
+      setDrawer(away)
+      setPage('settings')
+    })
     void window.sandtable.app
       .pendingOpen()
       .then((v) => (v === 'settings' ? setPage('settings') : v && open(v)))
@@ -177,6 +206,7 @@ function App(): React.JSX.Element | null {
       off()
       offSettings()
       offFrame()
+      offDraft()
     }
   }, [setRoute, setPage])
 
@@ -205,6 +235,7 @@ function App(): React.JSX.Element | null {
   })
   const queue = useRef(Promise.resolve())
   const go = (step: 1 | -1): void => {
+    leave()
     const views = new Map<string, Promise<Pick<BoardView, 'tickets' | 'sessions'>>>()
     const viewOf = (id: string): Promise<Pick<BoardView, 'tickets' | 'sessions'>> => {
       if (!views.has(id))
@@ -309,16 +340,16 @@ function App(): React.JSX.Element | null {
 
   if (!tools || !route)
     return (
-      <div className="drag flex h-screen items-center justify-center gap-2 text-fg-2">
+      <div className="drag flex h-dvh items-center justify-center gap-2 text-fg-2">
         <Spinner />
         Checking setup…
       </div>
     )
   if (guide)
     return (
-      <div className="flex h-screen overflow-hidden bg-window">
-        <HeaderFrame value={{ inset: !frame.fullScreen, needsYou: 0, width }}>
-          <main ref={measure} className={panel}>
+      <div className={shellClass}>
+        <HeaderFrame value={{ inset: !phone && !frame.fullScreen, needsYou: 0, width, phone }}>
+          <main ref={measure} className={cn(panel, phone && phonePanel)}>
             <div hidden={page === 'settings'} className="contents">
               <SetupGuide
                 check={tools}
@@ -334,54 +365,99 @@ function App(): React.JSX.Element | null {
     )
 
   const hidden = frame.sidebarHidden
-  const header = {
-    inset: hidden && !frame.fullScreen,
-    showSidebar: hidden ? () => window.sandtable.app.setSidebarHidden(false) : undefined,
-    needsYou: projects.reduce((n, p) => n + (counts[p.id] ?? 0), 0),
-    width,
-    nav
-  }
+  const needsYou = projects.reduce((n, p) => n + (counts[p.id] ?? 0), 0)
+  const header = drawerOnly
+    ? {
+        inset: false,
+        showSidebar: (e: React.MouseEvent<HTMLElement>) => {
+          opener.current = e.currentTarget
+          setDrawer(true)
+        },
+        needsYou,
+        width,
+        phone,
+        nav: phone ? undefined : nav
+      }
+    : {
+        inset: hidden && !frame.fullScreen,
+        showSidebar: hidden ? () => window.sandtable.app.setSidebarHidden(false) : undefined,
+        needsYou,
+        width,
+        nav
+      }
+  const sidebar = (
+    <ProjectSidebar
+      hidden={!drawerOnly && hidden}
+      inset={!drawerOnly && !frame.fullScreen}
+      drawer={drawerOnly}
+      onHide={
+        drawerOnly ? () => setDrawer(false) : () => window.sandtable.app.setSidebarHidden(true)
+      }
+      width={frame.sidebarWidth}
+      onResize={
+        drawerOnly
+          ? undefined
+          : (sidebarWidth) => {
+              setFrame((f) => ({ ...f, sidebarWidth }))
+              window.sandtable.app.setSidebarWidth(sidebarWidth)
+            }
+      }
+      projects={projects}
+      groups={groups}
+      onArrange={arrange}
+      selectedId={route?.projectId ?? null}
+      needsYou={counts}
+      couldntStart={(view ?? lastView)?.couldntStart}
+      sessions={(view ?? lastView)?.sidebarSessions ?? []}
+      openSessionId={openSession}
+      openTicketKey={route?.name === 'ticket' ? route.ticketKey : null}
+      onSelect={closing((id) => setRoute({ name: 'board', projectId: id }))}
+      onAdd={closing(() => setRoute({ name: 'add', projectId: 'new' }))}
+      onEdit={closing((id) => setRoute({ name: 'add', projectId: id }))}
+      onOpenSession={closing(toSession)}
+      onOpenTicket={closing(openConversation)}
+      onNewSession={closing((id) => {
+        setPage(null)
+        setNewSessionFor(projects.find((p) => p.id === id) ?? null)
+      })}
+      onSettings={closing(() => setPage('settings'))}
+      onUsage={closing(() => setPage('usage'))}
+      onRoutine={closing(onRoutine)}
+      onOpenRunHistory={closing((projectId, routineId) => {
+        setPage(null)
+        toBoard(projectId)
+        openRunHistory(projectId, routineId)
+      })}
+      backForward={nav}
+    />
+  )
   return (
-    <div className="flex h-screen overflow-hidden bg-window">
-      <ProjectSidebar
-        hidden={hidden}
-        inset={!frame.fullScreen}
-        onHide={() => window.sandtable.app.setSidebarHidden(true)}
-        width={frame.sidebarWidth}
-        onResize={(sidebarWidth) => {
-          setFrame((f) => ({ ...f, sidebarWidth }))
-          window.sandtable.app.setSidebarWidth(sidebarWidth)
-        }}
-        projects={projects}
-        groups={groups}
-        onArrange={arrange}
-        selectedId={route?.projectId ?? null}
-        needsYou={counts}
-        couldntStart={(view ?? lastView)?.couldntStart}
-        sessions={(view ?? lastView)?.sidebarSessions ?? []}
-        openSessionId={openSession}
-        openTicketKey={route?.name === 'ticket' ? route.ticketKey : null}
-        onSelect={(id) => setRoute({ name: 'board', projectId: id })}
-        onAdd={() => setRoute({ name: 'add', projectId: 'new' })}
-        onEdit={(id) => setRoute({ name: 'add', projectId: id })}
-        onOpenSession={toSession}
-        onOpenTicket={openConversation}
-        onNewSession={(id) => {
-          setPage(null)
-          setNewSessionFor(projects.find((p) => p.id === id) ?? null)
-        }}
-        onSettings={() => setPage('settings')}
-        onUsage={() => setPage('usage')}
-        onRoutine={onRoutine}
-        onOpenRunHistory={(projectId, routineId) => {
-          setPage(null)
-          toBoard(projectId)
-          openRunHistory(projectId, routineId)
-        }}
-        backForward={nav}
-      />
+    <div className={shellClass}>
+      {drawerOnly ? (
+        <Sheet open={drawer === true} onOpenChange={setDrawer}>
+          <SheetContent
+            side="left"
+            scrim
+            aria-describedby={undefined}
+            onCloseAutoFocus={(e) => {
+              if (drawer === 'away') return
+              e.preventDefault()
+              opener.current?.focus()
+            }}
+            className="w-75 bg-window safe-areas pr-0 data-[state=open]:duration-(--speed-slow)"
+          >
+            <SheetTitle className="sr-only">Sidebar</SheetTitle>
+            {sidebar}
+          </SheetContent>
+        </Sheet>
+      ) : (
+        sidebar
+      )}
       <HeaderFrame value={header}>
-        <main ref={measure} className={cn(panel, slide, !hidden && 'ml-0')}>
+        <main
+          ref={measure}
+          className={cn(panel, phone ? phonePanel : [slide, !hidden && !drawerOnly && 'ml-0'])}
+        >
           {page === 'settings' && <Settings onBack={() => setPage(null)} />}
           {page === 'usage' && <UsagePage projects={projects} onBack={() => setPage(null)} />}
           <div hidden={!!page} className="contents">

@@ -24,7 +24,7 @@ import { useRun } from '@/hooks/useRun'
 import { useLiveUsage } from '@/hooks/useLiveUsage'
 import { useUsage } from '@/hooks/useUsage'
 import type { DragHandle } from '@/hooks/useTicketDrag'
-import { cn, errorMessage, fullTime, shortDate, stop } from '@/lib/utils'
+import { cn, errorMessage, fullTime, noDrag, shortDate, stop } from '@/lib/utils'
 import { areaOf, blockedByText } from '../../../shared/areas'
 import { columnFor, statusMapOf } from '../../../shared/columns'
 import { canStart, findRepo, issueLabel, ticketLabel } from '../../../shared/repo'
@@ -785,7 +785,7 @@ export function TicketCard({
                     align="start"
                     onCloseAutoFocus={afterMenu}
                     onClick={stop}
-                    onPointerDown={stop}
+                    {...noDrag}
                     onKeyDown={stop}
                   >
                     <DropdownMenuItem onSelect={showNote}>Start with note</DropdownMenuItem>

@@ -11,7 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   Finding,
   FindingsState,
-  LastView,
   NewFinding,
   Project,
   PullRequestState,
@@ -751,15 +750,12 @@ describe('automatic review', () => {
   const titles = (t: ReturnType<typeof setup>): string[] =>
     t.deps.notify.mock.calls.map(([title]) => title)
 
-  it('notifies once when a round starts, with the ticket title, and opens Changes on click', async () => {
+  it('notifies once when a round starts, with the ticket title, to open Changes', async () => {
     const t = await ready()
-    const opened: LastView[] = []
-    t.orch.onOpen((v) => opened.push(v))
     await endTurn(t, 1)
     const notices = t.deps.notify.mock.calls.filter(([title]) => title === 'Reviewing: shop#147')
     expect(notices.map((n) => n[1])).toEqual(['Dark mode toggle'])
-    notices[0][2]()
-    expect(opened).toEqual([{ projectId: 'p1', ticketKey: 'octo/shop#147', tab: 'changes' }])
+    expect(notices[0][2]).toEqual({ projectId: 'p1', ticketKey: 'octo/shop#147', tab: 'changes' })
   })
 
   it('shows Reviewing while the round runs, keeps it at a Needs you event, and Needs you after', async () => {
@@ -1040,11 +1036,10 @@ describe('automatic review', () => {
     t.orch.session('s1')!.capped = true
     t.emit('s1', 'needsYou')
     await vi.waitFor(() =>
-      expect(t.deps.notify).toHaveBeenCalledWith(
-        'Needs you: shop#147',
-        'Reached its token cap',
-        expect.any(Function)
-      )
+      expect(t.deps.notify).toHaveBeenCalledWith('Needs you: shop#147', 'Reached its token cap', {
+        projectId: 'p1',
+        ticketKey: 'octo/shop#147'
+      })
     )
     open()
     await settle()
@@ -1244,15 +1239,12 @@ describe('automatic review', () => {
     })
   })
 
-  it('notifies how many proposals wait and opens the Changes tab on click', async () => {
+  it('notifies how many proposals wait, to open the Changes tab', async () => {
     const t = await ready()
-    const opened: LastView[] = []
-    t.orch.onOpen((v) => opened.push(v))
     await endTurn(t, 1)
     const notice = t.deps.notify.mock.calls.find(([title]) => title === 'Review: shop#147')
     expect(notice?.[1]).toBe('1 review proposal waiting')
-    notice?.[2]()
-    expect(opened).toEqual([{ projectId: 'p1', ticketKey: 'octo/shop#147', tab: 'changes' }])
+    expect(notice?.[2]).toEqual({ projectId: 'p1', ticketKey: 'octo/shop#147', tab: 'changes' })
   })
 
   it('does nothing while the switch is off, and existing projects stay off', async () => {

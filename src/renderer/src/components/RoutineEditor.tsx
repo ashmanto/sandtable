@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { usePhone } from '@/hooks/usePhone'
 import { cn, errorMessage } from '@/lib/utils'
 import { findRepo } from '../../../shared/repo'
 import {
@@ -147,6 +148,7 @@ export function RoutineEditor({
   onClose: () => void
 }): React.JSX.Element {
   const from = routine ?? draft
+  const phone = usePhone()
   const [id, setId] = useState(routine?.id)
   const [name, setName] = useState(from?.name ?? '')
   const [github, setGithub] = useState(
@@ -299,9 +301,9 @@ export function RoutineEditor({
       <DialogContent
         showCloseButton={!busy}
         className="h-[min(640px,calc(100vh-2rem))] sm:max-w-[880px]"
-        bodyClassName="flex flex-1 gap-0 p-0"
+        bodyClassName={cn('flex flex-1 gap-0 p-0', phone && 'flex-col')}
       >
-        <div className="flex w-112 shrink-0 flex-col">
+        <div className={cn('flex w-112 shrink-0 flex-col', phone && 'w-full')}>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-4 pb-3">
             <DialogHeader>
               <DialogTitle>
@@ -353,7 +355,7 @@ export function RoutineEditor({
             >
               {offer('worktree')}
             </WherePicker>
-            <div className="flex flex-col gap-1.5">
+            <div className={cn('flex flex-col gap-1.5', phone && 'min-w-0')}>
               <FieldHeading id="routine-model">Model</FieldHeading>
               <Segmented
                 options={[
@@ -364,13 +366,13 @@ export function RoutineEditor({
                 onChange={setModel}
                 aria-labelledby="routine-model"
                 aria-describedby="routine-model-help"
-                className="auto-cols-auto"
+                className={cn('auto-cols-auto', phone && 'overflow-x-auto')}
               />
               <p id="routine-model-help" className="text-xs text-fg-2">
                 Project follows the project&apos;s model, {modelLabel(project.model)}.
               </p>
             </div>
-            <div className="flex flex-col gap-1.5">
+            <div className={cn('flex flex-col gap-1.5', phone && 'min-w-0')}>
               <FieldHeading id="routine-effort">Effort</FieldHeading>
               <Segmented
                 options={[
@@ -381,7 +383,7 @@ export function RoutineEditor({
                 onChange={setEffort}
                 aria-labelledby="routine-effort"
                 aria-describedby="routine-effort-help"
-                className="auto-cols-auto"
+                className={cn('auto-cols-auto', phone && 'overflow-x-auto')}
               />
               <p id="routine-effort-help" className="text-xs text-fg-2">
                 Project follows the project&apos;s effort, {effortLabel(project.effort)}.

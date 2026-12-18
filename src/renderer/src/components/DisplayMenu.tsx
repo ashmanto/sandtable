@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { MenuRow } from './FilterMenu'
 import type { BoardDisplay } from '@/lib/boardDisplay'
 import { Tip } from './Tip'
 
@@ -16,17 +17,19 @@ const titles = { created: 'Created', updated: 'Updated', label: 'Label' }
 const groups = { none: 'None', assignee: 'Assignee', parent: 'Parent' }
 const natural = { manual: 'asc', created: 'desc', updated: 'desc', label: 'asc' } as const
 
-/** The board's icon **Display** menu: the lanes to group by, the order of each column's cards, and its direction. */
+/** The board's icon **Display** menu, or a `row` for a phone sheet: the lanes to group by, the order of each column's cards, and its direction. */
 export function DisplayMenu({
   manualTitle,
   display,
   groupLocked,
-  onChange
+  onChange,
+  row = false
 }: {
   manualTitle: string
   display: BoardDisplay
   groupLocked: boolean
   onChange: (d: BoardDisplay) => void
+  row?: boolean
 }): React.JSX.Element {
   const { group, order, dir } = display
   const sorted = order !== 'manual'
@@ -45,12 +48,19 @@ export function DisplayMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Tip label={name}>
-          <Button variant="ghost" size={text ? 'default' : 'icon-sm'}>
+        {row ? (
+          <MenuRow aria-label={name} detail={text}>
             <ArrowDownUp />
-            {text && <span className="text-fg-3">{text}</span>}
-          </Button>
-        </Tip>
+            Display
+          </MenuRow>
+        ) : (
+          <Tip label={name}>
+            <Button variant="ghost" size={text ? 'default' : 'icon-sm'}>
+              <ArrowDownUp />
+              {text && <span className="text-fg-3">{text}</span>}
+            </Button>
+          </Tip>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-48">
         <DropdownMenuLabel className="pl-8 text-xs text-fg-3">Group by</DropdownMenuLabel>

@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Orchestrator } from './orchestrator'
 import type { Terminals } from './terminal'
-import { isMainFrame, registerIpc, reloadAfterCrash, type AppHandlers } from './ipc'
+import {
+  buildHandlers,
+  callHandler,
+  isMainFrame,
+  registerIpc,
+  reloadAfterCrash,
+  viewerHandlers,
+  type AppHandlers
+} from './ipc'
 
 type Listener = (
   event: { senderFrame: unknown; sender: { mainFrame: unknown } },
@@ -64,7 +72,13 @@ const appHandlers = (): AppHandlers => ({
   'app.setSidebarHidden': vi.fn(),
   'app.setSidebarWidth': vi.fn(),
   'app.draft': vi.fn(),
-  'app.saveDraft': vi.fn()
+  'phone.newCode': vi.fn(),
+  'phone.devices': vi.fn(),
+  'phone.removeDevice': vi.fn(),
+  'phone.status': vi.fn(),
+  'phone.setOn': vi.fn(),
+  'phone.pushKey': vi.fn(),
+  'phone.subscribe': vi.fn()
 })
 
 type Call = (channel: string, frame?: unknown, ...args: unknown[]) => unknown
@@ -85,6 +99,7 @@ const register = (ready: Promise<void>): Registered => {
   registerIpc({
     orch,
     terminals,
+    viewer: viewerHandlers({ orch, saveDraft: vi.fn() }, 'desk').handlers,
     ready,
     app
   })
@@ -183,6 +198,91 @@ describe('registerIpc', () => {
     await new Promise((resolve) => setTimeout(resolve))
     for (const fn of [t.orch, t.terminals, t.app].flatMap(Object.values))
       expect(fn).not.toHaveBeenCalled()
+  })
+})
+
+describe('buildHandlers and callHandler', () => {
+  const build = (): ReturnType<typeof buildHandlers> & { orch: Orchestrator } => {
+    const orch = stubs<Orchestrator>()
+    const viewer = viewerHandlers({ orch, saveDraft: vi.fn() }, 'desk').handlers
+    return {
+      orch,
+      ...buildHandlers({ orch, terminals: stubs<Terminals>(), viewer, app: appHandlers() })
+    }
+  }
+
+  it('marks the store and terminal channels as waiting and the app ones not', () => {
+    const { waiting } = build()
+    expect(waiting.has('board.get')).toBe(true)
+    expect(waiting.has('terminal.open')).toBe(true)
+    expect(waiting.has('app.theme')).toBe(false)
+    expect(waiting.has('projects.pickFolder')).toBe(false)
+  })
+
+  it('waits for the store only on a waiting channel', async () => {
+    const h = build()
+    let loaded = (): void => undefined
+    const ready = new Promise<void>((resolve) => (loaded = resolve))
+    await expect(callHandler(h, 'app.theme', [], ready)).resolves.toBe('dark')
+    const board = callHandler(h, 'board.get', ['p1'], ready)
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(h.orch.getBoard).not.toHaveBeenCalled()
+    loaded()
+    await expect(board).resolves.toBe('getBoard')
+    expect(h.orch.getBoard).toHaveBeenCalledWith('p1')
+  })
+
+  it('rejects a channel it has no handler for', async () => {
+    await expect(callHandler(build(), 'nope.nothing', [], Promise.resolve())).rejects.toThrow(
+      'Unknown call nope.nothing'
+    )
+    await expect(callHandler(build(), 'toString', [], Promise.resolve())).rejects.toThrow(
+      'Unknown call toString'
+    )
+  })
+})
+
+describe('viewerHandlers', () => {
+  const two = (): {
+    orch: Orchestrator
+    saveDraft: ReturnType<typeof vi.fn>
+    desk: ReturnType<typeof viewerHandlers>
+    phone: ReturnType<typeof viewerHandlers>
+  } => {
+    const orch = stubs<Orchestrator>()
+    const saveDraft = vi.fn()
+    return {
+      orch,
+      saveDraft,
+      desk: viewerHandlers({ orch, saveDraft }, 'desk'),
+      phone: viewerHandlers({ orch, saveDraft }, 'phone')
+    }
+  }
+
+  it("records each viewer's board and draft saves under its name", () => {
+    const { orch, saveDraft, phone } = two()
+    phone.handlers['board.watch']('p2', false)
+    expect(orch.watch).toHaveBeenCalledWith('p2', false, 'phone')
+    phone.handlers['app.saveDraft']('k', { text: 'hi' })
+    expect(saveDraft).toHaveBeenCalledWith('k', { text: 'hi' }, 'phone')
+  })
+
+  it("releases only the viewer's own conversation watches and board", async () => {
+    const { orch, desk, phone } = two()
+    await phone.handlers['sessions.watchConversation']('s1')
+    await phone.handlers['sessions.watchConversation']('s1')
+    await desk.handlers['sessions.watchConversation']('s1')
+    await desk.handlers['sessions.unwatchConversation']('s2')
+    expect(orch.unwatchConversation).not.toHaveBeenCalled()
+    desk.release()
+    expect(vi.mocked(orch.unwatchConversation).mock.calls).toEqual([['s1']])
+    expect(orch.unwatch).toHaveBeenCalledWith('desk')
+    vi.mocked(orch.unwatchConversation).mockClear()
+    await phone.handlers['sessions.unwatchConversation']('s1')
+    phone.release()
+    phone.release()
+    expect(vi.mocked(orch.unwatchConversation).mock.calls).toEqual([['s1'], ['s1']])
+    expect(orch.unwatch).toHaveBeenCalledWith('phone')
   })
 })
 

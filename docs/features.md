@@ -56,8 +56,8 @@ refusal, a notification title, or a format example.
   counts.
 - "3 couldn't start" under a project lists its failed ticket starts and its routine runs skipped
   in the last 7 days since the routine's last session, with each reason and a failed setup's last
-  lines. An entry opens its ticket or **Run history**, and leaves when the ticket starts, leaves
-  the board, or its folder passes the check, or when the routine runs again.
+  lines. An entry opens its ticket or **Run history**, and leaves when the ticket starts, is done
+  or closed as not planned, leaves the board, or its folder passes the check, or when the routine runs again.
 - An open project lists its sessions without a ticket and its ticket sessions in **Running**,
   **Needs you**, **Reviewing**, **Idle**, **Limit reached**, or **API error**, oldest first, then
   those in **Done, session open**.
@@ -155,9 +155,10 @@ refusal, a notification title, or a format example.
 - Issues with a live or unmerged session, and issues Sandtable changed in the last 2 minutes,
   always show.
 - The open project, every project with a live session, and every Autopilot project syncs every
-  minute while any part of the window shows. An Autopilot project also syncs every minute while
-  the window is hidden, minimized, or closed, until you quit Sandtable, as long as the Mac is
-  awake. Other projects show their last synced board until you open them.
+  minute while any part of the window shows. A paired phone that shows Sandtable keeps them
+  syncing too, along with the project open on it. An Autopilot project also syncs every minute
+  while the window is hidden, minimized, or closed, until you quit Sandtable, as long as the Mac
+  is awake. Other projects show their last synced board until you open them.
 - For a GitHub project, that minute's sync first sends a 1-point check and skips the rest when
   neither the board nor any issue or pull request in its repos was updated since the last sync.
   It runs in full at least every 30 minutes, so a change that updates none of them can show up to
@@ -599,7 +600,8 @@ refusal, a notification title, or a format example.
 - The header shows **Blocked by #n** for each open blocker, or a count of blockers in a narrow
   view.
 - When the ticket has a session, the header shows only its state and the buttons that need you,
-  **Clear Needs you** and **Raise cap**. The rest of the session lives in the side panel.
+  **Clear Needs you** and **Raise cap**. The model is in the composer, and the rest of the session
+  in the side panel.
 - The pull request chip beside the title is the ticket's own, from the board.
 - On a tab without the side panel, or in a view under 900 px wide, a **Context** button in the
   header opens the panel. The session view's header works the same way.
@@ -721,8 +723,10 @@ refusal, a notification title, or a format example.
   those you type while Claude is working, and Claude's as Markdown.
 - Each code block and table in Claude's replies has **Copy**, which copies the code without its
   fence, or the table as its Markdown rows.
-- Each run of tool calls is one row that opens to a row per call with its name and what it acted
-  on, which opens to show its input and output.
+- Each Claude reply shows its tool calls and in-between messages in one bar: a mark per call that
+  names it on hover, the number of calls, and a line that sums up the work, such as "Read 2 files,
+  ran 5 commands", with failed calls counted, then its answer in full. The bar opens to the
+  messages and a row per call, which opens to show its input and output.
 - Links in tool input and output open in the browser.
 - A slash command you ran, such as `/context`, shows as a card with what it printed. A skill shows
   the card alone, and `/clear` and `/compact` don't get one.
@@ -731,7 +735,8 @@ refusal, a notification title, or a format example.
 - After `/clear`, the conversations before and after it show as one list with a "/clear" message
   from you between them.
 - While Claude works, the last line shows Claude's latest step, with the time since your prompt and
-  **Stop**.
+  **Stop**; while the reply's last entry is a tool call, its bar shows the step instead. During a
+  compaction it says "Compacting the conversation…", with the time since it started and **Stop**.
 - **Stop** presses Esc in the session to interrupt the turn and sets the session to **Needs you**.
 - The conversation stays at its end as it grows until you scroll up; then **Scroll to end** brings
   you back, and the conversation follows again.
@@ -747,8 +752,8 @@ refusal, a notification title, or a format example.
 
 - **Find in conversation** (⌘F, while the tab shows) highlights every match in the text of
   messages and tool rows, case-insensitive, and leaves out Sandtable's own labels.
-- Find counts matches up to 1,000 and steps through them with Enter and Shift+Enter, opening a
-  folded tool row when the match is inside it.
+- Find counts matches up to 1,000 and steps through them with Enter and Shift+Enter, opening the
+  folded work bar and tool call that hold the match.
 - **Your messages** lists the messages you sent, by their first line, with a filter; picking one
   scrolls the conversation to it.
 - Both sit at the top of the conversation, in the session view too.
@@ -774,6 +779,27 @@ refusal, a notification title, or a format example.
   until you send or delete them.
 - Sandtable saves unsent drafts in its data folder, under `drafts/`, and deletes a session's draft
   with its worktree.
+
+### Composer status
+
+- After **Terminal**, the composer shows the model and effort Claude Code reports, such as
+  "Opus 5.5 · High", without the effort on a phone. Its menu lists the four models and five
+  efforts, with the current ones checked and the permission mode under them.
+- Once Claude Code reports them, a ring with the context window's percentage follows, and on a
+  subscription "5h 31%" for the 5-hour limit. Their tips add the tokens used, the reset time, and
+  the 7-day limit.
+- The context chip warns from 80%, and screen readers hear "nearly full". The limit chip warns
+  from 90% of the 5-hour or the 7-day limit, and reads "near limit" or "7-day near limit".
+- From 80% context, "Context nearly full." above the composer offers **Prepare to compact**, which
+  asks Claude to write what it needs to carry on to `notes/<session>.md` in Sandtable's data folder.
+- **Compact** then types `/compact` keeping that file. Both wait until Claude stops working and
+  you've answered it, and stay disabled after a click until the conversation moves on.
+- The session's `--settings` file allows Read and Edit of that one notes file, so Claude doesn't
+  ask, and the file is deleted when the worktree is removed.
+- The chips' numbers, and the panel's elapsed and API time, come from a status line Sandtable
+  passes through `claude --settings`, which also shows them in the terminal under Claude Code's
+  prompt, with a word next to a figure near its limit.
+- The status line replaces your own in Sandtable's sessions only, and you don't set anything up.
 
 ### Images
 
@@ -828,8 +854,8 @@ refusal, a notification title, or a format example.
   sized to that area so the tmux session follows the window, and gives it the keyboard focus.
 - Since the terminal keeps Tab for Claude Code, F6 moves the focus out of it, to the side panel,
   and Shift+F6 back before it.
-- The drawer, question card, working line, message tray, **Find in conversation**, and **Your
-  messages** show only in **Conversation**.
+- The drawer, question card, working line, message tray, the composer's chips, the compact line,
+  **Find in conversation**, and **Your messages** show only in **Conversation**.
 - Once the session ends, **Terminal** says so and shows the buttons the **Conversation** view shows
   where the composer was.
 - The choice holds for every session, switches every open conversation at once, and is remembered
@@ -837,35 +863,25 @@ refusal, a notification title, or a format example.
 
 ### Side panel
 
-- A side panel beside the conversation, named **Session** for screen readers, shows how full the
-  context window is and, on a subscription, how much of the 5-hour and 7-day limits is used and
-  when each resets.
-- Each meter warns from 80% context or from 90% of a limit.
-- From 80% context on a live session, **Prepare to compact** asks Claude to write what it needs to
-  carry on to `notes/<session>.md` in Sandtable's data folder.
-- **Compact** then types `/compact` keeping that file. Both wait until Claude stops working and
-  you've answered it, and stay disabled after a click until the conversation moves on.
-- The session's `--settings` file allows Read and Edit of that one notes file, so Claude doesn't
-  ask, and the file is deleted when the worktree is removed.
-- Folded rows show this session's tokens, API price estimate, elapsed time, API time, and
-  compactions, and the model, effort, and permission mode.
-- A **Where** row shows the worktree, removed worktree, or main checkout, its branch, repos, and
-  folders, and **Sandboxed** while it isn't removed.
+- A side panel beside the conversation, named **Session** for screen readers, keeps its sections
+  open: **This session**, **Claude's to-dos**, **Agents and tasks**, and **Work**.
+- **This session** shows tiles for tokens, API price estimate, elapsed time, and compactions, then
+  the token cap, Claude Code's own estimate when no model has a price, **Started by**, and API time.
+- **Claude's to-dos** shows Claude's to-do list with how many are done, marking each item done or in
+  progress in words for screen readers.
+- **Agents and tasks** shows subagents and background shells still running, only while any run.
+- **Work** shows files changed with lines added and removed, review findings, each pull request and
+  its stage, then the branch, repos, and folders, with **Worktree**, **Worktree removed**, or
+  **Main checkout**, and **Sandboxed** while it isn't removed. The files and findings open
+  **Changes**.
 - Under each folder, until the worktree is removed, **Open in** lists **Finder** and the project's
   editor, which opens with `open -a`. With no editor chosen, it lists **Set editor…**, which saves
   the app you choose to the project. A missing app is refused.
-- A work row shows files changed with lines added and removed, the pull request and its stage, and
-  review findings. The files and findings open **Changes**.
-- Rows also show subagents and background shells still running, and Claude's to-do list.
-- A finished session's panel leaves out the limits, permission mode, and running agents.
+- A finished session's panel leaves out running agents.
 - In a view under 900 px wide, and on the **Details** and **Changes** tabs, the panel folds into a
   **Context** button with the **View** and **Remote Control** switches, and on a ticket session
   **Automatic review**.
 - On **Details** and **Changes**, the panel leaves out the **View** switch.
-- The numbers come from a status line Sandtable passes through `claude --settings`, which also
-  shows them in the terminal under Claude Code's prompt, with a word next to a figure near its
-  limit.
-- The status line replaces your own in Sandtable's sessions only, and you don't set anything up.
 
 ## Changes and review
 
@@ -1110,6 +1126,8 @@ refusal, a notification title, or a format example.
 - A session returns to **Running** when you send a message or one of the main agent's tools
   finishes, such as after you approve a permission prompt. A subagent's tool finishing leaves the
   state as it is.
+- A session shows **Running** while Claude Code compacts its conversation, then returns to
+  **Running** or **Idle** if it had that before, and to **Needs you** otherwise.
 - A session stays **Running** while Claude Code's background work runs. After the pull request
   gate denies a command, Claude ending that turn shows **Needs you** while only background shells
   run.
@@ -1133,7 +1151,7 @@ refusal, a notification title, or a format example.
 - A board card and a **Sessions** strip card show the step as a strip that, once there's an earlier
   step, opens the last five steps in place.
 - A list row and the side panel show it as a pill whose tooltip lists the last steps, and an open
-  conversation shows the latest step at its end.
+  conversation shows the latest step at its end, in its newest bar while that reply ends on a call.
 - The state word stays beside the step. **Needs you**, **Reviewing**, **Idle**, **Done**,
   **Limit reached**, **API error**, and finished sessions show no step.
 
@@ -1198,8 +1216,8 @@ refusal, a notification title, or a format example.
 - If Claude Code hasn't started after 30 s, the session shows **Needs you** and says why on its
   ticket card, in the ticket or session view, and in a routine's **Run history**.
 - Until you answer the prompt in the terminal, **Send to session**, **Send all**, the composer,
-  **Stop**, turning **Remote Control** on, **Prepare to compact**, **Compact**, and **Clear Needs
-  you** are refused. Then the session shows its real state again.
+  **Stop**, turning **Remote Control** on, switching the model or effort, **Prepare to compact**,
+  **Compact**, and **Clear Needs you** are refused. Then the session shows its real state again.
 - A worktree is trusted when its repo is.
 
 ### Session rules
@@ -1267,7 +1285,10 @@ refusal, a notification title, or a format example.
   model and is the choice for a routine saved without one. Each run starts on the routine's model.
 - A ticket's card and the **Sessions** strip card show the model before the state chip, and nothing
   for **Account default**.
-- The side panel's **Model** row names the model until Claude Code reports the model it runs.
+- The composer's model chip names the model until Claude Code reports the model it runs.
+- On a live session, the composer's model chip switches the model. Sandtable restarts Claude Code
+  in the same conversation on it, never while Claude works or asks you something, and saves it for
+  **Resume**. It doesn't change your Claude Code defaults.
 - Token use on the ticket and the **Usage** page counts each message under the model it ran on.
 - Sandtable's own `claude -p` runs, such as the chat, the summary, the review, and the triage,
   overlap, and readiness checks, keep the account's default model.
@@ -1284,7 +1305,10 @@ refusal, a notification title, or a format example.
   same effort.
 - A routine's editor has the same **Effort** choices after **Project**, which follows the project's
   effort at each run and is the choice for a routine saved without one.
-- The side panel's **Model** row shows the effort Claude Code reports, such as "high effort".
+- The composer's model chip shows the effort Claude Code reports, such as "Opus 5.5 · High".
+- On a live session, the composer's model chip switches the effort. Sandtable restarts Claude Code
+  in the same conversation at it, never while Claude works or asks you something, and saves it for
+  **Resume**. It doesn't change your Claude Code defaults.
 - Sandtable's own `claude -p` runs keep the account's default effort.
 
 ### Token cap
@@ -1307,7 +1331,7 @@ refusal, a notification title, or a format example.
 - Sandtable reads live token use from each live session's own conversation files and their
   subagents' on the same 3 s poll.
 - A session's card and **Sessions** strip card show its tokens and its API price estimate. Its
-  sidebar row's tooltip adds them, and the side panel's **This session** row shows them.
+  sidebar row's tooltip adds them, and the side panel's **This session** tiles show them.
 - The sidebar footer shows **Live now**, the total of every live session, over a bar split by each
   session's share. Hovering or focusing it lists each session's tokens and estimate.
 - An estimate that leaves out a model with no price is marked with "\*".
@@ -1334,7 +1358,7 @@ refusal, a notification title, or a format example.
 - Only Bash is sandboxed: Claude's Read, Edit, and web tools follow its permissions as before, and
   a sandboxed command can still use your SSH agent's keys and the `gh` token in your keychain.
 - Routines and Sandtable's `claude -p` runs aren't sandboxed.
-- A sandboxed session shows **Sandboxed** in the side panel's **Where** row, with the limits and
+- A sandboxed session shows **Sandboxed** in the side panel's **Work** section, with the limits and
   the domains that session started with.
 - Changing the setting reaches a running session the next time it resumes. Turning it off drops the
   project's allowed domains.
@@ -1553,6 +1577,7 @@ refusal, a notification title, or a format example.
 - **Back** returns you to where you were, and choosing anything else in the sidebar also leaves
   it.
 - **Remote Control** has its own section; see [Remote Control](#remote-control).
+- **Phone access** has its own section; see [Phone access](#phone-access).
 
 ### Appearance
 
@@ -1633,6 +1658,51 @@ refusal, a notification title, or a format example.
   or error shows on its row and doesn't stop the rest.
 - While any leftover exists, the board header shows **To clean up** with the count. It opens the
   same list for every project in a panel, which can't close while a cleanup runs.
+
+## Phone access
+
+- **Use Sandtable from your phone** in **Settings > Phone access** (off by default) serves
+  Sandtable to your phone through `tailscale serve`, at `https://<mac>.<tailnet>.ts.net:8443`.
+  Sandtable remembers the setting and serves again at each launch. If turning it off fails,
+  Settings shows what Tailscale said.
+- After a crash, the address keeps pointing at the Mac until Sandtable starts again. Anything else
+  you serve on this Mac's Tailscale name can receive a paired phone's sign-in.
+- While it's on and Tailscale isn't ready, Settings names the first missing piece: Tailscale not
+  installed (with `brew install --cask tailscale` and **Copy**), not connected, waiting for this
+  Mac's approval in the admin console, not signed in, or MagicDNS and HTTPS Certificates off (with
+  a link to the admin console's DNS page). **Check again** retries.
+- When it's ready, Settings shows the address with **Copy**. **Pair a phone** shows a 6-digit
+  one-time code that expires after 10 minutes and stops working after 5 wrong tries; the phone
+  asks for it once, and the code goes away when a phone pairs or it expires.
+- Settings lists each paired phone with when it was last seen; on a phone it lists only that
+  phone. **Remove** unpairs it at once, and that phone asks for a new code. A phone can remove only
+  itself; removing another answers "Remove other phones from your Mac."
+- A paired phone gets the same app as the Mac window, live, and a composer draft typed on one
+  shows on the others. Calls that need the Mac, such as choosing a folder or turning phone access
+  on, answer "This works only on your Mac." A phone keeps its own last view and doesn't change the
+  Mac window's view, sidebar, or board syncing.
+- While a phone shows a session's terminal, tmux fits the session to the screen used last, so the
+  Mac's terminal for it can reflow to the phone's width until you use it again.
+- While phone access is on, each notification also goes to every paired phone that turned on
+  **Notifications** in **Settings > Phone access** (Home Screen app, iOS 16.4 or later); tapping it
+  opens the same view. **Don't notify while Sandtable is in front** quiets the phone only while
+  you're also active at the Mac. A removed phone stops getting them.
+- In a browser, the sidebar leaves the layout: **Show sidebar** at the start of every view's
+  header opens it as a drawer, next to the total that needs you. On a phone, a swipe right from
+  the screen's left edge opens it too.
+- On a phone, the board's columns are pages you swipe between, under a bar of the columns with
+  their counts; tap one to go to it. A long press picks a card up, and a drop on the bar moves it
+  to that column. The board opens on **In progress**.
+- On a phone, a **Sessions** page before the board's columns holds the routines and the sessions
+  without a ticket. **Search tickets** and **View** in the header replace the toolbar; **View**
+  holds the view switch, **Display**, the filters, **Sync**, and on an Autopilot project **Plan
+  queue**.
+- On a phone, **Usage** opens on the project list; tap **All projects** or a project to see its
+  use, and **Back** returns to the list.
+- On a phone, a ticket or session keeps **Back**, its title, and its state in the header and the
+  rest under **More actions**. The ticket's chat is its own tab, the terminal opens above the
+  composer, and dialogs fill the screen. In a browser, **Appearance** and **Open Notification
+  Settings** are left out, and **Choose folder…** answers "This works only on your Mac."
 
 ## Setup guide
 

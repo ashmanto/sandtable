@@ -2,7 +2,6 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
   pointerWithin,
   useDroppable,
   useSensor,
@@ -24,8 +23,11 @@ import {
   SquareKanban,
   Tag,
   UserRound,
-  X
+  X,
+  Search,
+  SlidersHorizontal
 } from 'lucide-react'
+import { flushSync } from 'react-dom'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,6 +36,8 @@ import { Tip } from './Tip'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useLeftovers } from '@/hooks/useLeftovers'
+import { useDragSensors } from '@/hooks/useDragSensors'
+import { usePhone } from '@/hooks/usePhone'
 import { useTicketDrag } from '@/hooks/useTicketDrag'
 import { loadBoardDisplay, saveBoardDisplay, sortTickets } from '@/lib/boardDisplay'
 import { loadBoardLayout, saveBoardLayout } from '@/lib/boardLayout'
@@ -79,8 +83,9 @@ import type { BoardView } from '../../../shared/api'
 import { columnFor, COLUMNS as columns, statusMapOf } from '../../../shared/columns'
 import { ticketLabel } from '../../../shared/repo'
 import { reassign, type BoardColumn, type LaneChange, type Project } from '../../../shared/types'
+import { BoardPager } from './BoardPager'
 import { DisplayMenu } from './DisplayMenu'
-import { FilterMenu } from './FilterMenu'
+import { FilterMenu, MenuRow } from './FilterMenu'
 import { hasDraft } from '@/lib/ticketDrafts'
 import { NewTicketComposer } from './NewTicketComposer'
 import type { OpenRoutine } from './RoutineEditor'
@@ -104,7 +109,9 @@ const inOwnLane: CollisionDetection = (args) => {
   const [lane] = splitLane(String(args.active.id))
   return collisions({
     ...args,
-    droppableContainers: args.droppableContainers.filter((c) => splitLane(String(c.id))[0] === lane)
+    droppableContainers: args.droppableContainers.filter((c) =>
+      [lane, ''].includes(splitLane(String(c.id))[0])
+    )
   })
 }
 
@@ -172,6 +179,10 @@ export function Board({
     onSearch?.(text)
   }
   const searchField = useRef<HTMLInputElement>(null)
+  const [searching, setSearching] = useState(false)
+  const [viewing, setViewing] = useState(false)
+  const viewButton = useRef<HTMLButtonElement>(null)
+  const searchButton = useRef<HTMLButtonElement>(null)
   const [me, setMe] = useState<string | null>(null)
   const wantsMe = people.people.includes('@me')
   useEffect(() => {
@@ -277,8 +288,13 @@ export function Board({
   )
   const laneIds = lanes.map((l) => l.id)
   const nextCell = list ? nextLaneGroupId(laneIds, layout.lanes) : nextCellId(laneIds)
+  const phone = usePhone()
+  if (!phone && (viewing || searching)) {
+    setViewing(false)
+    setSearching(false)
+  }
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    ...useDragSensors(),
     useSensor(KeyboardSensor, {
       keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] },
       coordinateGetter: !byLane
@@ -422,6 +438,7 @@ export function Board({
     ...col,
     tickets: shown.filter((t) => placed(t) === col.id)
   }))
+  const counts = grouped.map((c) => ({ id: c.id, title: c.title, count: c.tickets.length }))
   const newTicket = (className: string): React.ReactNode =>
     composing ? (
       <NewTicketComposer
@@ -450,13 +467,231 @@ export function Board({
         New ticket
       </button>
     )
+  const columnsOf = (paged: boolean): React.ReactNode =>
+    grouped.map((col) => (
+      <DropColumn
+        key={col.id}
+        id={col.id}
+        title={col.title}
+        count={col.tickets.length}
+        paged={paged}
+        trailing={col.id === 'todo' && newTicket(cn(placeholder, 'w-full'))}
+      >
+        {col.tickets.map((t) => (
+          <DraggableCard key={t.key} {...rowProps(t)} />
+        ))}
+      </DropColumn>
+    ))
   const cleanUpLabel = `${plural(leftovers, 'session')} to clean up`
   const { still, easing } = motion('--ease-out-quad')
   const dropAnimation: DropAnimation | null = still ? null : { duration: 200, easing }
+  const paged = phone && !list
+  const hidden = onBoard.length - shown.length
+  const hiddenWords = hidden > 0 && `${hidden} hidden by filter`
+  const sessionsPart = (
+    <>
+      <Routines
+        project={project}
+        projects={projects}
+        routines={view?.routines ?? []}
+        loaded={!!view}
+        sessions={view?.sessions ?? []}
+        onRoutine={onRoutine}
+        onOpenSession={onOpenSession}
+      />
+      <section aria-label="Sessions" className="flex flex-col gap-2 px-3 pb-3">
+        <h2 className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          Sessions
+          <span className="text-fg-3">{listed.length}</span>
+        </h2>
+        <div className={paged ? 'flex flex-col gap-2' : '-m-1 flex gap-2 overflow-x-auto p-1'}>
+          {listed.map((s) => (
+            <SessionCard
+              key={s.id}
+              session={s}
+              cap={tokenCapOf(project, s)}
+              onOpen={() => onOpenSession(s.id)}
+              className={paged ? 'w-full' : undefined}
+            />
+          ))}
+          <Tip
+            label="Start a Claude Code session that isn't tied to a ticket"
+            aria-label={undefined}
+          >
+            <button
+              type="button"
+              className={cn(placeholder, paged ? 'w-full' : 'min-h-[91px] w-60 shrink-0')}
+              onClick={onNewSession}
+            >
+              <Plus />
+              New session
+            </button>
+          </Tip>
+        </div>
+      </section>
+    </>
+  )
+  const lead = {
+    count: listed.length,
+    needsYou: listed.filter((s) => s.state === 'needsYou').length,
+    page: sessionsPart
+  }
+  const synced = view?.syncedAt
+    ? `Synced ${new Date(view.syncedAt).toLocaleTimeString()}`
+    : 'Not synced yet'
+  const syncIcon = (
+    <RefreshCw className={syncing ? 'animate-spin motion-reduce:animate-none' : undefined} />
+  )
+  const tools = (
+    <>
+      <div
+        role="group"
+        aria-label="View"
+        className={cn(
+          'flex gap-0.5 rounded-full bg-neutral-soft p-0.5 ring-1 ring-border ring-inset',
+          phone && 'mb-1 w-full'
+        )}
+      >
+        {views.map(({ id, title, Icon }) => (
+          <Tip key={id} label={title}>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-pressed={layout.view === id}
+              disabled={locked || dragging !== null}
+              className={cn(
+                'text-fg-3 hover:bg-transparent hover:text-fg-2 aria-pressed:bg-popover aria-pressed:text-fg aria-pressed:shadow-card [&_svg]:size-3.5',
+                phone && 'h-10 flex-1'
+              )}
+              onClick={() => saveLayout({ ...layout, view: id })}
+            >
+              <Icon />
+            </Button>
+          </Tip>
+        ))}
+      </div>
+      <DisplayMenu
+        row={phone}
+        manualTitle={project.board ? 'Manual' : 'Default'}
+        display={display}
+        groupLocked={locked || dragging !== null}
+        onChange={(d) => {
+          if (d.group !== display.group) setComposing(false)
+          setDisplay(d)
+          saveBoardDisplay(project.id, d)
+        }}
+      />
+      <FilterMenu
+        row={phone}
+        title="Filters"
+        icon={<ListFilter />}
+        subs={[
+          {
+            name: 'Labels',
+            icon: <Tag />,
+            groups: [
+              boardLabels(onBoard, filter.labels).map((l) => ({
+                value: l.name,
+                name: l.name,
+                icon: <LabelDot color={l.color} />
+              }))
+            ],
+            empty: 'No labels on these tickets',
+            mode: filter.mode,
+            checked: filter.labels,
+            onChange: (mode, labels) => {
+              setFilter({ mode, labels })
+              saveLabelFilter(project.id, { mode, labels })
+            }
+          },
+          ...(multiRepo
+            ? [
+                {
+                  name: 'Repos',
+                  icon: <BookMarked />,
+                  groups: [filterRepos(project, repos.repos).map((r) => ({ ...r, icon: null }))],
+                  mode: repos.mode,
+                  checked: repos.repos,
+                  onChange: (mode: 'only' | 'hide', checked: string[]) => {
+                    setRepos({ mode, repos: checked })
+                    saveRepoFilter(project.id, { mode, repos: checked })
+                  }
+                }
+              ]
+            : [])
+        ]}
+      />
+      <FilterMenu
+        row={phone}
+        title="Assignees"
+        icon={<UserRound />}
+        subs={[
+          {
+            name: 'Assignees',
+            icon: <UserRound />,
+            groups: [
+              [
+                { value: '@me', name: 'Me', icon: <CircleUserRound /> },
+                { value: NO_ASSIGNEE, name: 'Unassigned', icon: <CircleDashed /> }
+              ],
+              boardPeople(onBoard, people.people).map((p) => ({
+                value: p.login,
+                name: p.name,
+                icon: <PersonAvatar name={p.name} />
+              }))
+            ],
+            mode: people.mode,
+            checked: people.people,
+            onChange: (mode, checked) => {
+              setPeople({ mode, people: checked })
+              saveAssigneeFilter(project.id, { mode, people: checked })
+            }
+          }
+        ]}
+      />
+    </>
+  )
+  const searchBox = (
+    <div className={cn('relative', phone && 'flex-1')}>
+      <Input
+        ref={searchField}
+        type="search"
+        aria-label="Search tickets"
+        placeholder="Search tickets"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || !search) return
+          e.stopPropagation()
+          setSearch('')
+        }}
+        className={cn(
+          '[&::-webkit-search-cancel-button]:hidden',
+          phone ? 'h-11' : 'h-7 w-44 pr-7 text-xs md:text-xs'
+        )}
+      />
+      {search && !phone && (
+        <Tip label="Clear search">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Clear search"
+            className="absolute top-1/2 right-1 -translate-y-1/2 text-fg-3"
+            onClick={() => {
+              setSearch('')
+              searchField.current?.focus()
+            }}
+          >
+            <X />
+          </Button>
+        </Tip>
+      )}
+    </div>
+  )
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <ViewHeader>
-        <span className="flex min-w-16 items-center gap-1.5">
+      <ViewHeader tight>
+        <span className={cn('flex items-center gap-1.5', phone ? 'min-w-0 flex-1' : 'min-w-16')}>
           {project.icon && (
             <span aria-hidden className="text-emoji">
               {project.icon}
@@ -464,31 +699,36 @@ export function Board({
           )}
           <h1 className="min-w-0 truncate font-medium">{project.name}</h1>
         </span>
-        <span className="min-w-0 truncate text-xs text-fg-3">
-          {project.board
-            ? 'GitHub Projects board'
-            : project.linear
-              ? [
-                  `Linear team ${project.linear.team}`,
-                  ...project.linear.projects.map((p) => p.name)
-                ].join(', ')
-              : project.jira
-                ? `Jira project ${project.jira.project} (${project.jira.name})`
-                : `Issues from ${project.repos.map((r) => r.github.split('/')[1]).join(', ')}`}
-        </span>
-        {project.autopilot && (
-          <span className={cn(badgeClass, 'shrink-0 bg-neutral-soft text-fg-2')}>Autopilot</span>
+        {!phone && (
+          <>
+            <span className="min-w-0 truncate text-xs text-fg-3">
+              {project.board
+                ? 'GitHub Projects board'
+                : project.linear
+                  ? [
+                      `Linear team ${project.linear.team}`,
+                      ...project.linear.projects.map((p) => p.name)
+                    ].join(', ')
+                  : project.jira
+                    ? `Jira project ${project.jira.project} (${project.jira.name})`
+                    : `Issues from ${project.repos.map((r) => r.github.split('/')[1]).join(', ')}`}
+            </span>
+            {project.autopilot && (
+              <span className={cn(badgeClass, 'shrink-0 bg-neutral-soft text-fg-2')}>
+                Autopilot
+              </span>
+            )}
+            <span className="ml-auto text-xs text-muted-foreground">{synced}</span>
+          </>
         )}
-        <span className="ml-auto text-xs text-muted-foreground">
-          {view?.syncedAt
-            ? `Synced ${new Date(view.syncedAt).toLocaleTimeString()}`
-            : 'Not synced yet'}
-        </span>
         {leftovers > 0 && (
           <Tip label={cleanUpLabel}>
             <Button
               variant="ghost"
-              className="bg-danger-soft text-danger hover:bg-danger/15 hover:text-danger dark:hover:bg-danger/25"
+              className={cn(
+                'bg-danger-soft text-danger hover:bg-danger/15 hover:text-danger dark:hover:bg-danger/25',
+                phone && 'h-11'
+              )}
               onClick={() => setReviewing(true)}
             >
               <BrushCleaning />
@@ -498,25 +738,56 @@ export function Board({
             </Button>
           </Tip>
         )}
-        {project.autopilot && (
-          <Button variant="outline" onClick={() => setPlanning(true)}>
-            <ListOrdered />
-            Plan queue
-          </Button>
+        {phone ? (
+          <>
+            <Tip label="Search tickets">
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                ref={searchButton}
+                onClick={() => {
+                  flushSync(() => setSearching(true))
+                  searchField.current?.focus()
+                }}
+              >
+                <Search />
+              </Button>
+            </Tip>
+            <Tip label={hiddenWords ? `View, ${hiddenWords}` : 'View'}>
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                ref={viewButton}
+                className="relative -mr-3"
+                onClick={() => setViewing(true)}
+              >
+                <SlidersHorizontal />
+                {hiddenWords && (
+                  <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-accent-bright" />
+                )}
+              </Button>
+            </Tip>
+          </>
+        ) : (
+          <>
+            {project.autopilot && (
+              <Button variant="outline" onClick={() => setPlanning(true)}>
+                <ListOrdered />
+                Plan queue
+              </Button>
+            )}
+            <Tip label="Sync">
+              <Button
+                variant="outline"
+                size="icon-sm"
+                onClick={() => void sync()}
+                disabled={syncing}
+              >
+                {syncIcon}
+              </Button>
+            </Tip>
+          </>
         )}
-        <Tip label="Sync">
-          <Button
-            variant="outline"
-            size="icon-sm"
-
-            onClick={() => void sync()}
-            disabled={syncing}
-          >
-            <RefreshCw
-              className={syncing ? 'animate-spin motion-reduce:animate-none' : undefined}
-            />
-          </Button>
-        </Tip>
       </ViewHeader>
       {error && (
         <div
@@ -528,6 +799,48 @@ export function Board({
             Dismiss
           </Button>
         </div>
+      )}
+      {phone && (
+        <Sheet open={viewing} onOpenChange={setViewing}>
+          <SheetContent
+            side="bottom"
+            scrim
+            aria-describedby={undefined}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault()
+              if (!planning) viewButton.current?.focus()
+            }}
+          >
+            <SheetBar title="View" />
+            <div className="flex flex-col gap-1 overflow-y-auto p-3">
+              {tools}
+              {hiddenWords && <p className="px-3 py-1 text-xs text-fg-3">{hiddenWords}</p>}
+              {project.autopilot && (
+                <MenuRow
+                  onClick={() => {
+                    setViewing(false)
+                    setPlanning(true)
+                  }}
+                >
+                  <ListOrdered />
+                  Plan queue
+                </MenuRow>
+              )}
+              <div className="mt-1 flex items-center gap-2 border-t pt-1 pl-3">
+                <span className="flex-1 text-xs text-fg-3">{synced}</span>
+                <Button
+                  variant="ghost"
+                  className="h-11"
+                  onClick={() => void sync()}
+                  disabled={syncing}
+                >
+                  {syncIcon}
+                  Sync
+                </Button>
+              </div>
+            </div>
+          </SheetContent>
+        </Sheet>
       )}
       {planning && <QueuePlanDialog project={project} onClose={() => setPlanning(false)} />}
       <Sheet
@@ -550,179 +863,30 @@ export function Board({
           </div>
         </SheetContent>
       </Sheet>
-      <Routines
-        project={project}
-        projects={projects}
-        routines={view?.routines ?? []}
-        loaded={!!view}
-        sessions={view?.sessions ?? []}
-        onRoutine={onRoutine}
-        onOpenSession={onOpenSession}
-      />
-      <section aria-label="Sessions" className="flex flex-col gap-2 px-3 pb-3">
-        <h2 className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          Sessions
-          <span className="text-fg-3">{listed.length}</span>
-        </h2>
-        <div className="-m-1 flex gap-2 overflow-x-auto p-1">
-          {listed.map((s) => (
-            <SessionCard
-              key={s.id}
-              session={s}
-              cap={tokenCapOf(project, s)}
-              onOpen={() => onOpenSession(s.id)}
-            />
-          ))}
-          <Tip
-            label="Start a Claude Code session that isn't tied to a ticket"
-            aria-label={undefined}
-          >
-            <button
-              type="button"
-              className={cn(placeholder, 'min-h-[91px] w-60 shrink-0')}
-              onClick={onNewSession}
-            >
-              <Plus />
-              New session
-            </button>
-          </Tip>
-        </div>
-      </section>
-      <div className="mx-3 flex items-center gap-1.5 rounded-card border p-1.5">
-        <div
-          role="group"
-          aria-label="View"
-          className="flex gap-0.5 rounded-full bg-neutral-soft p-0.5 ring-1 ring-border ring-inset"
-        >
-          {views.map(({ id, title, Icon }) => (
-            <Tip key={id} label={title}>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-pressed={layout.view === id}
-                disabled={locked || dragging !== null}
-                className="text-fg-3 hover:bg-transparent hover:text-fg-2 aria-pressed:bg-popover aria-pressed:text-fg aria-pressed:shadow-card [&_svg]:size-3.5"
-                onClick={() => saveLayout({ ...layout, view: id })}
-              >
-                <Icon />
-              </Button>
-            </Tip>
-          ))}
-        </div>
-        <DisplayMenu
-          manualTitle={project.board ? 'Manual' : 'Default'}
-          display={display}
-          groupLocked={locked || dragging !== null}
-          onChange={(d) => {
-            if (d.group !== display.group) setComposing(false)
-            setDisplay(d)
-            saveBoardDisplay(project.id, d)
-          }}
-        />
-        <FilterMenu
-          title="Filters"
-          icon={<ListFilter />}
-          subs={[
-            {
-              name: 'Labels',
-              icon: <Tag />,
-              groups: [
-                boardLabels(onBoard, filter.labels).map((l) => ({
-                  value: l.name,
-                  name: l.name,
-                  icon: <LabelDot color={l.color} />
-                }))
-              ],
-              empty: 'No labels on these tickets',
-              mode: filter.mode,
-              checked: filter.labels,
-              onChange: (mode, labels) => {
-                setFilter({ mode, labels })
-                saveLabelFilter(project.id, { mode, labels })
-              }
-            },
-            ...(multiRepo
-              ? [
-                  {
-                    name: 'Repos',
-                    icon: <BookMarked />,
-                    groups: [filterRepos(project, repos.repos).map((r) => ({ ...r, icon: null }))],
-                    mode: repos.mode,
-                    checked: repos.repos,
-                    onChange: (mode: 'only' | 'hide', checked: string[]) => {
-                      setRepos({ mode, repos: checked })
-                      saveRepoFilter(project.id, { mode, repos: checked })
-                    }
-                  }
-                ]
-              : [])
-          ]}
-        />
-        <FilterMenu
-          title="Assignees"
-          icon={<UserRound />}
-          subs={[
-            {
-              name: 'Assignees',
-              icon: <UserRound />,
-              groups: [
-                [
-                  { value: '@me', name: 'Me', icon: <CircleUserRound /> },
-                  { value: NO_ASSIGNEE, name: 'Unassigned', icon: <CircleDashed /> }
-                ],
-                boardPeople(onBoard, people.people).map((p) => ({
-                  value: p.login,
-                  name: p.name,
-                  icon: <PersonAvatar name={p.name} />
-                }))
-              ],
-              mode: people.mode,
-              checked: people.people,
-              onChange: (mode, checked) => {
-                setPeople({ mode, people: checked })
-                saveAssigneeFilter(project.id, { mode, people: checked })
-              }
-            }
-          ]}
-        />
-        <div className="relative">
-          <Input
-            ref={searchField}
-            type="search"
-            aria-label="Search tickets"
-            placeholder="Search tickets"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Escape' || !search) return
-              e.stopPropagation()
+      {phone && (searching || search) && (
+        <div className="flex shrink-0 items-center gap-1 pt-2 pr-1 pl-3">
+          {searchBox}
+          <Button
+            variant="ghost"
+            className="h-11"
+            onClick={() => {
               setSearch('')
+              setSearching(false)
+              searchButton.current?.focus()
             }}
-            className="h-7 w-44 pr-7 text-xs md:text-xs [&::-webkit-search-cancel-button]:hidden"
-          />
-          {search && (
-            <Tip label="Clear search">
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label="Clear search"
-                className="absolute top-1/2 right-1 -translate-y-1/2 text-fg-3"
-                onClick={() => {
-                  setSearch('')
-                  searchField.current?.focus()
-                }}
-              >
-                <X />
-              </Button>
-            </Tip>
-          )}
+          >
+            Cancel
+          </Button>
         </div>
-        {shown.length < onBoard.length && (
-          <span className="text-xs text-fg-3">
-            {onBoard.length - shown.length} hidden by filter
-          </span>
-        )}
-      </div>
+      )}
+      {!paged && sessionsPart}
+      {!phone && (
+        <div className="mx-3 flex items-center gap-1.5 rounded-card border p-1.5">
+          {tools}
+          {searchBox}
+          {hiddenWords && <span className="text-xs text-fg-3">{hiddenWords}</span>}
+        </div>
+      )}
       <DndContext
         sensors={sensors}
         collisionDetection={byParent ? inOwnLane : collisions}
@@ -764,7 +928,7 @@ export function Board({
           />
         ) : byLane ? (
           <Swimlanes
-            columns={grouped.map((c) => ({ id: c.id, title: c.title, count: c.tickets.length }))}
+            columns={counts}
             lanes={lanes}
             collapsed={layout.lanes}
             locked={dragging !== null ? laneIds : locked ? [noLane] : []}
@@ -778,6 +942,7 @@ export function Board({
             )}
             trailing={newTicket(cn(placeholder, 'w-full'))}
             onToggle={toggleLane}
+            lead={paged ? lead : undefined}
           />
         ) : list ? (
           <TicketList
@@ -797,22 +962,12 @@ export function Board({
               })
             }
           />
+        ) : phone ? (
+          <BoardPager columns={counts} lead={lead}>
+            {() => columnsOf(true)}
+          </BoardPager>
         ) : (
-          <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3">
-            {grouped.map((col) => (
-              <DropColumn
-                key={col.id}
-                id={col.id}
-                title={col.title}
-                count={col.tickets.length}
-                trailing={col.id === 'todo' && newTicket(cn(placeholder, 'w-full'))}
-              >
-                {col.tickets.map((t) => (
-                  <DraggableCard key={t.key} {...rowProps(t)} />
-                ))}
-              </DropColumn>
-            ))}
-          </div>
+          <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3">{columnsOf(false)}</div>
         )}
         <DragOverlay dropAnimation={dropAnimation}>
           {dragged &&
@@ -835,12 +990,14 @@ function DropColumn({
   id,
   title,
   count,
+  paged,
   trailing,
   children
 }: {
   id: BoardColumn
   title: string
   count: number
+  paged: boolean
   trailing?: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
@@ -850,12 +1007,13 @@ function DropColumn({
       ref={setNodeRef}
       aria-label={title}
       className={cn(
-        'flex min-h-0 w-[350px] shrink-0 flex-col rounded-card',
+        'flex min-h-0 shrink-0 flex-col rounded-card',
+        paged ? 'w-full snap-start snap-always pt-2' : 'w-[350px]',
         ringFade,
         isOver && overRing
       )}
     >
-      <ColumnHeading id={id} title={title} count={count} />
+      {!paged && <ColumnHeading id={id} title={title} count={count} />}
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-2 pr-4 pb-2 pl-3">
           {children}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { IssueRef, Ticket } from '../../../shared/types'
 import { NO_ASSIGNEE } from './assigneeFilter'
 import {
+  barId,
   droppedWords,
   inLane,
   laneCells,
@@ -125,6 +126,24 @@ describe('placeDrop', () => {
     expect(placeDrop('k#1', 'done', columnOf)).toMatchObject({ lane: undefined, column: 'done' })
     expect(placeDrop('k#1', 'todo', columnOf).moves).toBe(false)
     expect(placeDrop('A|k#1', undefined, columnOf)).toMatchObject({ to: 'A', moves: false })
+  })
+
+  it("takes a column bar's drop as that column in the card's own lane", () => {
+    expect(placeDrop('k#1', barId('done'), columnOf)).toMatchObject({
+      from: null,
+      to: null,
+      column: 'done',
+      lane: undefined,
+      moves: true
+    })
+    expect(placeDrop('A|k#1', barId('done'), columnOf)).toMatchObject({
+      from: 'A',
+      to: 'A',
+      column: 'done',
+      lane: undefined,
+      moves: true
+    })
+    expect(placeDrop('A|k#1', barId('todo'), columnOf).moves).toBe(false)
   })
 })
 

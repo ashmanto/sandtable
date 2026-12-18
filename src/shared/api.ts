@@ -23,6 +23,8 @@ import type {
   UsageByWeek,
   NotificationSettings,
   Overlap,
+  PhoneDevice,
+  PhoneStatus,
   Project,
   ProjectGroup,
   RemoveResult,
@@ -47,7 +49,8 @@ import type {
   TicketUsage,
   ToolCheck,
   Triage,
-  QueuePlan
+  QueuePlan,
+  WebPushSubscription
 } from './types'
 import type { PromptAnswer, SessionPrompt } from './prompt'
 import type { SessionStatus } from './sessionStatus'
@@ -266,6 +269,8 @@ export type SandtableApi = {
     answer(sessionId: string, shown: SessionPrompt, answer: PromptAnswer): Promise<void>
     end(sessionId: string): Promise<void>
     setRemoteControl(sessionId: string, on: boolean): Promise<void>
+    /** Restarts the live session in the same conversation on another model or effort, and saves it for **Resume**. */
+    setModel(sessionId: string, choice: { model?: Model; effort?: Effort }): Promise<void>
     clearNeedsYou(sessionId: string): Promise<void>
     leftovers(): Promise<Leftover[]>
     endUnknown(tmuxName: string): Promise<void>
@@ -333,6 +338,21 @@ export type SandtableApi = {
     draft(key: string): Promise<ComposerDraft | null>
     /** Saves each part of the draft under `key` that `patch` has, removing an empty one. */
     saveDraft(key: string, patch: Partial<ComposerDraft>): void
+    /** Calls `cb` with each draft change another viewer, the Mac's window or a phone, saves. */
+    onDraft(cb: (key: string, patch: Partial<ComposerDraft>) => void): () => void
+  }
+  phone: {
+    /** A new one-time pairing code, replacing any earlier one. */
+    newCode(): Promise<{ code: string; expiresAt: string }>
+    devices(): Promise<Omit<PhoneDevice, 'hash' | 'push'>[]>
+    removeDevice(id: string): Promise<void>
+    /** Whether Phone access is on, Tailscale's state read now, and the address while served. */
+    status(): Promise<PhoneStatus>
+    setOn(on: boolean): Promise<void>
+    /** The public key a phone subscribes to push with, as base64url. */
+    pushKey(): Promise<string>
+    /** Stores this phone's push subscription; only a paired phone can call it. */
+    subscribe(sub: WebPushSubscription): Promise<void>
   }
 }
 
@@ -366,3 +386,15 @@ export type Handlers = {
     ...args: Parameters<ApiMethod<C>>
   ) => Awaited<ReturnType<ApiMethod<C>>> | ReturnType<ApiMethod<C>>
 }
+
+/** The channels each viewer, the Mac's window or a phone's event stream, has its own handler for. */
+export const VIEWER_CHANNELS = [
+  'board.watch',
+  'sessions.watchConversation',
+  'sessions.unwatchConversation',
+  'app.saveDraft'
+] as const satisfies (keyof Handlers)[]
+
+/** A channel a browser calls only with its event stream's client id. */
+export const perClient = (channel: string): boolean =>
+  channel.startsWith('terminal.') || (VIEWER_CHANNELS as readonly string[]).includes(channel)

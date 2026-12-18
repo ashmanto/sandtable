@@ -1,30 +1,50 @@
 import { useContext } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight, PanelLeft } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Ellipsis, Menu, PanelLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { usePhone } from '@/hooks/usePhone'
 import { HeaderFrame, type Nav } from '@/lib/headerFrame'
 import { cn } from '@/lib/utils'
 import { SessionCount } from './SessionBadge'
 import { Tip } from './Tip'
 
 /** The top row of a view, which also drags the window. */
-export function ViewHeader({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const { inset, showSidebar, nav, needsYou } = useContext(HeaderFrame)
+export function ViewHeader({
+  tight = false,
+  children
+}: {
+  tight?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  const { inset, showSidebar, nav, needsYou, phone } = useContext(HeaderFrame)
+  const narrow = phone && tight
   return (
     <header
       className={cn(
-        'drag flex h-11 shrink-0 items-center gap-3 px-4 whitespace-nowrap',
-        inset && 'pl-22'
+        'drag flex shrink-0 items-center gap-3 px-4 whitespace-nowrap',
+        phone ? 'h-14 text-base' : 'h-11',
+        inset && 'pl-22',
+        narrow && 'gap-2'
       )}
     >
       {showSidebar && (
         <>
-          <Tip label="Show sidebar" shortcut="⌃⌘S">
-            <Button variant="ghost" size="icon-sm" onClick={showSidebar}>
-              <PanelLeft />
+          <Tip label="Show sidebar" shortcut={phone ? undefined : '⌃⌘S'}>
+            <Button
+              variant="ghost"
+              size={phone ? 'icon-lg' : 'icon-sm'}
+              className={cn(phone && '-ml-3')}
+              onClick={showSidebar}
+            >
+              {phone ? <Menu /> : <PanelLeft />}
             </Button>
           </Tip>
           {nav && <NavButtons {...nav} />}
-          {needsYou > 0 && <NeedsYouCount count={needsYou} />}
+          {needsYou > 0 && <NeedsYouCount count={needsYou} icon={phone} bare={narrow} />}
           <HeaderRule />
         </>
       )}
@@ -78,11 +98,17 @@ export function BackView({
   onBack: () => void
   children: React.ReactNode
 }): React.JSX.Element {
+  const phone = usePhone()
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col">
       <ViewHeader>
         <Tip label="Back">
-          <Button variant="ghost" size="icon-sm" onClick={onBack}>
+          <Button
+            variant="ghost"
+            size={phone ? 'icon-lg' : 'icon-sm'}
+            className={cn(phone && '-ml-2')}
+            onClick={onBack}
+          >
             <ArrowLeft />
           </Button>
         </Tip>
@@ -93,15 +119,54 @@ export function BackView({
   )
 }
 
-/** The Needs you count in amber: in words, or `bare` as an icon and the number, labeled in words. */
+/** The Needs you count in amber: in words, with `icon` after its icon, or `bare` as an icon and the number, labeled in words. */
 export function NeedsYouCount({
   count,
   bare = false,
+  icon = false,
   className
 }: {
   count: number
   bare?: boolean
+  icon?: boolean
   className?: string
 }): React.JSX.Element {
-  return <SessionCount state="needsYou" count={count} words={!bare} className={className} />
+  return (
+    <SessionCount state="needsYou" count={count} words={!bare} icon={icon} className={className} />
+  )
+}
+
+/** A header's More actions button, 44 px against the screen's edge on a phone, and its menu of `children`. */
+export function MoreActions({
+  disabled,
+  buttonRef,
+  onCloseAutoFocus,
+  children
+}: {
+  disabled?: boolean
+  buttonRef?: React.Ref<HTMLButtonElement>
+  onCloseAutoFocus?: (e: Event) => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  const phone = usePhone()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Tip label="More actions">
+          <Button
+            ref={buttonRef}
+            variant="ghost"
+            size={phone ? 'icon-lg' : 'icon-sm'}
+            className={cn(phone && '-mr-3')}
+            disabled={disabled}
+          >
+            <Ellipsis />
+          </Button>
+        </Tip>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }

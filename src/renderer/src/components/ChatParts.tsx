@@ -124,7 +124,7 @@ export function Composer({
   onFiles?: (files: File[]) => void
   attachments?: React.ReactNode
   canSend?: boolean
-  box?: React.AriaAttributes & { role?: React.AriaRole }
+  box?: React.AriaAttributes & { role?: React.AriaRole; className?: string }
   onKey?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void
   overlay?: React.ReactNode
   children?: React.ReactNode
@@ -158,7 +158,8 @@ export function Composer({
         rows={3}
         className={cn(
           bare,
-          'max-h-60 min-h-14 text-fg disabled:cursor-not-allowed disabled:opacity-50'
+          'max-h-60 min-h-14 text-fg disabled:cursor-not-allowed disabled:opacity-50',
+          box?.className
         )}
         value={value}
         disabled={disabled}

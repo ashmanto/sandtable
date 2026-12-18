@@ -1413,6 +1413,32 @@ describe('sync', () => {
       t.orch.stop()
     })
 
+    it("keeps the desk's open project syncing on its timer while a phone hides another", async () => {
+      const t = await watching()
+      t.orch.watch('p2', false, 'phone')
+      let n = 0
+      t.deps.githubStamp.mockImplementation(async () => String(n++))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(synced(t)).toEqual([1])
+      t.orch.stop()
+    })
+
+    it("keeps a phone's open project syncing while the desk is hidden, until the phone leaves", async () => {
+      const t = await watching()
+      t.orch.watch('p2', true, 'phone')
+      t.orch.watch('p1', false)
+      await settle()
+      t.deps.board.tickets.mockClear()
+      let n = 0
+      t.deps.githubStamp.mockImplementation(async () => String(n++))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(synced(t)).toEqual([2])
+      t.orch.unwatch('phone')
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(synced(t)).toEqual([2])
+      t.orch.stop()
+    })
+
     it('syncs a project once when you switch to it', async () => {
       const t = await watching()
       t.orch.watch('p2', true)
@@ -1736,23 +1762,81 @@ describe('openNextNeedsYou', () => {
 })
 
 describe('hook events', () => {
-  it('notifies once on entering needsYou, with the ticket title, and opens the ticket on click', async () => {
+  it('notifies once on entering needsYou, with the ticket title and the ticket to open', async () => {
     const t = setup({ sessions: [session()] })
     t.live.add('st-p1-octo-shop-147')
     await t.orch.reconnect()
     await t.orch.sync('p1')
-    const opened: LastView[] = []
-    t.orch.onOpen((v) => opened.push(v))
     t.emit('s1', 'needsYou')
     t.emit('s1', 'needsYou')
     await settle()
     expect(t.deps.notify).toHaveBeenCalledTimes(1)
-    const [, body, onClick] = t.deps.notify.mock.calls[0]
+    const [, body, view] = t.deps.notify.mock.calls[0]
     expect(body).toContain('Dark mode toggle')
-    onClick()
-    expect(opened).toEqual([{ projectId: 'p1', ticketKey: 'octo/shop#147' }])
+    expect(view).toEqual({ projectId: 'p1', ticketKey: 'octo/shop#147' })
     expect((await t.orch.getBoard('p1')).needsYou).toEqual({ p1: 1 })
     expect(t.orch.needsYouCount()).toBe(1)
+  })
+
+  it('records when Claude Code started compacting, reports it, and forgets it when it ends or the session finishes', async () => {
+    const t = setup({ sessions: [session()] })
+    t.live.add('st-p1-octo-shop-147')
+    await t.orch.reconnect()
+    const changes: string[] = []
+    t.orch.onChange((id) => changes.push(id))
+    t.emit('s1', null, false, true)
+    expect(t.orch.session('s1')?.compacting).toBe('2026-10-24T12:00:00.000Z')
+    expect(changes).toEqual(['p1'])
+    t.emit('s1', null, false, false)
+    expect(t.orch.session('s1')).not.toHaveProperty('compacting')
+    expect(changes).toEqual(['p1', 'p1'])
+    t.emit('s1', null, false, true)
+    t.live.delete('st-p1-octo-shop-147')
+    await t.orch.end('s1')
+    expect(t.orch.session('s1')?.state).toBe('finished')
+    expect(t.orch.session('s1')).not.toHaveProperty('compacting')
+  })
+
+  it('forgets compacting at reconnect unless the session still runs', async () => {
+    const t = setup({
+      sessions: [
+        session({ compacting: '2026-10-24T11:00:00.000Z' }),
+        session({ id: 's2', tmuxName: 'alive', eventsFile: '/e/s2.jsonl', compacting: 'x' }),
+        session({ id: 's3', tmuxName: 'busy', eventsFile: '/e/s3.jsonl', compacting: 'y' })
+      ]
+    })
+    t.live.add('alive').add('busy')
+    t.lastState.set('/e/s2.jsonl', 'needsYou')
+    t.lastState.set('/e/s3.jsonl', 'running')
+    t.compactingFiles.add('/e/s2.jsonl').add('/e/s3.jsonl')
+    await t.orch.reconnect()
+    expect(t.orch.session('s1')).not.toHaveProperty('compacting')
+    expect(t.orch.session('s2')).not.toHaveProperty('compacting')
+    expect(t.orch.session('s3')?.compacting).toBe('y')
+  })
+
+  it('marks a running session compacting at reconnect when its events end mid-compaction', async () => {
+    const t = setup({
+      sessions: [
+        session({ tmuxName: 'busy' }),
+        session({ id: 's2', tmuxName: 'also', eventsFile: '/e/s2.jsonl' })
+      ]
+    })
+    t.live.add('busy').add('also')
+    t.lastState.set('/data/events/s1.jsonl', 'running')
+    t.lastState.set('/e/s2.jsonl', 'running')
+    t.compactingFiles.add('/data/events/s1.jsonl')
+    await t.orch.reconnect()
+    expect(t.orch.session('s1')?.compacting).toBe('2026-10-24T12:00:00.000Z')
+    expect(t.orch.session('s2')).not.toHaveProperty('compacting')
+  })
+
+  it("clears a running session's compacting at reconnect when its events show the compaction ended", async () => {
+    const t = setup({ sessions: [session({ tmuxName: 'busy', compacting: 'z' })] })
+    t.live.add('busy')
+    t.lastState.set('/data/events/s1.jsonl', 'running')
+    await t.orch.reconnect()
+    expect(t.orch.session('s1')).not.toHaveProperty('compacting')
   })
 
   it('notifies again at Stop after PostToolUse moves the session back to running', async () => {
@@ -3530,20 +3614,19 @@ describe('sessions without a ticket', () => {
     expect((await t.orch.getBoard('p1')).sessions).toEqual([])
   })
 
-  it('counts it as needing you, notifies with its name at once, and opens it on click', async () => {
+  it('counts it as needing you and notifies with its name at once, to open it', async () => {
     const t = setup({ sessions: [adhoc()] })
     t.live.add('st-p1-session-a1')
     await t.orch.reconnect()
     await settle()
     t.deps.board.tickets.mockClear()
-    const opened: LastView[] = []
-    t.orch.onOpen((v) => opened.push(v))
     t.emit('a1', 'needsYou')
     expect(t.deps.notify).toHaveBeenCalledTimes(1)
-    const [title, body, onClick] = t.deps.notify.mock.calls[0]
-    expect([title, body]).toEqual(['Needs you: Oct 24, 10:00', 'Shop'])
-    onClick()
-    expect(opened).toEqual([{ projectId: 'p1', sessionId: 'a1' }])
+    expect(t.deps.notify.mock.calls[0]).toEqual([
+      'Needs you: Oct 24, 10:00',
+      'Shop',
+      { projectId: 'p1', sessionId: 'a1' }
+    ])
     expect((await t.orch.getBoard('p1')).needsYou).toEqual({ p1: 1 })
   })
 
@@ -5102,6 +5185,17 @@ describe('Model', () => {
   })
 })
 
+const live = async (
+  state: SessionState,
+  over: Partial<SessionRecord> = {}
+): Promise<ReturnType<typeof setup>> => {
+  const t = setup({ sessions: [session({ state, worktrees: [tempWorktree()], ...over })] })
+  t.live.add('st-p1-octo-shop-147')
+  t.lastState.set('/data/events/s1.jsonl', state)
+  await t.orch.reconnect()
+  return t
+}
+
 describe('Remote Control', () => {
   const remote = (cmd: string[]): string | undefined =>
     cmd.find((a) => a.startsWith('--remote-control='))?.slice('--remote-control='.length)
@@ -5159,6 +5253,36 @@ describe('Remote Control', () => {
     expect(started(t)).toEqual([choice ? 'shop#147' : undefined])
   })
 
+  it('never shows the session finished while Remote Control off restarts it', async () => {
+    const t = await live('needsYou', { remoteControl: true })
+    const seen = statesSeen(t)
+    await t.orch.setRemoteControl('s1', false)
+    expect(seen).not.toContain('finished')
+    expect(t.orch.session('s1')?.state).toBe('needsYou')
+  })
+
+  it('leaves the session finished with Remote Control off saved when the relaunch fails', async () => {
+    const t = await live('needsYou', { remoteControl: true })
+    t.deps.tmux.startTmux.mockRejectedValueOnce(new Error('tmux new-session failed'))
+    await expect(t.orch.setRemoteControl('s1', false)).rejects.toThrow('tmux new-session failed')
+    await settle()
+    expect(t.saved().sessions[0]).toMatchObject({ state: 'finished', remoteControl: false })
+  })
+
+  it('refuses to turn it on when a restart began while it checked the session', async () => {
+    const t = await live('needsYou')
+    let answer: (asking: boolean) => void = () => undefined
+    t.deps.events.readAsking.mockImplementationOnce(() => new Promise((r) => (answer = r)))
+    const on = t.orch.setRemoteControl('s1', true)
+    await vi.waitFor(() => expect(t.deps.events.readAsking).toHaveBeenCalled())
+    t.deps.tmux.startTmux.mockImplementationOnce(() => new Promise(() => undefined))
+    void t.orch.setModel('s1', { model: 'opus' })
+    await vi.waitFor(() => expect(t.deps.tmux.startTmux).toHaveBeenCalled())
+    answer(false)
+    await expect(on).rejects.toThrow('Session is already resuming')
+    expect(t.deps.tmux.pasteTmux).not.toHaveBeenCalled()
+  })
+
   it('turns a session that needs you off by restarting it in the same conversation', async () => {
     const t = setup({
       sessions: [session({ state: 'needsYou', worktrees: [tempWorktree()], remoteControl: true })]
@@ -5178,14 +5302,6 @@ describe('Remote Control', () => {
     await settle()
     expect(t.saved().sessions[0].remoteControl).toBe(false)
   })
-
-  const live = async (state: SessionState): Promise<ReturnType<typeof setup>> => {
-    const t = setup({ sessions: [session({ state, worktrees: [tempWorktree()] })] })
-    t.live.add('st-p1-octo-shop-147')
-    t.lastState.set('/data/events/s1.jsonl', state)
-    await t.orch.reconnect()
-    return t
-  }
 
   it.each(['running', 'needsYou', 'idle'] as const)(
     'turns a %s session on with /remote-control, without a restart',
@@ -5435,6 +5551,123 @@ describe('Remote Control', () => {
     expect(t.orch.session('s1')).toMatchObject({ state: 'finished', remoteControl: true })
     await settle()
     expect(t.saved().sessions[0].remoteControl).toBe(true)
+  })
+})
+
+const statesSeen = (t: ReturnType<typeof setup>): SessionState[] => {
+  const seen: SessionState[] = []
+  t.orch.onChange(() => seen.push(t.orch.session('s1')!.state))
+  return seen
+}
+
+describe('setModel', () => {
+  it('never shows the session finished while it restarts, and drops the old run’s status line', async () => {
+    const t = await live('needsYou')
+    const file = join(t.dataDir, 'status', 's1.json')
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, '{"model":{"display_name":"Sonnet"}}')
+    const seen = statesSeen(t)
+    await t.orch.setModel('s1', { model: 'opus' })
+    expect(seen).not.toContain('finished')
+    expect(t.orch.session('s1')?.state).toBe('needsYou')
+    expect(existsSync(file)).toBe(false)
+  })
+
+  it('leaves the session finished with the new model saved when the relaunch fails', async () => {
+    const t = await live('needsYou', { model: 'sonnet' })
+    t.deps.tmux.startTmux.mockRejectedValueOnce(new Error('tmux new-session failed'))
+    await expect(t.orch.setModel('s1', { model: 'opus' })).rejects.toThrow(
+      'tmux new-session failed'
+    )
+    expect(t.orch.session('s1')?.state).toBe('finished')
+    await settle()
+    expect(t.saved().sessions[0]).toMatchObject({ state: 'finished', model: 'opus' })
+  })
+
+  it("doesn't let a poll between the kill and the relaunch mark it finished", async () => {
+    const t = await live('needsYou')
+    const seen = statesSeen(t)
+    let gone: (alive: boolean) => void = () => undefined
+    t.deps.tmux.hasTmux.mockImplementationOnce(() => new Promise((r) => (gone = r)))
+    const switching = t.orch.setModel('s1', { model: 'opus' })
+    await vi.waitFor(() => expect(t.deps.tmux.hasTmux).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(3000)
+    gone(false)
+    await switching
+    expect(seen).not.toContain('finished')
+    t.orch.stop()
+  })
+
+  it('restarts a session that needs you on another model in the same conversation', async () => {
+    const t = await live('needsYou', { effort: 'high' })
+    await t.orch.setModel('s1', { model: 'opus' })
+    expect(t.deps.tmux.killTmux.mock.invocationCallOrder[0]).toBeLessThan(
+      t.deps.tmux.startTmux.mock.invocationCallOrder[0]
+    )
+    const cmd = t.deps.tmux.startTmux.mock.calls[0][2]
+    expect(cmd[cmd.indexOf('--resume') + 1]).toBe('s1')
+    expect(cmd[cmd.indexOf('--model') + 1]).toBe('opus')
+    expect(cmd[cmd.indexOf('--effort') + 1]).toBe('high')
+    await settle()
+    expect(t.saved().sessions[0]).toMatchObject({ model: 'opus', effort: 'high' })
+  })
+
+  it('restarts on another effort and keeps the saved model', async () => {
+    const t = await live('needsYou', { model: 'sonnet', effort: 'high' })
+    await t.orch.setModel('s1', { effort: 'max' })
+    const cmd = t.deps.tmux.startTmux.mock.calls[0][2]
+    expect(cmd[cmd.indexOf('--model') + 1]).toBe('sonnet')
+    expect(cmd[cmd.indexOf('--effort') + 1]).toBe('max')
+    await settle()
+    expect(t.saved().sessions[0]).toMatchObject({ model: 'sonnet', effort: 'max' })
+  })
+
+  it('does nothing when the choice is already the session’s', async () => {
+    const t = await live('needsYou', { model: 'opus', effort: 'high' })
+    await t.orch.setModel('s1', { model: 'opus' })
+    await t.orch.setModel('s1', { effort: 'high' })
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.deps.tmux.startTmux).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['running', 'Wait until Claude stops working.'],
+    ['asking', 'Claude is asking you something. Answer it in the terminal first.']
+  ])('refuses another model while the session is %s', async (kind, message) => {
+    const t = await live('needsYou')
+    if (kind === 'running') t.emit('s1', 'running')
+    else t.emit('s1', 'needsYou', true)
+    await expect(t.orch.setModel('s1', { model: 'opus' })).rejects.toThrow(message)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.model).toBeUndefined()
+  })
+
+  it('keeps the old model and effort when the session won’t end', async () => {
+    const t = await live('needsYou', { model: 'sonnet', effort: 'high' })
+    t.deps.tmux.killTmux.mockResolvedValue(undefined)
+    await expect(t.orch.setModel('s1', { model: 'opus', effort: 'max' })).rejects.toThrow(
+      "Couldn't end the session"
+    )
+    expect(t.orch.session('s1')).toMatchObject({ model: 'sonnet', effort: 'high' })
+    expect(t.deps.tmux.startTmux).not.toHaveBeenCalled()
+  })
+
+  it('refuses a model or effort it does not know', async () => {
+    const t = await live('needsYou')
+    await expect(t.orch.setModel('s1', { model: 'gpt' as Model })).rejects.toThrow('Not a model')
+    await expect(t.orch.setModel('s1', { effort: 'huge' as Effort })).rejects.toThrow(
+      'Not an effort'
+    )
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+  })
+
+  it('refuses a choice that isn’t an object', async () => {
+    const t = await live('needsYou')
+    for (const bad of [null, 'opus', ['opus']])
+      await expect(t.orch.setModel('s1', bad as unknown as { model?: Model })).rejects.toThrow(
+        'Not a model choice'
+      )
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
   })
 })
 
@@ -8393,6 +8626,26 @@ describe('after an Autopilot ticket merges', () => {
     await synced(t)
     expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
     expect(t.orch.session('s1')?.afterMerge).toBeDefined()
+  })
+
+  it('leaves alone a session that began a restart while the sync checked it', async () => {
+    const { t } = await ready()
+    let checked: () => void = () => undefined
+    t.deps.draft.mockImplementationOnce(() => new Promise((r) => (checked = () => r(null))))
+    let killed: () => void = () => undefined
+    t.deps.tmux.killTmux.mockImplementationOnce(
+      (name) => new Promise((r) => (killed = () => r(void t.live.delete(name))))
+    )
+    void t.orch.sync('p1')
+    await vi.waitFor(() => expect(t.deps.draft).toHaveBeenCalled())
+    const switching = t.orch.setModel('s1', { model: 'opus' })
+    await vi.waitFor(() => expect(t.deps.tmux.killTmux).toHaveBeenCalled())
+    checked()
+    await settle()
+    killed()
+    await switching
+    expect(t.deps.tmux.killTmux).toHaveBeenCalledTimes(1)
+    expect(t.orch.session('s1')).toMatchObject({ state: 'needsYou', model: 'opus' })
   })
 
   it('waits while an automatic review round runs', async () => {

@@ -1,11 +1,17 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
 import type { SetupProgress } from '../../../shared/types'
 import { SETUP_CANCELLED, SETUP_FAILED } from '../../../shared/worktreeSetup'
-import { fakeSandtable, project } from '../test/fixtures'
+import { fakeSandtable, onPhone, project } from '../test/fixtures'
 import { NewSessionDialog } from './NewSessionDialog'
+
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
 
 let api: SandtableApi
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -394,5 +400,32 @@ describe('NewSessionDialog', () => {
       expect(await screen.findByRole('button', { name: 'Start' })).toBeEnabled()
       expect(screen.queryByText(/Couldn't start/)).toBeNull()
     })
+  })
+})
+
+describe('NewSessionDialog on a phone', () => {
+  beforeEach(() => {
+    onPhone()
+    web.on = true
+  })
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
+
+  it('scrolls the Model and Effort choices sideways when they are wider than the screen', () => {
+    render(
+      <NewSessionDialog
+        project={project}
+        onCreated={vi.fn()}
+        onClose={vi.fn()}
+        onRoutine={vi.fn()}
+      />
+    )
+    for (const name of ['Model', 'Effort']) {
+      const group = screen.getByRole('radiogroup', { name })
+      expect(group).toHaveClass('overflow-x-auto')
+      expect(group.parentElement).toHaveClass('min-w-0')
+    }
   })
 })

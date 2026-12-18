@@ -1,28 +1,25 @@
-import { ArrowLeft, Ellipsis, Pencil } from 'lucide-react'
-import { useContext, useState } from 'react'
+import { ArrowLeft, Pencil } from 'lucide-react'
+import { useContext, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { FOLD_WIDTH, GAUGES_WIDTH, HeaderFrame, NARROW_WIDTH, headerTitle } from '@/lib/headerFrame'
 import { Tip } from './Tip'
 import { Input } from '@/components/ui/input'
 import { useAfterMenu } from '@/hooks/useAfterMenu'
+import { usePhone } from '@/hooks/usePhone'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
 import { useRun } from '@/hooks/useRun'
 import { cleanUp } from '@/lib/cleanUp'
+import { cn } from '@/lib/utils'
 import { isLive, sessionRepos } from '../../../shared/sessions'
 import type { Project, SessionRecord } from '../../../shared/types'
-import { ClearNeedsYou, RaiseCap } from './ClearNeedsYou'
+import { ClearNeedsYou, NudgeItem, RaiseCap } from './ClearNeedsYou'
 import type { OpenRoutine } from './RoutineEditor'
 import { SessionBadge } from './SessionBadge'
-import { GaugesButton, GaugesPanel } from './GaugesPanel'
+import { GaugesButton, GaugesDialog, GaugesPanel } from './GaugesPanel'
 import { SessionConversation } from './SessionConversation'
 import { Message } from './TabContent'
-import { HeaderRule, ViewHeader } from './ViewHeader'
+import { HeaderRule, MoreActions, ViewHeader } from './ViewHeader'
 
 /** A session without a ticket filling the window: its header, then its live conversation. */
 export function SessionView({
@@ -46,6 +43,9 @@ export function SessionView({
   const worktree = session.worktrees.length > 0
   const danger = error ?? session.startWarning
   const { width } = useContext(HeaderFrame)
+  const phone = usePhone()
+  const [details, setDetails] = useState(false)
+  const more = useRef<HTMLButtonElement>(null)
   const narrow = width < NARROW_WIDTH
   const folded = width < GAUGES_WIDTH
   const conversation = useLiveConversation(removed ? '' : id)
@@ -60,7 +60,7 @@ export function SessionView({
     ? [['End session', () => window.sandtable.sessions.end(id)]]
     : [[worktree ? 'Remove worktree' : 'Remove from list', () => cleanUp(id, false, worktree)]]
   if (live && worktree) actions.push(['End session and remove worktree', () => cleanUp(id, true)])
-  const fold = width < (actions.length > 1 ? FOLD_WIDTH : NARROW_WIDTH)
+  const fold = phone || width < (actions.length > 1 ? FOLD_WIDTH : NARROW_WIDTH)
   const saveable = !session.ticketKey
   const { later, afterMenu } = useAfterMenu()
   const saveAsRoutine = (): Promise<boolean> =>
@@ -82,27 +82,34 @@ export function SessionView({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <ViewHeader>
-        <div className="flex flex-1 items-center gap-3">
+      <ViewHeader tight>
+        <div className={cn('flex flex-1 items-center gap-3', phone && 'gap-2')}>
           <Tip label="Back to board">
-            <Button variant="ghost" size="icon-sm" onClick={onBack}>
+            <Button
+              variant="ghost"
+              size={phone ? 'icon-lg' : 'icon-sm'}
+              className={cn(phone && '-mx-2')}
+              onClick={onBack}
+            >
               <ArrowLeft />
             </Button>
           </Tip>
           {draft === null ? (
             <>
-              <h1 className={headerTitle}>{session.name}</h1>
-              <Tip label="Rename session">
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className="size-7"
-                  disabled={pending}
-                  onClick={() => setDraft(session.name ?? '')}
-                >
-                  <Pencil />
-                </Button>
-              </Tip>
+              <h1 className={headerTitle(phone)}>{session.name}</h1>
+              {!phone && (
+                <Tip label="Rename session">
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="size-7"
+                    disabled={pending}
+                    onClick={() => setDraft(session.name ?? '')}
+                  >
+                    <Pencil />
+                  </Button>
+                </Tip>
+              )}
             </>
           ) : (
             <Input
@@ -123,12 +130,16 @@ export function SessionView({
           )}
         </div>
         <SessionBadge state={session.state} stop={session.stop} />
-        <ClearNeedsYou session={session} run={run} disabled={pending} icon={narrow} />
-        <RaiseCap session={session} run={run} disabled={pending} icon={narrow} />
-        {!removed && folded && <GaugesButton {...gauges} />}
+        {!phone && (
+          <>
+            <ClearNeedsYou session={session} run={run} disabled={pending} icon={narrow} />
+            <RaiseCap session={session} run={run} disabled={pending} icon={narrow} />
+            {!removed && folded && <GaugesButton {...gauges} />}
+          </>
+        )}
         {!removed && (
           <>
-            <HeaderRule />
+            {!phone && <HeaderRule />}
             <div className="flex gap-2">
               {!fold &&
                 actions.map(([label, action]) => (
@@ -142,28 +153,37 @@ export function SessionView({
                   </Button>
                 ))}
               {(fold || saveable) && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Tip label="More actions">
-                      <Button variant="ghost" size="icon-sm" disabled={pending}>
-                        <Ellipsis />
-                      </Button>
-                    </Tip>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" onCloseAutoFocus={afterMenu}>
-                    {fold &&
-                      actions.map(([label, action]) => (
-                        <DropdownMenuItem key={label} onSelect={() => void run(action)}>
-                          {label}
-                        </DropdownMenuItem>
-                      ))}
-                    {saveable && (
-                      <DropdownMenuItem onSelect={() => later(() => void saveAsRoutine())}>
-                        Save as routine
+                <MoreActions disabled={pending} buttonRef={more} onCloseAutoFocus={afterMenu}>
+                  {phone && (
+                    <DropdownMenuItem onSelect={() => later(() => setDraft(session.name ?? ''))}>
+                      Rename session
+                    </DropdownMenuItem>
+                  )}
+                  {phone && <NudgeItem session={session} run={run} />}
+                  {phone && (
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        later(() => {
+                          more.current?.focus()
+                          setDetails(true)
+                        })
+                      }
+                    >
+                      Session details
+                    </DropdownMenuItem>
+                  )}
+                  {fold &&
+                    actions.map(([label, action]) => (
+                      <DropdownMenuItem key={label} onSelect={() => void run(action)}>
+                        {label}
                       </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                    ))}
+                  {saveable && (
+                    <DropdownMenuItem onSelect={() => later(() => void saveAsRoutine())}>
+                      Save as routine
+                    </DropdownMenuItem>
+                  )}
+                </MoreActions>
               )}
             </div>
           </>
@@ -193,6 +213,7 @@ export function SessionView({
           />
         )}
       </div>
+      {details && !removed && <GaugesDialog {...gauges} onClose={() => setDetails(false)} />}
     </div>
   )
 }

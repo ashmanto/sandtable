@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseStatus, resetsText } from './sessionStatus'
+import { contextFull, parseStatus, reached, resetsText } from './sessionStatus'
 
 const full = {
   model: { display_name: 'Opus 4.7' },
@@ -89,5 +89,20 @@ describe('resetsText', () => {
 
   it('says Reset at once past', () => {
     expect(resetsText(at(new Date(2026, 9, 30, 11)), now)).toBe('Reset at 11:00')
+  })
+})
+
+describe('contextFull', () => {
+  it('judges the rounded percentage against the warning threshold', () => {
+    expect(contextFull(79.4)).toBe(false)
+    expect(contextFull(79.6)).toBe(true)
+    expect(contextFull(80)).toBe(true)
+  })
+})
+
+describe('reached', () => {
+  it('judges the rounded percentage against a threshold', () => {
+    expect(reached(89.4, 90)).toBe(false)
+    expect(reached(89.6, 90)).toBe(true)
   })
 })

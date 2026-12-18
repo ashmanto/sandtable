@@ -1,9 +1,19 @@
+import type { webcrypto } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseJson } from '../shared/json'
 import { LIMIT_PCTS, resetsText, type SessionStatus } from '../shared/sessionStatus'
-import type { Account, NotificationSettings, Theme } from '../shared/types'
+import type { Account, NotificationSettings, PhoneDevice, Theme } from '../shared/types'
+import { isSubscription } from './phone/push'
 import { writeAtomic } from './store'
+
+/** Phone access: whether it's on, the paired devices, the key that signs their pushes, and whether Tailscale publishes it. */
+export type PhoneSetting = {
+  on: boolean
+  devices: PhoneDevice[]
+  vapid?: webcrypto.JsonWebKey
+  served?: boolean
+}
 
 type AppSettings = {
   theme: Theme
@@ -11,6 +21,7 @@ type AppSettings = {
   notifications: NotificationSettings
   remoteControl: boolean
   lastFolder?: string
+  phone: PhoneSetting
 }
 
 const themes: Theme[] = ['system', 'light', 'dark']
@@ -24,7 +35,25 @@ type Saved = {
   notifications?: Record<string, unknown>
   remoteControl?: unknown
   lastFolder?: unknown
+  phone?: {
+    on?: unknown
+    devices?: unknown
+    vapid?: { d?: unknown; x?: unknown; y?: unknown }
+    served?: unknown
+  }
 }
+
+const text = (value: unknown): value is string => typeof value === 'string'
+
+const isDevice = (d: Partial<Record<keyof PhoneDevice, unknown>>): d is PhoneDevice =>
+  text(d?.id) &&
+  text(d.name) &&
+  text(d.hash) &&
+  text(d.pairedAt) &&
+  (d.lastSeen === undefined || text(d.lastSeen))
+
+const withoutBadPush = ({ push, ...device }: PhoneDevice): PhoneDevice =>
+  isSubscription(push) ? { ...device, push } : device
 
 /** Reads the saved settings, using the default for any that are missing or can't be read. */
 export async function loadSettings(file: string): Promise<AppSettings> {
@@ -46,7 +75,17 @@ export async function loadSettings(file: string): Promise<AppSettings> {
           : 80
     },
     remoteControl: flag(saved.remoteControl, false),
-    lastFolder: typeof saved.lastFolder === 'string' ? saved.lastFolder : undefined
+    lastFolder: typeof saved.lastFolder === 'string' ? saved.lastFolder : undefined,
+    phone: {
+      on: flag(saved.phone?.on, false),
+      devices: Array.isArray(saved.phone?.devices)
+        ? saved.phone.devices.filter(isDevice).map(withoutBadPush)
+        : [],
+      ...(text(saved.phone?.vapid?.d) &&
+        text(saved.phone.vapid.x) &&
+        text(saved.phone.vapid.y) && { vapid: saved.phone.vapid as webcrypto.JsonWebKey }),
+      ...(saved.phone?.served === true && { served: true })
+    }
   }
 }
 
@@ -63,7 +102,7 @@ export async function pickerStart(last: string | undefined, home: string): Promi
 
 /** Saves the settings to `file`. */
 export const saveSettings = (file: string, settings: AppSettings): Promise<void> =>
-  writeAtomic(file, JSON.stringify(settings))
+  writeAtomic(file, JSON.stringify(settings), 0o600)
 
 /** The options for the next **Needs you** notification, or `null` to skip it. */
 export const notificationOptions = (
@@ -71,6 +110,13 @@ export const notificationOptions = (
   focused: boolean
 ): { silent: boolean } | null =>
   !settings.notify || (settings.quietWhenFocused && focused) ? null : { silent: !settings.sound }
+
+/** Whether a paired phone gets a notification: whenever they're on, unless Quiet when focused holds while you're active at a focused Sandtable window. */
+export const phoneNotified = (
+  settings: NotificationSettings,
+  focused: boolean,
+  active: boolean
+): boolean => settings.notify && !(settings.quietWhenFocused && focused && active)
 
 const WINDOWS = [
   ['fiveHour', '5-hour'],

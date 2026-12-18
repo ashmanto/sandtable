@@ -42,6 +42,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { cn, errorMessage, home, onEnter, plural } from '@/lib/utils'
+import { isWeb } from '@/lib/webTransport'
 import { IN_PROGRESS_LABEL } from '../../../shared/columns'
 import {
   instructionsBytes,
@@ -736,13 +737,15 @@ export function AddProject({
           {typedError && <Problem title={typedError} />}
         </div>
       )}
-      <div className="mt-3 flex items-center gap-2">
-        <Button variant="ghost" size="sm" onClick={() => void addFromFolder()}>
-          <Folder />
-          Add from a folder…
-        </Button>
-        <span className="text-xs text-fg-3">Picks the repo from the folder&apos;s remote</span>
-      </div>
+      {!isWeb() && (
+        <div className="mt-3 flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={() => void addFromFolder()}>
+            <Folder />
+            Add from a folder…
+          </Button>
+          <span className="text-xs text-fg-3">Picks the repo from the folder&apos;s remote</span>
+        </div>
+      )}
       {choosing && (
         <div className="mt-3 flex flex-col gap-2 rounded-card bg-card px-3 py-2.5">
           <p className="text-xs text-fg-2">
@@ -972,17 +975,19 @@ export function AddProject({
             <span id="editor-name" className={cn('w-40 shrink-0 truncate', !editor && 'text-fg-2')}>
               {editor ? appName(editor) : 'None'}
             </span>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label="Choose editor"
-              aria-describedby="editor-name editor-help"
-              onClick={() =>
-                void window.sandtable.projects.pickEditor().then((app) => app && setEditor(app))
-              }
-            >
-              Choose…
-            </Button>
+            {!isWeb() && (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="Choose editor"
+                aria-describedby="editor-name editor-help"
+                onClick={() =>
+                  void window.sandtable.projects.pickEditor().then((app) => app && setEditor(app))
+                }
+              >
+                Choose…
+              </Button>
+            )}
             {editor && (
               <Button
                 variant="ghost"

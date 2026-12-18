@@ -1,13 +1,20 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { act } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi, WindowFrame } from '../../shared/api'
 import type { LastView, ToolCheck } from '../../shared/types'
 import App from './App'
-import { adhoc, boardView, fakeSandtable, project, session, ticket } from './test/fixtures'
+import { composerDrafts } from './lib/composerDrafts'
+import { adhoc, boardView, fakeSandtable, onPhone, project, session, ticket } from './test/fixtures'
 
 vi.mock('./components/Terminal', () => ({ Terminal: () => <div data-testid="terminal" /> }))
+
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
 
 let api: SandtableApi
 
@@ -23,6 +30,19 @@ async function finishSetup(): Promise<void> {
 }
 
 describe('App', () => {
+  it('takes the draft changes another viewer saves', async () => {
+    let onDraft: Parameters<SandtableApi['app']['onDraft']>[0] = () => {}
+    vi.mocked(api.app.onDraft).mockImplementation((cb) => {
+      onDraft = cb
+      return () => {}
+    })
+    composerDrafts.set('k', { text: 'also fix X', images: [] })
+    render(<App />)
+    await waitFor(() => expect(api.app.onDraft).toHaveBeenCalled())
+    onDraft('k', { text: '' })
+    expect(composerDrafts.get('k')).toEqual({ text: '', images: [] })
+  })
+
   it('opens the first project board', async () => {
     vi.mocked(api.board.get).mockResolvedValue(boardView({ tickets: [ticket(1)] }))
     render(<App />)
@@ -1135,5 +1155,178 @@ describe('App', () => {
     render(<App />)
     await screen.findByRole('heading', { name: 'Set up Sandtable' })
     expect(screen.getByRole('banner')).toHaveClass('pl-22')
+  })
+})
+
+describe('App on a phone', () => {
+  const other = { ...project, id: 'p2', name: 'Other' }
+  const s = adhoc({ name: 'Quick fix' })
+
+  beforeEach(() => {
+    onPhone()
+    web.on = true
+    vi.mocked(api.projects.list).mockResolvedValue([project, other])
+    vi.mocked(api.board.get).mockResolvedValue(
+      boardView({ sessions: [s], sidebarSessions: [s], needsYou: { p1: 2, p2: 1 } })
+    )
+  })
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
+
+  const openDrawer = async (): Promise<HTMLElement> => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Show sidebar' }))
+    return screen.findByRole('dialog', { name: 'Sidebar' })
+  }
+
+  it('keeps the sidebar out of the layout and starts the header with a 44 px Show sidebar', async () => {
+    render(<App />)
+    const header = await screen.findByRole('banner')
+    const show = await within(header).findByRole('button', { name: 'Show sidebar' })
+    expect(within(header).getAllByRole('button')[0]).toBe(show)
+    expect(show).toHaveClass('size-11')
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+
+  it('opens the drawer on a swipe from the left edge, and not on one from the middle', async () => {
+    render(<App />)
+    await screen.findByRole('button', { name: 'Show sidebar' })
+    const swipe = (from: number, to: number): void => {
+      fireEvent.touchStart(document, { touches: [{ clientX: from, clientY: 300 }] })
+      fireEvent.touchMove(document, { touches: [{ clientX: to, clientY: 310 }] })
+      fireEvent.touchEnd(document, { changedTouches: [{ clientX: to, clientY: 310 }] })
+    }
+    swipe(150, 260)
+    expect(screen.queryByRole('dialog', { name: 'Sidebar' })).toBeNull()
+    swipe(8, 90)
+    expect(await screen.findByRole('dialog', { name: 'Sidebar' })).toBeInTheDocument()
+  })
+
+  it('shows the Needs you total in the header as its icon and number, named in words', async () => {
+    render(<App />)
+    const count = await within(await screen.findByRole('banner')).findByRole('img', {
+      name: '3 need you'
+    })
+    expect(count).toHaveClass('bg-amber-soft', 'text-amber')
+    expect(count).toHaveTextContent('3')
+    expect(count.querySelector('svg')).toBeInTheDocument()
+  })
+
+  it('opens the sidebar as a drawer that choosing a project or going back closes', async () => {
+    render(<App />)
+    const drawer = await openDrawer()
+    expect(within(drawer).getByRole('navigation')).toBeInTheDocument()
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Other' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(api.board.get).toHaveBeenCalledWith('p2'))
+    const again = await openDrawer()
+    await userEvent.click(within(again).getByRole('button', { name: 'Go back' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('gives the drawer 44 px rows and buttons, and a Close sidebar with no shortcut', async () => {
+    render(<App />)
+    const drawer = await openDrawer()
+    expect(within(drawer).getByRole('navigation')).toHaveClass('[&_button]:min-h-11')
+    expect(within(drawer).getByRole('button', { name: 'Other' }).parentElement).toHaveClass('h-11')
+    expect(
+      within(drawer)
+        .getByRole('button', { name: /Quick fix/ })
+        .closest('li')
+    ).toHaveClass('h-11')
+    const close = within(drawer).getByRole('button', { name: 'Close sidebar' })
+    await userEvent.hover(close)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Close sidebar$/)
+    await userEvent.click(close)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('closes the drawer when you open a session', async () => {
+    render(<App />)
+    const drawer = await openDrawer()
+    await userEvent.click(within(drawer).getByRole('button', { name: /Quick fix/ }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('closes the drawer when a notification opens a view or the menu opens Settings', async () => {
+    let open: (view: LastView) => void = () => {}
+    let openSettings = (): void => {}
+    vi.mocked(api.app.onOpen).mockImplementation((cb) => {
+      open = cb
+      return () => {}
+    })
+    vi.mocked(api.app.onSettings).mockImplementation((cb) => {
+      openSettings = cb
+      return () => {}
+    })
+    render(<App />)
+    await openDrawer()
+    act(() => open({ projectId: project.id, sessionId: s.id }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await openDrawer()
+    act(() => openSettings())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('closes the drawer on the scrim and on Escape', async () => {
+    render(<App />)
+    await openDrawer()
+    await userEvent.click(document.querySelector('[data-slot=sheet-overlay]')!)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await openDrawer()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('App on the web at a wide viewport', () => {
+  beforeEach(() => {
+    web.on = true
+    vi.mocked(api.app.frame).mockResolvedValue({
+      sidebarHidden: true,
+      sidebarWidth: 224,
+      fullScreen: true
+    })
+  })
+  afterEach(() => {
+    web.on = false
+  })
+
+  it('opens the sidebar as a drawer from Show sidebar, inside the safe areas', async () => {
+    const { container } = render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Show sidebar' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Sidebar' })
+    expect(within(drawer).getByRole('navigation')).toBeInTheDocument()
+    expect(api.app.setSidebarHidden).not.toHaveBeenCalled()
+    expect(container.firstChild).toHaveClass('safe-areas', 'bg-window')
+  })
+
+  it('returns focus to Show sidebar when Escape or Close sidebar closes the drawer', async () => {
+    render(<App />)
+    const show = await screen.findByRole('button', { name: 'Show sidebar' })
+    await userEvent.click(show)
+    await screen.findByRole('dialog', { name: 'Sidebar' })
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(show).toHaveFocus()
+    await userEvent.click(show)
+    const drawer = await screen.findByRole('dialog', { name: 'Sidebar' })
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Close sidebar' }))
+    expect(show).toHaveFocus()
+  })
+
+  it('leaves focus to the new screen when the drawer closes on a project', async () => {
+    vi.mocked(api.projects.list).mockResolvedValue([
+      project,
+      { ...project, id: 'p2', name: 'Other' }
+    ])
+    render(<App />)
+    const show = await screen.findByRole('button', { name: 'Show sidebar' })
+    await userEvent.click(show)
+    const drawer = await screen.findByRole('dialog', { name: 'Sidebar' })
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Other' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(show).not.toHaveFocus()
   })
 })

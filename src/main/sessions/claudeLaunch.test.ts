@@ -335,7 +335,7 @@ describe('hookSettings', () => {
   const tempDir = tempDirs()
 
   it(
-    "logs a fixed line for prompts, tool uses, and finished subagents, with a subagent's ID, only subagents' permission requests, and the input without the message as one line otherwise",
+    "logs a fixed line for prompts and compactions, tool uses, and finished subagents, with a subagent's ID, only subagents' permission requests, and the input without the message as one line otherwise",
     { timeout: 15_000 },
     () => {
       const file = join(tempDir("st hook'"), 'e.jsonl')
@@ -354,6 +354,8 @@ describe('hookSettings', () => {
           JSON.stringify(input('UserPromptSubmit')),
           { hook_event_name: 'UserPromptSubmit' }
         ],
+        ['PreCompact', JSON.stringify(input('PreCompact')), { hook_event_name: 'PreCompact' }],
+        ['PostCompact', JSON.stringify(input('PostCompact')), { hook_event_name: 'PostCompact' }],
         ['PostToolUse', JSON.stringify(input('PostToolUse')), { hook_event_name: 'PostToolUse' }],
         [
           'PostToolUse',

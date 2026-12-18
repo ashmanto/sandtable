@@ -89,8 +89,11 @@ export type SyncContext = {
   stalls: (projectId: string, failed: string | null) => void
 }
 
+/** The viewer id of the Mac's window; each phone's event stream is another viewer. */
+export const DESK_VIEWER = 'desk'
+
 /** Ticket syncs, the merge scan, and card moves. */
-export type SyncApi = Pick<Orchestrator, 'watch'> & {
+export type SyncApi = Pick<Orchestrator, 'watch' | 'unwatch'> & {
   sync(projectId: string): Promise<string | null>
   joinSync(projectId: string): Promise<string | null>
   syncWatched(timed?: boolean): Promise<unknown>
@@ -182,7 +185,12 @@ export function createSync(ctx: SyncContext): SyncApi {
         error: truncated.join(' ') || null
       })
       if (!truncated.length) {
-        const keys = new Set(tickets.map((t) => t.key))
+        const map = statusMapOf(project)
+        const keys = new Set(
+          tickets
+            .filter((t) => !t.notPlanned && columnFor(t.status, map) !== 'done')
+            .map((t) => t.key)
+        )
         const startFailures = ctx.startFailures()
         const kept = startFailures.filter((f) => f.projectId !== projectId || keys.has(f.ticketKey))
         if (kept.length < startFailures.length) {
@@ -428,8 +436,12 @@ export function createSync(ctx: SyncContext): SyncApi {
     persistCache()
     changed(projectId)
   }
-  let openId: string | null = null
-  let visible = true
+  const viewers = new Map<string, { openId: string | null; shown: boolean }>([
+    [DESK_VIEWER, { openId: null, shown: true }]
+  ])
+  const anyShown = (): boolean => [...viewers.values()].some((v) => v.shown)
+  const open = (id: string, timed: boolean): boolean =>
+    [...viewers.values()].some((v) => v.openId === id && (!timed || v.shown))
   const timedSync = async (project: Project): Promise<string | null> => {
     const stamp = await stampOf(project)
     const last = stamps.get(project.id)
@@ -447,9 +459,9 @@ export function createSync(ctx: SyncContext): SyncApi {
         .filter(
           (p) =>
             p.autopilot ||
-            ((!timed || visible) &&
-              (p.id === openId ||
-                ctx.sessions().some((s) => s.projectId === p.id && isLive(s)) ||
+            open(p.id, timed) ||
+            ((!timed || anyShown()) &&
+              (ctx.sessions().some((s) => s.projectId === p.id && isLive(s)) ||
                 ctx.routines().some((r) => r.projectId === p.id && r.on)))
         )
         .map((p) => (timed ? timedSync(p) : joinSync(p.id)))
@@ -467,14 +479,18 @@ export function createSync(ctx: SyncContext): SyncApi {
     },
     writing: (projectId: string, ticketKey: string): Promise<void> | undefined =>
       moves.get(ticketId(projectId, ticketKey))?.writing,
-    /** Records the project whose board is open and whether the window shows; syncs what just came into view. */
-    watch(projectId: string | null, shown: boolean): void {
-      const appeared = shown && !visible
-      const switched = projectId !== openId
-      openId = projectId
-      visible = shown
+    /** Records the project whose board `viewer` has open and whether it shows; syncs what just came into view. */
+    watch(projectId: string | null, shown: boolean, viewer = DESK_VIEWER): void {
+      const appeared = shown && !anyShown()
+      const before = viewers.get(viewer)
+      viewers.set(viewer, { openId: projectId, shown })
       if (appeared) void syncWatched()
-      else if (shown && switched && projectId) void joinSync(projectId)
+      else if (shown && (projectId !== before?.openId || !before.shown) && projectId)
+        void joinSync(projectId)
+    },
+    /** Forgets a viewer that went away. */
+    unwatch(viewer: string): void {
+      viewers.delete(viewer)
     }
   }
 }

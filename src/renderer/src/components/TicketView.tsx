@@ -46,6 +46,7 @@ import { useTicketStart } from '@/hooks/useTicketStart'
 import { useLoad } from '@/hooks/useLoad'
 import { useRun } from '@/hooks/useRun'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
+import { usePhone } from '@/hooks/usePhone'
 import { useUsage } from '@/hooks/useUsage'
 import { totalTokens } from '@/lib/usage'
 import { cn, fullTime, plural, shortDate } from '@/lib/utils'
@@ -64,7 +65,7 @@ import {
 } from '../../../shared/types'
 import { Changes } from './Changes'
 import { ChatPanel } from './ChatPanel'
-import { GaugesButton, GaugesPanel, type GaugesPanelProps } from './GaugesPanel'
+import { GaugesButton, GaugesDialog, GaugesPanel, type GaugesPanelProps } from './GaugesPanel'
 import { opensIn, prLook } from '@/lib/card'
 import {
   Avatar,
@@ -78,7 +79,7 @@ import {
   RefRow,
   type Refs
 } from './TicketCard'
-import { ClearNeedsYou, RaiseCap } from './ClearNeedsYou'
+import { ClearNeedsYou, NudgeItem, RaiseCap } from './ClearNeedsYou'
 import { ModelChip } from './ModelChoice'
 import { NoteComposer } from './NoteComposer'
 import { OverlapCheck } from './OverlapCheck'
@@ -90,7 +91,7 @@ import { StartFlow } from './StartFlow'
 import { LoadError, Loading, Md } from './TabContent'
 import { Usage } from './Usage'
 import { SessionConversation } from './SessionConversation'
-import { ViewHeader } from './ViewHeader'
+import { MoreActions, ViewHeader } from './ViewHeader'
 import { hasDraft } from '@/lib/ticketDrafts'
 import { NewTicketComposer } from './NewTicketComposer'
 
@@ -112,9 +113,15 @@ function Section({
   )
 }
 
-const tabs = (hasSession: boolean, hasWorktree: boolean): TicketTab[] =>
-  TICKET_TABS.filter(
-    (t) => (hasSession || t !== 'conversation') && (hasWorktree || t !== 'changes')
+type Tab = TicketTab | 'chat'
+
+const tabs = (hasSession: boolean, hasWorktree: boolean, phone: boolean): Tab[] =>
+  TICKET_TABS.flatMap((t): Tab[] =>
+    (!hasSession && t === 'conversation') || (!hasWorktree && t === 'changes')
+      ? []
+      : phone && t === 'details'
+        ? [t, 'chat']
+        : [t]
   )
 
 const fadeIn = 'animate-in duration-180 ease-(--ease-out-cubic) fade-in motion-reduce:animate-none'
@@ -188,8 +195,14 @@ function Details({
   usage: ReturnType<typeof useUsage>
   fallback: React.ReactNode
 }): React.JSX.Element {
+  const phone = usePhone()
   return (
-    <div className="mx-auto grid justify-center gap-x-12 gap-y-8 px-8 py-6 @min-[832px]:grid-cols-[minmax(0,720px)_240px] @min-[832px]:grid-rows-[auto_1fr]">
+    <div
+      className={cn(
+        'mx-auto grid justify-center gap-x-12 gap-y-8 px-8 py-6 @min-[832px]:grid-cols-[minmax(0,720px)_240px] @min-[832px]:grid-rows-[auto_1fr]',
+        phone && 'px-4'
+      )}
+    >
       {head}
       {details ? (
         <Sections details={details} ticket={ticket} refs={refs} usage={usage} />
@@ -388,6 +401,7 @@ export function TicketView({
   const failure = useStartFailure(project.id, ticketKey)
   const blocked = failure?.repo
   const { width } = useContext(HeaderFrame)
+  const phone = usePhone()
   const narrow = width < NARROW_WIDTH
   const folded = width < GAUGES_WIDTH
   const selectedTab = useRef<HTMLButtonElement>(null)
@@ -409,8 +423,8 @@ export function TicketView({
   const doneOpen = !!session && isDoneOpen(session, ticket, map)
   const hasSession = !!session
   const hasWorktree = !!session && session.worktrees.length > 0
-  const [tab, setTab] = useState<TicketTab>(
-    initialTab && tabs(hasSession, hasWorktree).includes(initialTab)
+  const [tab, setTab] = useState<Tab>(
+    initialTab && tabs(hasSession, hasWorktree, phone).includes(initialTab)
       ? initialTab
       : live
         ? 'conversation'
@@ -419,8 +433,9 @@ export function TicketView({
   const [askedTab, setAskedTab] = useState(initialTab)
   if (initialTab !== askedTab) {
     setAskedTab(initialTab)
-    if (initialTab && tabs(hasSession, hasWorktree).includes(initialTab)) setTab(initialTab)
+    if (initialTab && tabs(hasSession, hasWorktree, phone).includes(initialTab)) setTab(initialTab)
   }
+  if (!phone && tab === 'chat') setTab('details')
   const [picked, setPicked] = useState<string | null>(null)
   const [newest, setNewest] = useState(session?.id)
   if (session?.id !== newest) {
@@ -465,14 +480,15 @@ export function TicketView({
     ticket?.blockedBy.map((b) => b.key)
   ])
   const [chatOpen, setChatOpen] = useState(() => window.innerWidth >= 900)
+  const showChat = (): void => {
+    setTab(phone ? 'chat' : 'details')
+    setChatOpen(true)
+  }
   const [ask, takeAsk] = usePendingAsk(project.id, ticketKey)
   const [seenAsk, setSeenAsk] = useState<string | null>(null)
   if (ask !== seenAsk) {
     setSeenAsk(ask)
-    if (ask) {
-      setTab('details')
-      setChatOpen(true)
-    }
+    if (ask) showChat()
   }
   const [wasLive, setWasLive] = useState(live)
   if (live !== wasLive) {
@@ -481,7 +497,7 @@ export function TicketView({
   }
 
   useEffect(() => {
-    onTabChange?.(tab)
+    onTabChange?.(tab === 'chat' ? 'details' : tab)
   }, [tab, onTabChange])
 
   const [changes, setChanges] = useState(0)
@@ -509,12 +525,12 @@ export function TicketView({
       if (!e.metaKey || e.key !== '\\') return
       e.preventDefault()
       e.stopPropagation()
-      const ids = tabs(hasSession, hasWorktree)
+      const ids = tabs(hasSession, hasWorktree, phone)
       setTab((t) => ids[(ids.indexOf(t) + 1) % ids.length])
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [hasSession, hasWorktree])
+  }, [hasSession, hasWorktree, phone])
 
   const held = !!overlap.check || !!setup.progress
   const failed = failure && !setup.progress && !error ? failure : null
@@ -541,8 +557,7 @@ export function TicketView({
     showButton.current?.focus()
   }, [setChatOpen])
   const summarize = (sessionId: string): void => {
-    setTab('details')
-    setChatOpen(true)
+    showChat()
     // The chat panel shows the failure.
     window.sandtable.sessions.summarize(sessionId).catch(() => undefined)
   }
@@ -623,10 +638,39 @@ export function TicketView({
     hideView: true,
     onOpenChanges: tab !== 'changes' ? newestBase.onOpenChanges : undefined
   }
+  const chat = (
+    <ChatPanel
+      projectId={project.id}
+      ticketKey={ticketKey}
+      service={serviceOf(project)}
+      active={phone ? tab === 'chat' : tab === 'details' && chatOpen}
+      hidden={!phone && !chatOpen}
+      onPosted={reload}
+      onHide={hideChat}
+      hideRef={hideButton}
+      asTab={phone}
+      ask={ask}
+      takeAsk={takeAsk}
+    />
+  )
+  const blockers = ticket?.blockedBy.map((b) => (
+    <span key={b.key} title={b.title} className={chip}>
+      {blockedByText(b, ticket.repo)}
+    </span>
+  ))
+  const prMarks = (
+    <>
+      {done && ticket?.mergedPr && <MergedMark url={ticket.mergedPr} />}
+      {!done && ticket?.prStage && <PrStageMark stage={ticket.prStage} />}
+    </>
+  )
+  const headerGauges = tab !== 'conversation' ? newestGauges : folded ? gauges : undefined
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const more = useRef<HTMLButtonElement>(null)
   const messages =
     conversation.entries?.filter((e) => e.kind === 'user' || e.kind === 'assistant').length ?? 0
   const panes: Record<
-    TicketTab,
+    Tab,
     {
       icon: LucideIcon
       label: string
@@ -664,6 +708,12 @@ export function TicketView({
                         </time>
                       </span>
                     </p>
+                    {phone && (
+                      <div className="flex flex-wrap gap-2 empty:hidden">
+                        {blockers}
+                        {prMarks}
+                      </div>
+                    )}
                     {away && tab !== 'conversation' && (
                       <div className="flex flex-col gap-1.5">
                         <p className="text-xs text-fg-3">Session in another project</p>
@@ -702,7 +752,7 @@ export function TicketView({
               }
             />
           </div>
-          {!chatOpen && (
+          {!phone && !chatOpen && (
             <div className="flex w-10 shrink-0 justify-center border-l bg-window pt-2">
               <Tip label="Show chat">
                 <Button
@@ -719,20 +769,15 @@ export function TicketView({
               </Tip>
             </div>
           )}
-          <ChatPanel
-            projectId={project.id}
-            ticketKey={ticketKey}
-            service={serviceOf(project)}
-            active={tab === 'details' && chatOpen}
-            hidden={!chatOpen}
-            onPosted={reload}
-            onHide={hideChat}
-            hideRef={hideButton}
-            ask={ask}
-            takeAsk={takeAsk}
-          />
+          {!phone && chat}
         </>
       )
+    },
+    chat: {
+      icon: MessageCircleQuestion,
+      label: 'Chat',
+      className: 'flex',
+      content: phone && chat
     },
     conversation: {
       icon: MessagesSquare,
@@ -831,39 +876,42 @@ export function TicketView({
       )
     }
   }
-  const shown = tabs(hasSession, hasWorktree)
+  const shown = tabs(hasSession, hasWorktree, phone)
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <ViewHeader>
-        <div className="flex flex-1 items-center gap-3">
+      <ViewHeader tight>
+        <div className={cn('flex flex-1 items-center gap-3', phone && 'gap-2')}>
           <Tip label="Back to board">
-            <Button variant="ghost" size="icon-sm" onClick={onBack}>
+            <Button
+              variant="ghost"
+              size={phone ? 'icon-lg' : 'icon-sm'}
+              className={cn(phone && '-mx-2')}
+              onClick={onBack}
+            >
               <ArrowLeft />
             </Button>
           </Tip>
-          <span className="font-mono text-fg-2">{ticket ? ticketLabel(ticket) : ticketKey}</span>
+          {!phone && (
+            <span className="font-mono text-fg-2">{ticket ? ticketLabel(ticket) : ticketKey}</span>
+          )}
           {ticket && (
-            <h1 ref={heading} tabIndex={-1} className={cn(headerTitle, 'outline-none')}>
+            <h1 ref={heading} tabIndex={-1} className={cn(headerTitle(phone), 'outline-none')}>
               {ticket.title}
             </h1>
           )}
-          {ticket && narrow && ticket.blockedBy.length > 0 ? (
-            <span
-              title={ticket.blockedBy.map((b) => blockedByText(b, ticket.repo)).join(', ')}
-              className={chip}
-            >
-              {plural(ticket.blockedBy.length, 'blocker')}
-            </span>
-          ) : (
-            ticket?.blockedBy.map((b) => (
-              <span key={b.key} title={b.title} className={chip}>
-                {blockedByText(b, ticket.repo)}
+          {!phone &&
+            (ticket && narrow && ticket.blockedBy.length > 0 ? (
+              <span
+                title={ticket.blockedBy.map((b) => blockedByText(b, ticket.repo)).join(', ')}
+                className={chip}
+              >
+                {plural(ticket.blockedBy.length, 'blocker')}
               </span>
-            ))
-          )}
-          {done && ticket?.mergedPr && <MergedMark url={ticket.mergedPr} />}
-          {!done && ticket?.prStage && <PrStageMark stage={ticket.prStage} />}
+            ) : (
+              blockers
+            ))}
+          {!phone && prMarks}
         </div>
         {blocked && <SessionBadge state="cantStart" />}
         {session && (
@@ -875,12 +923,34 @@ export function TicketView({
                 stall={session.stall}
               />
             )}
-            {!doneOpen && (
-              <ClearNeedsYou session={session} run={run} disabled={pending} icon={narrow} />
+            {phone ? (
+              <MoreActions disabled={pending} buttonRef={more} onCloseAutoFocus={afterMenu}>
+                {(!doneOpen || session.capped) && <NudgeItem session={session} run={run} />}
+                {headerGauges && (
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      later(() => {
+                        more.current?.focus()
+                        setDetailsOpen(true)
+                      })
+                    }
+                  >
+                    Session details
+                  </DropdownMenuItem>
+                )}
+              </MoreActions>
+            ) : (
+              <>
+                {!doneOpen && (
+                  <ClearNeedsYou session={session} run={run} disabled={pending} icon={narrow} />
+                )}
+                <RaiseCap session={session} run={run} disabled={pending} icon={narrow} />
+                {tab !== 'conversation' && newestGauges && (
+                  <GaugesButton key={tab} {...newestGauges} />
+                )}
+                {folded && tab === 'conversation' && gauges && <GaugesButton {...gauges} />}
+              </>
             )}
-            <RaiseCap session={session} run={run} disabled={pending} icon={narrow} />
-            {tab !== 'conversation' && newestGauges && <GaugesButton key={tab} {...newestGauges} />}
-            {folded && tab === 'conversation' && gauges && <GaugesButton {...gauges} />}
           </>
         )}
       </ViewHeader>
@@ -894,7 +964,13 @@ export function TicketView({
       <OverlapCheck {...overlap} area={areaOf(ticket?.labels ?? [])} className="px-4 py-1.5" />
       <SetupBlock {...setup} project={project} className="px-4 py-1.5" />
       {ticket && <Instructions project={project} labels={ticket.labels} />}
-      <div role="tablist" className="flex h-9 shrink-0 items-center gap-2 border-b px-4">
+      <div
+        role="tablist"
+        className={cn(
+          'flex h-9 shrink-0 items-center gap-2 border-b px-4',
+          phone && 'h-11 overflow-x-auto overscroll-x-contain'
+        )}
+      >
         {shown.map((t) => {
           const { icon: Icon, label, name, extra } = panes[t]
           const button = (
@@ -904,7 +980,7 @@ export function TicketView({
               role="tab"
               aria-selected={tab === t}
               className={cn(
-                'highlight relative flex h-full items-center gap-1.5 px-2 hover:text-foreground',
+                'highlight relative flex h-full shrink-0 items-center gap-1.5 px-2 hover:text-foreground',
                 tab === t
                   ? 'text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground'
                   : 'text-fg-2'
@@ -950,6 +1026,9 @@ export function TicketView({
           }
           onClose={() => setChecking(null)}
         />
+      )}
+      {detailsOpen && headerGauges && (
+        <GaugesDialog {...headerGauges} onClose={() => setDetailsOpen(false)} />
       )}
     </div>
   )

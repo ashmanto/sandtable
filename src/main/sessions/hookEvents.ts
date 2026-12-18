@@ -101,25 +101,48 @@ interface Memory {
   agentInFlight: boolean
   last: SessionState | null
   asking: boolean
+  compacting: boolean
+  beforeCompact: SessionState | null
+  event?: unknown
   background?: boolean
   gated?: boolean
 }
+
+const ENDS_COMPACTING = [
+  'Stop',
+  'StopFailure',
+  'UserPromptSubmit',
+  'SandtableStopped',
+  'SandtableIdle'
+]
 
 function stateFromLine(line: string, memory: Memory): SessionState | null {
   const input = parseJson(line)
   if (typeof input !== 'object' || !input) return null
   const name = (input as HookInput).hook_event_name
+  memory.event = name
   const repeat = name === 'Notification' && (input as HookInput).notification_type === 'idle_prompt'
   const failed = memory.last === 'apiError'
   const ignored =
     (name === 'SandtableIdle' && memory.last !== 'needsYou' && !failed) ||
-    (repeat && (memory.last === 'idle' || failed))
+    (repeat && (memory.last === 'idle' || failed || memory.compacting))
   const gatedStop = name === 'Stop' && memory.gated && !agentsInFlight(input)
   const state = ignored
     ? null
     : gatedStop
       ? 'needsYou'
-      : stateFromEvent(input, memory.agentInFlight)
+      : name === 'PreCompact'
+        ? 'running'
+        : name === 'PostCompact'
+          ? memory.beforeCompact === 'running' || memory.beforeCompact === 'idle'
+            ? memory.beforeCompact
+            : 'needsYou'
+          : stateFromEvent(input, memory.agentInFlight)
+  if (name === 'PreCompact' && !memory.compacting) memory.beforeCompact = memory.last
+  if (name === 'PreCompact') memory.compacting = true
+  else if (name === 'PostCompact' || ENDS_COMPACTING.includes(name as string))
+    memory.compacting = false
+  if (name === 'PostCompact') memory.beforeCompact = null
   memory.asking = askingFromEvent(input) ?? memory.asking
   memory.background = Array.isArray((input as HookInput).background_tasks)
   if (state) memory.last = state
@@ -133,19 +156,28 @@ function stateFromLine(line: string, memory: Memory): SessionState | null {
   return state
 }
 
-async function replay(
-  eventsFile: string
-): Promise<{ state: SessionState | null; asking: boolean; needsYou: number }> {
+async function replay(eventsFile: string): Promise<{
+  state: SessionState | null
+  asking: boolean
+  compacting: boolean
+  needsYou: number
+}> {
   const text = await readFile(eventsFile, 'utf8').catch(() => '')
-  const memory: Memory = { agentInFlight: false, last: null, asking: false }
+  const memory: Memory = {
+    agentInFlight: false,
+    last: null,
+    asking: false,
+    compacting: false,
+    beforeCompact: null
+  }
   let state: SessionState | null = null
   let needsYou = 0
   for (const line of text.split('\n')) {
     const next = stateFromLine(line, memory)
-    if (next === 'needsYou' && state !== 'needsYou') needsYou++
+    if (next === 'needsYou' && state !== 'needsYou' && memory.event !== 'PostCompact') needsYou++
     state = next ?? state
   }
-  return { state, asking: memory.asking, needsYou }
+  return { state, asking: memory.asking, compacting: memory.compacting, needsYou }
 }
 
 /** Returns the state implied by the last known event in an events file, or null. */
@@ -155,6 +187,10 @@ export const readLastState = async (eventsFile: string): Promise<SessionState | 
 /** Whether Claude's last turn in an events file stopped to ask you something, such as a permission. */
 export const readAsking = async (eventsFile: string): Promise<boolean> =>
   (await replay(eventsFile)).asking
+
+/** Whether an events file ends while Claude Code compacts the conversation. */
+export const readCompacting = async (eventsFile: string): Promise<boolean> =>
+  (await replay(eventsFile)).compacting
 
 /** How many times an events file's session went to Needs you. */
 export const countNeedsYou = async (eventsFile: string): Promise<number> =>
@@ -245,10 +281,15 @@ interface Tail extends Memory {
   queue: Promise<void>
 }
 
-/** Watches `<dir>/<sessionId>.jsonl` files and calls onChange for each new state event or change in asking; returns a stop function. */
+/** Watches `<dir>/<sessionId>.jsonl` files and calls onChange for each new state event or change in asking or compacting; returns a stop function. */
 export function watchEvents(
   dir: string,
-  onChange: (sessionId: string, state: SessionState | null, asking: boolean) => void,
+  onChange: (
+    sessionId: string,
+    state: SessionState | null,
+    asking: boolean,
+    compacting: boolean
+  ) => void,
   ids: { seed: string[]; live: () => string[] }
 ): () => void {
   const tails = new Map<string, Tail>()
@@ -269,17 +310,20 @@ export function watchEvents(
           agentInFlight: false,
           last: null,
           asking: false,
+          compacting: false,
+          beforeCompact: null,
           gated: false
         })
       if (size === tail.offset) return
       await readAppended(handle, tail.offset, size, (text, end) => {
         tail.offset = end
         for (const line of text.slice(0, -1).split('\n')) {
-          const asking = tail.asking
+          const { asking, compacting } = tail
           const state = stateFromLine(line, tail)
-          if ((state || tail.asking !== asking || tail.background) && !stopped)
+          const flagged = tail.asking !== asking || tail.compacting !== compacting
+          if ((state || flagged || tail.background) && !stopped)
             try {
-              onChange(sessionId, state, tail.asking)
+              onChange(sessionId, state, tail.asking, tail.compacting)
             } catch (err) {
               console.error(`Sandtable could not handle an event of session ${sessionId}`, err)
             }
@@ -298,7 +342,9 @@ export function watchEvents(
         queue: Promise.resolve(),
         agentInFlight: false,
         last: null,
-        asking: false
+        asking: false,
+        compacting: false,
+        beforeCompact: null
       }
       tails.set(sessionId, tail)
     }

@@ -47,7 +47,6 @@ export function createLiveView(ctx: {
   onStatus(cb: StatusListener): () => void
   watchConversation(sessionId: string): Promise<ConversationChunk>
   unwatchConversation(sessionId: string): Promise<void>
-  unwatchAll(): void
   onConversation(cb: ConversationListener): () => void
   eventSeen(sessionId: string): Promise<void>
   entryCount(sessionId: string): Promise<number>
@@ -269,8 +268,6 @@ export function createLiveView(ctx: {
       watchStatus()
       await Promise.all([...watches.values()].map((w) => enqueue(w, () => update(w, true))))
     },
-
-    unwatchAll: () => [...watches.values()].forEach(close),
 
     stop() {
       ;[...watches.values()].forEach(close)

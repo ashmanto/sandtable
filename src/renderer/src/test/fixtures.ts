@@ -1,6 +1,17 @@
 import { vi } from 'vitest'
 import type { BoardView, SandtableApi } from '../../../shared/api'
+import type { SessionStatus } from '../../../shared/sessionStatus'
 import type { Project, SessionRecord, Ticket } from '../../../shared/types'
+
+/** Makes `usePhone()` true by matching only the phone query; `vi.unstubAllGlobals()` undoes it. */
+export function onPhone(): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(max-width: 559px)',
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  }))
+}
 
 export const project: Project = {
   id: 'p1',
@@ -247,6 +258,7 @@ export function fakeSandtable(): SandtableApi {
       summarize: vi.fn(async () => {}),
       end: vi.fn(async () => {}),
       setRemoteControl: vi.fn(async () => {}),
+      setModel: vi.fn(async () => {}),
       send: vi.fn<SandtableApi['sessions']['send']>(async (_id, text) => text),
       image: vi.fn(async () => 'data:image/png;base64,cG5n'),
       interrupt: vi.fn(async () => {}),
@@ -331,9 +343,40 @@ export function fakeSandtable(): SandtableApi {
       setSidebarHidden: vi.fn(),
       setSidebarWidth: vi.fn(),
       draft: vi.fn<SandtableApi['app']['draft']>(async () => null),
-      saveDraft: vi.fn()
+      saveDraft: vi.fn(),
+      onDraft: vi.fn(() => () => {})
+    },
+    phone: {
+      newCode: vi.fn(async () => ({ code: '123456', expiresAt: '2026-12-17T10:10:00.000Z' })),
+      devices: vi.fn<SandtableApi['phone']['devices']>(async () => []),
+      removeDevice: vi.fn(async () => {}),
+      status: vi.fn(async () => ({
+        on: false,
+        tailscale: { installed: false, signedIn: false, https: false }
+      })),
+      setOn: vi.fn(async () => {}),
+      pushKey: vi.fn(async () => 'BKEY'),
+      subscribe: vi.fn(async () => {})
     }
   } satisfies SandtableApi
   window.sandtable = api
   return api
 }
+
+/** A session's status line on 2026-10-30, with its 5-hour limit resetting at 15:20. */
+export const status = (over: Partial<SessionStatus> = {}): SessionStatus => ({
+  model: 'Opus 5.5',
+  effort: 'high',
+  contextPct: 42,
+  contextSize: 200_000,
+  contextUsed: 84_000,
+  fiveHour: { pct: 31, resetsAt: new Date('2026-10-30T15:20:00').getTime() },
+  sevenDay: { pct: 61, resetsAt: new Date('2026-10-30T18:00:00').getTime() },
+  costUsd: 4.1,
+  durationMs: 42 * 60_000,
+  apiDurationMs: 18 * 60_000,
+  linesAdded: 14,
+  linesRemoved: 6,
+  background: [],
+  ...over
+})

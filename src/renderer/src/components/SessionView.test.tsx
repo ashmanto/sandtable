@@ -1,11 +1,17 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
 import type { SessionRecord } from '../../../shared/types'
 import { HeaderFrame } from '@/lib/headerFrame'
-import { adhoc, fakeSandtable, project } from '../test/fixtures'
+import { adhoc, fakeSandtable, onPhone, project } from '../test/fixtures'
 import { SessionView } from './SessionView'
+
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
 
 vi.mock('./Terminal', () => ({
   Terminal: ({ sessionId }: { sessionId: string }) => <div data-testid="terminal">{sessionId}</div>
@@ -49,9 +55,10 @@ describe('SessionView', () => {
     expect(screen.getByRole('heading', { name: 'Oct 24, 10:00' })).toBeInTheDocument()
     expect(screen.getByText('Needs you')).toBeInTheDocument()
     const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-    expect(panel.getByRole('button', { name: /^Where/ })).toHaveTextContent('Main checkout')
-    expect(panel.getByText('Repo').nextSibling).toHaveTextContent('shop')
-    expect(panel.getByText('/Users/me/projects/shop')).toBeInTheDocument()
+    const work = within(panel.getByRole('region', { name: 'Work' }))
+    expect(work.getByText('Main checkout')).toBeInTheDocument()
+    expect(work.getByText('shop')).toBeInTheDocument()
+    expect(work.getByText('/Users/me/projects/shop')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Main checkout' })).toBeNull()
     expect(screen.getByTestId('terminal')).toHaveTextContent('a1')
     expect(screen.getByRole('combobox', { name: 'Message' })).toBeInTheDocument()
@@ -64,11 +71,14 @@ describe('SessionView', () => {
     expect(onBack).toHaveBeenCalled()
   })
 
-  it("shows the session's model in the side panel, not the header", () => {
+  it("shows the session's model in the composer, not the header or the side panel", () => {
     renderView(adhoc({ state: 'needsYou', model: 'haiku' }))
     expect(screen.queryByText('Model:')).toBeNull()
+    expect(
+      screen.getByRole('button', { name: /^Haiku.*Change model or effort/ })
+    ).toBeInTheDocument()
     const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-    expect(panel.getByRole('button', { name: /^Model/ })).toHaveTextContent('Haiku')
+    expect(panel.queryByText(/Haiku/)).toBeNull()
   })
 
   it('shows Sandboxed from the session record, once, in the side panel', () => {
@@ -142,8 +152,8 @@ describe('SessionView', () => {
   it('ends a live worktree session and removes its worktree', async () => {
     renderView(adhoc(worktree))
     const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-    expect(panel.getByText('Repo').nextSibling).toHaveTextContent('shop-web')
-    expect(panel.getByText('Branch').nextSibling).toHaveTextContent('session-a1b2c3d4')
+    expect(panel.getByText('shop-web')).toBeInTheDocument()
+    expect(panel.getByText('session-a1b2c3d4')).toBeInTheDocument()
     expect(panel.getByText(worktree.worktrees[0])).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'End session and remove worktree' }))
     expect(api.sessions.endAndRemove).toHaveBeenCalledWith('a1')
@@ -351,7 +361,7 @@ describe('SessionView', () => {
     })
     renderView(adhoc({ state: 'needsYou', capped: true }), vi.fn(), Infinity)
     const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-    expect(await panel.findByRole('button', { name: /This session/ })).toHaveTextContent('8.4M')
+    expect(await panel.findByText('8.4M')).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Back to board' }).closest('header')
     ).not.toHaveTextContent('8.4M')
@@ -377,5 +387,119 @@ describe('SessionView', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Raise cap for Oct 24, 10:00' }))
     expect(api.sessions.raiseCap).toHaveBeenCalledWith('a1')
     expect(screen.queryByText(/8\.4M/)).toBeNull()
+  })
+})
+
+describe('SessionView on a phone', () => {
+  beforeEach(() => {
+    onPhone()
+    web.on = true
+  })
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
+
+  const header = (): HTMLElement =>
+    screen.getByRole('button', { name: 'Back to board' }).closest('header')!
+  const menu = async (): Promise<HTMLElement> => {
+    await userEvent.click(within(header()).getByRole('button', { name: 'More actions' }))
+    return screen.findByRole('menu')
+  }
+
+  it('keeps Back, the title, and the state in words in the header, and folds every other action into More actions', async () => {
+    renderView(adhoc({ ...worktree, state: 'needsYou' }), vi.fn(), 767)
+    const head = within(header())
+    expect(head.getByRole('button', { name: 'Back to board' })).toHaveClass('size-11')
+    expect(head.getByRole('heading', { name: 'Oct 24, 10:00' })).toHaveClass('min-w-0', 'truncate')
+    expect(head.getByText('Needs you')).toBeInTheDocument()
+    expect(head.getByRole('button', { name: 'More actions' })).toHaveClass('size-11')
+    expect(head.getAllByRole('button')).toEqual([
+      head.getByRole('button', { name: 'Back to board' }),
+      head.getByRole('button', { name: 'More actions' })
+    ])
+    const items = within(await menu())
+      .getAllByRole('menuitem')
+      .map((i) => i.textContent)
+    expect(items).toEqual([
+      'Rename session',
+      'Clear Needs you',
+      'Session details',
+      'End session',
+      'End session and remove worktree',
+      'Save as routine'
+    ])
+  })
+
+  it('shows the Needs you total as its icon and number, with 8 px gaps, so the title keeps room', () => {
+    render(
+      <HeaderFrame
+        value={{ inset: false, needsYou: 3, width: 767, phone: true, showSidebar: vi.fn() }}
+      >
+        <SessionView
+          session={adhoc()}
+          project={project}
+          onBack={vi.fn()}
+          onRoutine={vi.fn()}
+          onProjectSaved={vi.fn()}
+        />
+      </HeaderFrame>
+    )
+    expect(within(header()).getByRole('img', { name: '3 need you' })).toHaveTextContent(/^3$/)
+    expect(header()).toHaveClass('gap-2')
+    expect(screen.getByRole('heading', { name: 'Oct 24, 10:00' }).parentElement).toHaveClass(
+      'gap-2'
+    )
+  })
+
+  it('clears Needs you from More actions', async () => {
+    renderView(adhoc({ state: 'needsYou' }), vi.fn(), 767)
+    await userEvent.click(within(await menu()).getByRole('menuitem', { name: 'Clear Needs you' }))
+    expect(api.sessions.clearNeedsYou).toHaveBeenCalledWith('a1')
+  })
+
+  it('raises the cap from More actions', async () => {
+    renderView(adhoc({ state: 'needsYou', capped: true }), vi.fn(), 767)
+    await userEvent.click(within(await menu()).getByRole('menuitem', { name: 'Raise cap' }))
+    expect(api.sessions.raiseCap).toHaveBeenCalledWith('a1')
+  })
+
+  it('renames from More actions', async () => {
+    renderView(adhoc(), vi.fn(), 767)
+    await userEvent.click(within(await menu()).getByRole('menuitem', { name: 'Rename session' }))
+    expect(await screen.findByRole('textbox', { name: 'Session name' })).toHaveFocus()
+  })
+
+  it('opens the session details as a dialog from More actions', async () => {
+    renderView(adhoc(), vi.fn(), 767)
+    expect(screen.queryByRole('complementary', { name: 'Session' })).toBeNull()
+    await userEvent.click(within(await menu()).getByRole('menuitem', { name: 'Session details' }))
+    const details = await screen.findByRole('dialog', { name: 'Session details' })
+    expect(within(details).getByText('Main checkout')).toBeInTheDocument()
+  })
+
+  it('opens the terminal over the conversation above the composer, the full width', async () => {
+    renderView(adhoc(), vi.fn(), 767)
+    const terminal = screen.getByRole('region', { name: 'Terminal', hidden: true })
+    expect(terminal).toHaveClass('inset-0')
+    expect(terminal.parentElement).not.toContainElement(
+      screen.getByRole('combobox', { name: 'Message' })
+    )
+  })
+
+  it('keeps the composer 8 px from the bottom, since the shell clears the home indicator', () => {
+    renderView(adhoc(), vi.fn(), 767)
+    const row = screen.getByRole('combobox', { name: 'Message' }).closest('.pt-2')
+    expect(row).toHaveClass('px-3 pb-2')
+  })
+
+  it('pads the conversation 16 px from the sides', async () => {
+    vi.mocked(api.sessions.watchConversation).mockResolvedValue({
+      from: 0,
+      entries: [{ kind: 'assistant', text: 'Done' }],
+      facts: { todos: [], permissionMode: null, compactions: [] }
+    })
+    renderView(adhoc(), vi.fn(), 767)
+    expect((await screen.findByText('Done')).closest('.py-6')).toHaveClass('px-4')
   })
 })
