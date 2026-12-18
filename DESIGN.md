@@ -51,7 +51,9 @@ them through Tailwind classes and never name a raw color.
   with `CirclePause`, **Finished** is `neutral` on `neutral-soft` with `CircleCheck`, and
   **Done**, a routine session that ended its turn without asking, is `added` on `added-soft` with
   `CircleCheckBig`. **Reviewing**, while an automatic review round runs, is `blue` on `blue-soft`
-  with `ScanSearch`, whose opacity pulses to 55% and back every 1.6 s. **Done,
+  with `ScanSearch`, whose opacity pulses to 55% and back every 1.6 s. **Running** also covers a
+  compaction: Claude Code's `PreCompact` hook sets it, and `PostCompact` restores the state from
+  before. **Done,
   session open** is `neutral-soft` with `fg` text, a 1 px `line-2` inset ring, and
   `CircleDashed`; a sidebar session row shortens it to **Done**, with "Done, session open" as
   its accessible name. **Limit reached** is `fg-2` on `neutral-soft` with `Hourglass`, followed by
@@ -1289,7 +1291,10 @@ them through Tailwind classes and never name a raw color.
     session starts, as every send is, and while a message is being typed into the session. Once
     Esc reaches the session, it shows **Needs you**, since Claude Code fires no hook at an
     interrupt. Claude Code's "[Request interrupted by user]" marker shows as "You stopped Claude."
-    in 11 px `fg-3` on a line of its own, not as your message.
+    in 11 px `fg-3` on a line of its own, not as your message. While Claude Code compacts the
+    conversation, the line reads "Compacting the conversation…", with no step, the time since the
+    compaction started, and **Stop**, which cancels the compaction; it shows even if the session
+    still reads **Needs you**.
   - Without a file for the session, a centered message says "Conversation not found" / "Claude
     Code hasn't written this session's conversation, or its history was cleared."; with an empty
     file, "No messages yet" / "The conversation is empty."

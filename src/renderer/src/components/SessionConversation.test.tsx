@@ -356,6 +356,34 @@ describe('SessionConversation', () => {
     expect(api.sessions.interrupt).toHaveBeenCalledWith('s1')
   })
 
+  it('says Claude is compacting, with Stop', async () => {
+    show({ ...idle, state: 'running', compacting: '2026-12-18T10:20:34Z' })
+    expect(await screen.findByRole('status')).toHaveTextContent('Compacting the conversation…')
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    expect(screen.queryByText(/Claude is working…/)).not.toBeInTheDocument()
+  })
+
+  it('shows compacting even when the session still reads Needs you', async () => {
+    show({ ...idle, state: 'needsYou', compacting: '2026-12-18T10:20:34Z' })
+    expect(await screen.findByRole('status')).toHaveTextContent('Compacting the conversation…')
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+  })
+
+  it('leaves out the step while compacting', async () => {
+    vi.mocked(api.sessions.activity).mockResolvedValue({
+      steps: [{ tool: 'Edit', target: 'src/a.ts', at: null }],
+      since: null
+    })
+    show({
+      ...idle,
+      state: 'running',
+      compacting: new Date(Date.now() - 120_000).toISOString()
+    })
+    expect(await screen.findByText('2m')).toBeInTheDocument()
+    expect(screen.queryByTitle('Editing src/a.ts')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(/^Compacting the conversation…$/)
+  })
+
   it('sends Stop once', async () => {
     vi.mocked(api.sessions.interrupt).mockReturnValue(new Promise(() => {}))
     show({ ...idle, state: 'running' })

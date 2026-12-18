@@ -641,7 +641,12 @@ export function SessionConversation({
     deliver({ ...q, from: start + (entries?.length ?? 0), error: null })
     refocus()
   }
-  const time = session.state === 'running' && runOf(activity?.since ?? null, activity?.now ?? 0)
+  const compacting = session.compacting
+  const time =
+    activity &&
+    (compacting
+      ? runOf(compacting, activity.now)
+      : session.state === 'running' && runOf(activity.since, activity.now))
   const latest = activity?.steps[0]
   const current =
     latest &&
@@ -718,9 +723,11 @@ export function SessionConversation({
                 onAnswered={() => setAnswers((n) => n + 1)}
               />
             )}
-            {session.state === 'running' && !asking && (
+            {(session.state === 'running' || !!compacting) && !asking && (
               <div className="flex items-center gap-2">
-                <Working step={current}>Claude is working…</Working>
+                <Working step={compacting ? undefined : current}>
+                  {compacting ? 'Compacting the conversation…' : 'Claude is working…'}
+                </Working>
                 {time && (
                   <>
                     <span aria-hidden className="text-fg-3 tabular-nums">
