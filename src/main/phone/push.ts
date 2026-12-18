@@ -157,6 +157,10 @@ export function createPhonePush(deps: {
               body: new Uint8Array(encryptPayload(push.keys, payload))
             })
             if (res.status === 404 || res.status === 410) setPush(id, undefined, push.endpoint)
+            else if (!res.ok)
+              console.error(
+                `Sandtable could not send a notification to a phone: ${res.status} ${await res.text()}`
+              )
           } catch (err) {
             console.error('Sandtable could not send a notification to a phone', err)
           }

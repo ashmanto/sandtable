@@ -101,7 +101,10 @@ const setup = (
   fetchFn: ReturnType<typeof vi.fn>
 } => {
   let setting: PhoneSetting = { on: true, devices: [], ...start }
-  const fetchFn = vi.fn(async (url: string) => new Response(null, { status: status(url) }))
+  const fetchFn = vi.fn(async (url: string) => {
+    const code = status(url)
+    return new Response(code >= 400 ? '{"reason":"BadJwtToken"}' : null, { status: code })
+  })
   const push = createPhonePush({
     setting: () => setting,
     save: (s) => void (setting = s),
@@ -209,6 +212,17 @@ describe('createPhonePush', () => {
     })
     await expect(push.send('t', 'b')).resolves.toBeUndefined()
     expect(logged).toHaveBeenCalled()
+    logged.mockRestore()
+  })
+
+  it("logs a push service's refusal with its status and answer, and keeps the subscription", async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { push, setting } = setup({ devices: [device('d1', sub('https://a.push/1'))] }, () => 403)
+    await push.send('t', 'b')
+    expect(logged).toHaveBeenCalledWith(
+      'Sandtable could not send a notification to a phone: 403 {"reason":"BadJwtToken"}'
+    )
+    expect(setting().devices).toEqual([device('d1', sub('https://a.push/1'))])
     logged.mockRestore()
   })
 })
