@@ -11,7 +11,7 @@ import type { useLiveConversation } from '@/hooks/useLiveConversation'
 import { useRun } from '@/hooks/useRun'
 import { runOf, spoken } from '@/lib/activity'
 import { type Queued, waiting } from '@/lib/queued'
-import { type Reply, rowsOf } from '@/lib/replies'
+import { type Reply, rowsOf, type WorkEntry } from '@/lib/replies'
 import { useComposerDraft } from '@/lib/composerDrafts'
 import { useSessionView } from '@/lib/sessionView'
 import { cn, errorMessage, optionId, plural, textLink } from '@/lib/utils'
@@ -42,7 +42,7 @@ const sizeOf = (bytes: number): string =>
 
 const stopped = (entry: ConversationEntry): boolean => entry.kind === 'user' && !!entry.stopped
 
-const lowered = (entry: Reply['work'][number]['entry']): { label: string; body: string } =>
+const lowered = (entry: WorkEntry): { label: string; body: string } =>
   entry.kind === 'tool'
     ? {
         label: `${entry.name}\0${entry.summary}\0${entry.error ? 'error' : ''}`.toLowerCase(),
@@ -175,9 +175,7 @@ function ReplyRow({
   )
   return (
     <>
-      <p data-find-skip className="text-xs text-fg-3">
-        Claude
-      </p>
+      <Said user={false} />
       <div className="flex flex-col gap-3">
         {reply.work.some(({ entry }) => entry.kind === 'tool') ? (
           <WorkBar

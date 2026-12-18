@@ -130,14 +130,14 @@ export function Md({
   )
 }
 
-/** One message of a conversation: who wrote it, over its Markdown. */
-export function Said({ user, text }: { user: boolean; text: string }): React.JSX.Element {
+/** One message of a conversation: who wrote it, over its Markdown when given. */
+export function Said({ user, text }: { user: boolean; text?: string }): React.JSX.Element {
   return (
     <>
       <p data-find-skip className="text-xs text-fg-3">
         {user ? 'You' : 'Claude'}
       </p>
-      <Md>{text}</Md>
+      {text !== undefined && <Md>{text}</Md>}
     </>
   )
 }
