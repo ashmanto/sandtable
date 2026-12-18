@@ -292,8 +292,17 @@ export function createPhoneServer(deps: {
     const streamGone = (): boolean => perClient(channel) && !clients.has(id)
     if (streamGone()) return json(res, 400, { error: 'Open the event stream first.' })
     try {
-      const { args = [] } = JSON.parse(await readBody(req)) as { args?: unknown }
+      const { args = [], missing = [] } = JSON.parse(await readBody(req)) as {
+        args?: unknown
+        missing?: unknown
+      }
       if (!Array.isArray(args)) throw new Error('The call needs an args list.')
+      if (
+        !Array.isArray(missing) ||
+        !missing.every((i) => Number.isInteger(i) && i >= 0 && i < args.length)
+      )
+        throw new Error('The call needs a list of missing positions.')
+      for (const i of missing) args[i] = undefined
       if (streamGone()) throw new Error('Open the event stream first.')
       if (channel === 'phone.subscribe')
         return json(res, 200, { value: deps.subscribe(device, args[0]) })

@@ -164,6 +164,36 @@ describe('createPhoneServer', () => {
     expect((await call('nope.nothing', [])).status).toBe(404)
   })
 
+  it('passes left-out args as undefined and keeps null', async () => {
+    const startFn = vi.fn(async () => {})
+    const { base } = await start({
+      handlers: { 'tickets.start': startFn as unknown as Handlers['tickets.start'] }
+    })
+    const post = (body: unknown): Promise<Response> =>
+      fetch(`${base}/api/tickets.start`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body)
+      })
+    const args = ['p1', '#1', [], null, null, null, null]
+    expect((await post({ args, missing: [3, 4, 6] })).status).toBe(200)
+    expect(startFn.mock.calls[0]).toStrictEqual([
+      'p1',
+      '#1',
+      [],
+      undefined,
+      undefined,
+      null,
+      undefined
+    ])
+    for (const missing of ['3', [-1], [1.5], [7]]) {
+      const res = await post({ args, missing })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'The call needs a list of missing positions.' })
+    }
+    expect(startFn).toHaveBeenCalledTimes(1)
+  })
+
   it('waits for the store for a waiting channel', async () => {
     let loaded = (): void => undefined
     const ready = new Promise<void>((resolve) => (loaded = resolve))
