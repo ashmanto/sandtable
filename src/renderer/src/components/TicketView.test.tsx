@@ -2047,6 +2047,7 @@ describe('TicketView on a phone', () => {
     renderView(boardView({ tickets: [blocked], sessions: [s] }), vi.fn(), t.key, 767)
     const head = within(header())
     expect(head.getByRole('button', { name: 'Back to board' })).toHaveClass('size-11')
+    expect(head.getByRole('heading', { name: 'Fix the thing' })).toHaveClass('min-w-0', 'truncate')
     expect(head.getByRole('heading', { name: 'Fix the thing' })).toBeInTheDocument()
     expect(head.getByText('Needs you')).toBeInTheDocument()
     expect(head.getAllByRole('button')).toEqual([

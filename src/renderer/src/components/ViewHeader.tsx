@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import { SessionCount } from './SessionBadge'
 import { Tip } from './Tip'
 
-/** The top row of a view, which also drags the window; `tight` on a phone narrows its gaps and the Needs you total to make room for a title. */
+/** The top row of a view, which also drags the window. */
 export function ViewHeader({
   tight = false,
   children
@@ -97,11 +97,17 @@ export function BackView({
   onBack: () => void
   children: React.ReactNode
 }): React.JSX.Element {
+  const phone = usePhone()
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col">
       <ViewHeader>
         <Tip label="Back">
-          <Button variant="ghost" size="icon-sm" onClick={onBack}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={cn(phone && '-ml-2 size-11')}
+            onClick={onBack}
+          >
             <ArrowLeft />
           </Button>
         </Tip>

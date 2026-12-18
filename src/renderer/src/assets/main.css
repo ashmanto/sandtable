@@ -48,6 +48,11 @@
   @apply focus-visible:ring-[3px] focus-visible:ring-ring/50;
 }
 
+@utility safe-areas {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
 @utility drag {
   -webkit-app-region: drag;
   & :is(button, a, input, select, textarea, [tabindex], [title]) {

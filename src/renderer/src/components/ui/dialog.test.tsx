@@ -39,7 +39,7 @@ describe('DialogContent', () => {
     open('h-[min(640px,calc(100vh-2rem))] sm:max-w-[880px]')
     const dialog = screen.getByRole('dialog')
     expect(dialog).toHaveClass(
-      'inset-0 h-dvh max-h-none w-full max-w-none translate-none rounded-none ring-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]'
+      'inset-0 h-dvh max-h-none w-full max-w-none translate-none rounded-none ring-0 safe-areas'
     )
     expect(dialog).not.toHaveClass('top-[50%]')
     expect(dialog).not.toHaveClass('h-[min(640px,calc(100vh-2rem))]')

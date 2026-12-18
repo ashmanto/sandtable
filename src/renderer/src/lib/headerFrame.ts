@@ -32,5 +32,6 @@ export const panelWidth = (width: number): number =>
         ? FOLD_WIDTH - 1
         : Infinity
 
-/** A header title that truncates first and keeps 48 px; the group it sits in doesn't shrink past its other parts. */
-export const headerTitle = 'w-0 min-w-12 max-w-fit grow truncate font-medium'
+/** A header title that truncates first and keeps 48 px, or on a phone gives all of it up; the group it sits in doesn't shrink past its other parts. */
+export const headerTitle = (phone = false): string =>
+  `w-0 ${phone ? 'min-w-0' : 'min-w-12'} max-w-fit grow truncate font-medium`

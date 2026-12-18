@@ -896,7 +896,7 @@ export function TicketView({
             <span className="font-mono text-fg-2">{ticket ? ticketLabel(ticket) : ticketKey}</span>
           )}
           {ticket && (
-            <h1 ref={heading} tabIndex={-1} className={cn(headerTitle, 'outline-none')}>
+            <h1 ref={heading} tabIndex={-1} className={cn(headerTitle(phone), 'outline-none')}>
               {ticket.title}
             </h1>
           )}

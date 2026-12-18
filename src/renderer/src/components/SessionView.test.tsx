@@ -407,7 +407,7 @@ describe('SessionView on a phone', () => {
     renderView(adhoc({ ...worktree, state: 'needsYou' }), vi.fn(), 767)
     const head = within(header())
     expect(head.getByRole('button', { name: 'Back to board' })).toHaveClass('size-11')
-    expect(head.getByRole('heading', { name: 'Oct 24, 10:00' })).toBeInTheDocument()
+    expect(head.getByRole('heading', { name: 'Oct 24, 10:00' })).toHaveClass('min-w-0', 'truncate')
     expect(head.getByText('Needs you')).toBeInTheDocument()
     expect(head.getByRole('button', { name: 'More actions' })).toHaveClass('size-11')
     expect(head.getAllByRole('button')).toEqual([

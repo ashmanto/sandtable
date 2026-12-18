@@ -518,8 +518,9 @@ them through Tailwind classes and never name a raw color.
 - On a phone, the ticket view's and the session view's header holds **Show sidebar**, the Needs
   you total as its icon and number, named in words, the rule, a 44 px **Back to board**, the
   title, the state chip in words, and a 44 px **More actions** 4 px from the right edge, 8 px
-  apart. **More actions** holds the rest of the desk header: **Rename session** in the session
-  view, **Clear Needs you** or **Raise cap**, **Session details**, which opens the
+  apart. The title gives up its whole width before anything else, so **More actions** stays on a
+  320 px screen. **More actions** holds the rest of the desk header: **Rename session** in the
+  session view, **Clear Needs you** or **Raise cap**, **Session details**, which opens the
   [Gauges panel](#gauges-panel) as a dialog, then the session's actions and **Save as routine**.
   The ticket's `#number` leaves the header, and its **Blocked by** and pull request chips move
   under the title in **Details**.
@@ -538,10 +539,11 @@ them through Tailwind classes and never name a raw color.
 - On a screen without hover, controls that otherwise show only on hover always show: the
   sidebar's **More** and **Clear Needs you**, a session card's end button, a code block's
   **Copy**, and a diff line's comment button.
-- In a browser, at every width, a control whose only action needs the Mac is left out:
-  **Open Notification Settings** with its row, **Add from a folder…**, where typing owner/name
-  still adds a repo, **Choose editor**, and the Gauges panel's **Open in**. **Choose folder…**
-  stays, as nothing takes its place, and shows "This works only on your Mac."
+- In a browser, at every width, a control whose only action needs the Mac is left out: the
+  **Appearance** section, which sets the Mac's theme, **Open Notification Settings** with its row,
+  **Add from a folder…**, where typing owner/name still adds a repo, **Choose editor**, and the
+  Gauges panel's **Open in**. **Choose folder…** stays, as nothing takes its place, and shows
+  "This works only on your Mac."
 - Text fields, text areas, and selects are 16 px on the phone so iOS doesn't zoom into them, and a
   tap shows no highlight flash; the desk keeps its sizes.
 
@@ -2044,7 +2046,7 @@ them through Tailwind classes and never name a raw color.
   ticket, session, or add-project flow), with the sidebar beside it. Over the setup guide it takes
   the guide's place in the panel. The view behind it stays as you left it, and it isn't saved as the last view, so a
   restart opens where you were before it.
-- The header has a ghost 28 px icon button labeled **Back**, with an arrow icon, then **Settings** as the title. **Back**
+- The header has a ghost 28 px icon button labeled **Back** (44 px on a phone), with an arrow icon, then **Settings** as the title. **Back**
   returns to the previous view; choosing anything else in the sidebar or clicking a notification also
   leaves it.
 - Under the header, the body scrolls. Each group of settings is a section up to 520 px wide with
@@ -2174,7 +2176,7 @@ them through Tailwind classes and never name a raw color.
 - **Usage** in the sidebar footer opens Usage in place of the main view, with the sidebar beside
   it, the way Settings opens; the view behind it stays as you left it. Choosing anything else in
   the sidebar, opening Settings, or clicking a notification leaves it.
-- The header has a ghost 28 px icon button labeled **Back**, with an arrow icon, then **Usage** as
+- The header has a ghost 28 px icon button labeled **Back** (44 px on a phone), with an arrow icon, then **Usage** as
   the title. **Back** returns to the previous view.
 - While it reads the transcripts: the spinner and "Reading transcripts…" in `fg-2`. When reading
   fails, "Couldn't read token use: <message>" in `danger`. With no use in any project, "No token
@@ -2486,7 +2488,8 @@ them through Tailwind classes and never name a raw color.
   "Enter the code shown in Sandtable's Settings on your Mac." in `fg-2`, a **Code** field that
   takes only digits and offers the one-time code to autofill, and a large primary **Pair**, enabled
   at 6 digits. A refused code shows "That code didn't work. Check it, or make a new one on your
-  Mac." in `danger` as an alert; a paired phone reloads into the app.
+  Mac." in `danger` as an alert, and a failed request "Couldn't reach your Mac. Check the
+  connection and try again."; a paired phone reloads into the app.
 
 ## Setup guide
 

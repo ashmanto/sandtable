@@ -1,41 +1,22 @@
 import { _electron as electron, expect, test } from '@playwright/test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { tempDirs, testEnv, writeTools } from './setup'
 
-const temps: string[] = []
-const tempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix))
-  temps.push(dir)
-  return dir
-}
-test.afterAll(() => temps.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
+const temps = tempDirs()
+const tempDir = temps.make
+test.afterAll(temps.clean)
 
 function fakeTools(serveLog: string): string {
-  const dir = tempDir('sandtable-tools-')
   const status = {
     BackendState: 'Running',
     Self: { DNSName: 'mac.e2e-tailnet.ts.net.' },
     CertDomains: ['mac.e2e-tailnet.ts.net']
   }
-  const answers = {
-    tmux: '',
-    git: '',
-    claude: '{"loggedIn":true}',
-    gh: JSON.stringify({
-      hosts: { 'github.com': [{ state: 'success', active: true, scopes: 'repo, project' }] }
-    }),
-    linear: 'lin_api_e2e',
-    acli: ''
-  }
-  for (const [tool, out] of Object.entries(answers))
-    writeFileSync(join(dir, tool), `#!/bin/sh\nprintf '%s' '${out}'\n`, { mode: 0o755 })
-  writeFileSync(
-    join(dir, 'tailscale'),
-    `#!/bin/sh\nif [ "$1" = status ]; then printf '%s' '${JSON.stringify(status)}'; else echo "$@" >> '${serveLog}'; fi\n`,
-    { mode: 0o755 }
-  )
-  return dir
+  return writeTools(tempDir('sandtable-tools-'), {
+    tailscale: `#!/bin/sh\nif [ "$1" = status ]; then printf '%s' '${JSON.stringify(status)}'; else echo "$@" >> '${serveLog}'; fi\n`
+  })
 }
 
 function seedProject(): string {
@@ -61,16 +42,11 @@ test('pairs a phone through the published address and shows the board with its c
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${seedProject()}`],
     colorScheme: null,
-    env: Object.fromEntries(
-      Object.entries({
-        ...process.env,
-        SANDTABLE_E2E: '1',
-        SANDTABLE_TOOLS_PATH: fakeTools(serveLog),
-        GH_CONFIG_DIR: tempDir('sandtable-gh-'),
-        GH_TOKEN: undefined,
-        GITHUB_TOKEN: undefined
-      }).filter(([, v]) => v !== undefined)
-    ) as Record<string, string>
+    env: testEnv(fakeTools(serveLog), {
+      GH_CONFIG_DIR: tempDir('sandtable-gh-'),
+      GH_TOKEN: undefined,
+      GITHUB_TOKEN: undefined
+    })
   })
   try {
     const desk = await app.firstWindow()

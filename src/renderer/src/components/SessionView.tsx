@@ -96,7 +96,7 @@ export function SessionView({
           </Tip>
           {draft === null ? (
             <>
-              <h1 className={headerTitle}>{session.name}</h1>
+              <h1 className={headerTitle(phone)}>{session.name}</h1>
               {!phone && (
                 <Tip label="Rename session">
                   <Button

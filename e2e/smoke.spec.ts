@@ -7,43 +7,23 @@ import {
   type Page
 } from '@playwright/test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { tempDirs, testEnv, writeTools } from './setup'
 
 const packaged = 'dist/mac-arm64/Sandtable.app/Contents/MacOS/Sandtable'
 
-const temps: string[] = []
-const tempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix))
-  temps.push(dir)
-  return dir
-}
+const temps = tempDirs()
+const tempDir = temps.make
 
 let tools: string | undefined
-const passingTools = (): string => {
-  if (tools) return tools
-  const dir = (tools = tempDir('sandtable-tools-'))
-  const gh = {
-    hosts: { 'github.com': [{ state: 'success', active: true, scopes: 'repo, project' }] }
-  }
-  const answers = {
-    tmux: '',
-    git: '',
-    claude: '{"loggedIn":true}',
-    gh: JSON.stringify(gh),
-    linear: 'lin_api_e2e',
-    acli: ''
-  }
-  for (const [tool, out] of Object.entries(answers))
-    writeFileSync(join(dir, tool), `#!/bin/sh\nprintf '%s' '${out}'\n`, { mode: 0o755 })
-  return dir
-}
+const passingTools = (): string => (tools ??= writeTools(tempDir('sandtable-tools-')))
 
 const launched = new Set<ElectronApplication>()
 
 test.afterEach(() => Promise.all([...launched].map((app) => app.close())))
-test.afterAll(() => temps.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
+test.afterAll(temps.clean)
 
 async function launch(
   args: string[],
@@ -55,14 +35,7 @@ async function launch(
     ...(executablePath ? { executablePath } : {}),
     args: [...args, `--user-data-dir=${userData}`],
     colorScheme: null,
-    env: Object.fromEntries(
-      Object.entries({
-        ...process.env,
-        SANDTABLE_E2E: '1',
-        SANDTABLE_TOOLS_PATH: passingTools(),
-        ...env
-      }).filter(([, v]) => v !== undefined)
-    ) as Record<string, string>
+    env: testEnv(passingTools(), env)
   })
   launched.add(app)
   app.on('close', () => launched.delete(app))

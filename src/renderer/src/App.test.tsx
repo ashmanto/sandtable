@@ -1282,7 +1282,7 @@ describe('App on the web at a wide viewport', () => {
     const drawer = await screen.findByRole('dialog', { name: 'Sidebar' })
     expect(within(drawer).getByRole('navigation')).toBeInTheDocument()
     expect(api.app.setSidebarHidden).not.toHaveBeenCalled()
-    expect(container.firstChild).toHaveClass('pt-[env(safe-area-inset-top)]', 'bg-window')
+    expect(container.firstChild).toHaveClass('safe-areas', 'bg-window')
   })
 
   it('returns focus to Show sidebar when Escape or Close sidebar closes the drawer', async () => {

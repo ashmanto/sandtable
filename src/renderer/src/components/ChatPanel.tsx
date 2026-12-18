@@ -34,7 +34,7 @@ const SUGGESTIONS = [
   'How would you split this into tasks?'
 ]
 
-/** A ticket's chat with Claude beside Details, or filling its own tab with `asTab`, read once first shown and again on each change, and its comment draft in the same composer. */
+/** A ticket's chat with Claude and its comment draft. */
 export const ChatPanel = memo(function ChatPanel({
   projectId,
   ticketKey,

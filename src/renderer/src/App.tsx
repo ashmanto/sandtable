@@ -35,8 +35,6 @@ type Screen = { route: Route | null; page: Page }
 
 const panel = 'm-2 flex min-w-0 flex-1 overflow-hidden rounded-card border bg-panel'
 const shell = 'flex h-dvh overflow-hidden bg-window'
-const safeAreas =
-  'pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]'
 const phonePanel = 'm-0 rounded-none border-0'
 
 const homeRoute = (projects: Project[]): Route =>
@@ -123,7 +121,7 @@ function App(): React.JSX.Element | null {
   })
   const phone = usePhone()
   const drawerOnly = phone || isWeb()
-  const shellClass = cn(shell, drawerOnly && safeAreas, phone && 'bg-panel')
+  const shellClass = cn(shell, drawerOnly && 'safe-areas', phone && 'bg-panel')
   const [drawer, setDrawer] = useState<boolean | 'away'>(false)
   const opener = useRef<HTMLElement | null>(null)
   const leave = (): void => setDrawer(away)
@@ -444,7 +442,7 @@ function App(): React.JSX.Element | null {
               e.preventDefault()
               opener.current?.focus()
             }}
-            className="w-75 bg-window pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] data-[state=open]:duration-(--speed-slow)"
+            className="w-75 bg-window safe-areas pr-0 data-[state=open]:duration-(--speed-slow)"
           >
             <SheetTitle className="sr-only">Sidebar</SheetTitle>
             {sidebar}

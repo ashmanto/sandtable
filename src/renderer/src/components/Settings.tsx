@@ -290,25 +290,27 @@ export function Settings({ onBack }: { onBack: () => void }): React.JSX.Element 
   return (
     <BackView title="Settings" onBack={onBack}>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <section className="m-6 flex max-w-130 flex-col gap-2">
-          <h2 id="appearance" className="font-medium">
-            Appearance
-          </h2>
-          <div className={card}>
-            <span className="min-w-0 flex-1 text-fg-2">
-              <b className="font-medium">System</b> follows macOS.
-            </span>
-            {theme && (
-              <Segmented
-                options={themes}
-                value={theme}
-                onChange={setTheme}
-                aria-labelledby="appearance"
-                className="w-56"
-              />
-            )}
-          </div>
-        </section>
+        {!isWeb() && (
+          <section className="m-6 flex max-w-130 flex-col gap-2">
+            <h2 id="appearance" className="font-medium">
+              Appearance
+            </h2>
+            <div className={card}>
+              <span className="min-w-0 flex-1 text-fg-2">
+                <b className="font-medium">System</b> follows macOS.
+              </span>
+              {theme && (
+                <Segmented
+                  options={themes}
+                  value={theme}
+                  onChange={setTheme}
+                  aria-labelledby="appearance"
+                  className="w-56"
+                />
+              )}
+            </div>
+          </section>
+        )}
         <section className="m-6 flex max-w-130 flex-col gap-2">
           <h2 className="font-medium">Sleep</h2>
           <Row

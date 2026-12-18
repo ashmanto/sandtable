@@ -1649,8 +1649,8 @@ refusal, a notification title, or a format example.
   Mac's approval in the admin console, not signed in, or MagicDNS and HTTPS Certificates off (with
   a link to the admin console's DNS page). **Check again** retries.
 - When it's ready, Settings shows the address with **Copy**. **Pair a phone** shows a 6-digit
-  one-time code that expires after 10 minutes or 5 wrong tries; the phone asks for it once, and
-  the code goes away when a phone pairs or it expires.
+  one-time code that expires after 10 minutes and stops working after 5 wrong tries; the phone
+  asks for it once, and the code goes away when a phone pairs or it expires.
 - Settings lists each paired phone with when it was last seen. **Remove** unpairs it at once, from
   the Mac or from a phone, and that phone asks for a new code.
 - A paired phone gets the same app as the Mac window, live, and a composer draft typed on one
@@ -1670,8 +1670,8 @@ refusal, a notification title, or a format example.
   to that column. The board opens on **In progress**.
 - On a phone, a ticket or session keeps **Back**, its title, and its state in the header and the
   rest under **More actions**. The ticket's chat is its own tab, the terminal opens above the
-  composer, and dialogs fill the screen. In a browser, controls only the Mac can act on, such as
-  **Open Notification Settings**, are left out.
+  composer, and dialogs fill the screen. In a browser, **Appearance** and **Open Notification
+  Settings** are left out, and **Choose folder…** answers "This works only on your Mac."
 
 ## Setup guide
 

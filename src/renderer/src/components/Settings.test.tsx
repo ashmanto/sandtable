@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
-import { fakeSandtable } from '../test/fixtures'
+import { fakeSandtable, onPhone } from '../test/fixtures'
 import { Settings } from './Settings'
 
 const web = vi.hoisted(() => ({ on: false }))
@@ -188,6 +188,31 @@ describe('Settings', () => {
       expect(screen.queryByText(/set in macOS/)).toBeNull()
     } finally {
       web.on = false
+    }
+  })
+
+  it("leaves out Appearance in a browser, which would change the Mac's theme", async () => {
+    fakeSandtable()
+    web.on = true
+    try {
+      render(<Settings onBack={() => {}} />)
+      expect(await screen.findByRole('switch', { name: 'Play a sound' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Appearance' })).toBeNull()
+    } finally {
+      web.on = false
+    }
+  })
+
+  it('gives Back the 44 px target of every other header control on a phone', async () => {
+    fakeSandtable()
+    onPhone()
+    web.on = true
+    try {
+      render(<Settings onBack={() => {}} />)
+      expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('size-11')
+    } finally {
+      web.on = false
+      vi.unstubAllGlobals()
     }
   })
 
