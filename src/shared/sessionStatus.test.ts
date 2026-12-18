@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contextFull, parseStatus, resetsText } from './sessionStatus'
+import { contextFull, parseStatus, reached, resetsText } from './sessionStatus'
 
 const full = {
   model: { display_name: 'Opus 4.7' },
@@ -97,5 +97,12 @@ describe('contextFull', () => {
     expect(contextFull(79.4)).toBe(false)
     expect(contextFull(79.6)).toBe(true)
     expect(contextFull(80)).toBe(true)
+  })
+})
+
+describe('reached', () => {
+  it('judges the rounded percentage against a threshold', () => {
+    expect(reached(89.4, 90)).toBe(false)
+    expect(reached(89.6, 90)).toBe(true)
   })
 })

@@ -197,6 +197,8 @@
   --text-xs--line-height: 16px;
   --text-emoji: 15px;
   --text-emoji--line-height: 1;
+  --text-figure: 15px;
+  --text-figure--line-height: 20px;
   --spacing: 4px;
 
   --radius-sm: var(--radius);

@@ -16,9 +16,9 @@ import { compact } from '@/lib/usage'
 import { cn } from '@/lib/utils'
 import { isPrepared } from '../../../shared/compact'
 import {
-  CONTEXT_WARN,
   LIMIT_WARN,
   contextFull,
+  reached,
   resetsText,
   unexpired
 } from '../../../shared/sessionStatus'
@@ -33,12 +33,10 @@ import {
   type Model,
   type SessionRecord
 } from '../../../shared/types'
+import { pill } from './ModelChoice'
 import { Tip } from './Tip'
 
-const chip =
-  'inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-xs tabular-nums outline-none focus-ring'
-const look = (warn: boolean): string =>
-  warn ? 'bg-amber-soft text-amber' : 'bg-fg/5 text-fg-2 hover:bg-fg/8 hover:text-fg'
+const chip = cn(pill, 'h-6 gap-1 tabular-nums')
 
 /** The composer's model and effort chip with its menu, then the context and 5-hour chips once Claude Code reports them. */
 export function SessionChips({
@@ -73,7 +71,7 @@ export function SessionChips({
       <DropdownMenu onOpenChange={(open) => open && clear()}>
         <DropdownMenuTrigger
           aria-label={`${[name, effortWord && `${effortWord} effort`].filter(Boolean).join(', ')}. Change model or effort`}
-          className={cn(chip, look(false), 'data-[state=open]:bg-fg/8')}
+          className={chip}
         >
           {name}
           {effortWord && !phone && (
@@ -122,8 +120,7 @@ export function SessionChips({
         <Gauge
           label="Context window"
           pct={ctx}
-          warnAt={CONTEXT_WARN}
-          word="nearly full"
+          warning={contextFull(ctx) ? 'nearly full' : null}
           ring
           tip={
             status?.contextSize
@@ -137,8 +134,14 @@ export function SessionChips({
           label="5-hour limit"
           short="5h"
           pct={five.pct}
-          warnAt={LIMIT_WARN}
-          word="near limit"
+          warning={
+            reached(five.pct, LIMIT_WARN)
+              ? 'near limit'
+              : unexpired(week) && reached(week.pct, LIMIT_WARN)
+                ? '7-day near limit'
+                : null
+          }
+          said
           tip={[
             resetsText(five.resetsAt, new Date()),
             unexpired(week) && `7-day limit ${Math.round(week.pct)}%`
@@ -160,27 +163,32 @@ function Gauge({
   label,
   short,
   pct,
-  warnAt,
-  word,
+  warning,
+  said,
   tip,
   ring
 }: {
   label: string
   short?: string
   pct: number
-  warnAt: number
-  word: string
+  warning: string | null
+  said?: boolean
   tip: string | null
   ring?: boolean
 }): React.JSX.Element {
   const n = Math.round(pct)
-  const warn = n >= warnAt
   return (
     <Tip
       label={[`${label} ${n}%`, tip].filter(Boolean).join('\n')}
-      aria-label={`${label} ${n}% used${warn ? `, ${word}` : ''}`}
+      aria-label={`${label} ${n}% used${warning ? `, ${warning}` : ''}`}
     >
-      <button type="button" className={cn(chip, look(warn))}>
+      <button
+        type="button"
+        className={cn(
+          chip,
+          warning && 'bg-amber-soft text-amber hover:bg-amber-soft hover:text-amber'
+        )}
+      >
         {ring && (
           <span
             aria-hidden
@@ -192,6 +200,12 @@ function Gauge({
         )}
         {short && <span>{short}</span>}
         {n}%
+        {said && warning && (
+          <>
+            <span aria-hidden>·</span>
+            {warning}
+          </>
+        )}
       </button>
     </Tip>
   )

@@ -9,7 +9,7 @@ import type {
   SessionRecord,
   TranscriptFacts
 } from '../../../shared/types'
-import { adhoc, fakeSandtable, project, session } from '../test/fixtures'
+import { adhoc, fakeSandtable, project, session, status } from '../test/fixtures'
 import { GaugesButton, GaugesPanel } from './GaugesPanel'
 
 const web = vi.hoisted(() => ({ on: false }))
@@ -21,23 +21,6 @@ vi.mock('@/lib/webTransport', async (load) => ({
 let api: SandtableApi
 const NOW = new Date('2026-10-30T14:00:00')
 const at = (hhmm: string): number => new Date(`2026-10-30T${hhmm}:00`).getTime()
-
-const status = (over: Partial<SessionStatus> = {}): SessionStatus => ({
-  model: 'Opus 5.5',
-  effort: 'high',
-  contextPct: 46,
-  contextSize: 200_000,
-  contextUsed: 92_000,
-  fiveHour: { pct: 38, resetsAt: at('16:00') },
-  sevenDay: { pct: 61, resetsAt: at('18:00') },
-  costUsd: 4.1,
-  durationMs: 42 * 60_000,
-  apiDurationMs: 18 * 60_000,
-  linesAdded: 14,
-  linesRemoved: 6,
-  background: [],
-  ...over
-})
 
 const facts = (over: Partial<TranscriptFacts> = {}): TranscriptFacts => ({
   todos: [
@@ -107,7 +90,6 @@ describe('GaugesPanel', () => {
 
   it('leaves out the gauges and the model', async () => {
     await show(status(), { session: session('T1', { id: 's1', state: 'running', model: 'opus' }) })
-    expect(screen.queryByRole('meter', { name: 'Context window' })).toBeNull()
     expect(screen.queryByRole('meter')).toBeNull()
     expect(screen.queryByText('Model')).toBeNull()
     expect(screen.queryByText(/Opus/)).toBeNull()
@@ -126,6 +108,15 @@ describe('GaugesPanel', () => {
           cacheWrite: 0,
           cacheRead: 0,
           price: 4.18
+        },
+        {
+          model: 'unknown',
+          name: null,
+          input: 0,
+          output: 0,
+          cacheWrite: 0,
+          cacheRead: 0,
+          price: null
         }
       ]
     })
@@ -133,11 +124,15 @@ describe('GaugesPanel', () => {
       facts: facts({ compactions: ['2026-10-30T11:02:00', '2026-10-30T13:05:00'] })
     })
     const mine = within(region('This session'))
-    expect(mine.getByText('2.1M').nextSibling).toHaveTextContent('Tokens')
-    expect(mine.getByText('$4.18').nextSibling).toHaveTextContent('Price')
+    const tokens = mine.getByText('2.1M')
+    expect(tokens).toHaveAttribute('title', '2,100,000')
+    expect(tokens.parentElement?.nextSibling).toHaveTextContent('Tokens')
+    const price = mine.getByText('$4.18')
+    expect(price).toHaveTextContent('$4.18* (leaves out a model with no price) API estimate')
+    expect(price.parentElement?.nextSibling).toHaveTextContent('Price')
     expect(mine.getByText('42m').nextSibling).toHaveTextContent('Elapsed')
     expect(mine.getByText('2').nextSibling).toHaveTextContent('Compactions · 13:05')
-    expect(mine.queryByText(/API estimate/)).toBeNull()
+    expect(mine.queryByText(/\$4\.10/)).toBeNull()
   })
 
   it('shows the token cap under the tiles, only with a cap', async () => {
@@ -210,31 +205,13 @@ describe('GaugesPanel', () => {
     )
   })
 
-  it('puts the branch, repo, and folder inside Work', async () => {
-    await show(status(), {
-      session: session('T1', {
-        id: 's1',
-        branch: 'sandtable/412-status-strip',
-        worktrees: ['/w/shop-wt.noindex/feat-412']
-      })
-    })
-    const work = region('Work')
-    expect(within(work).getByText('sandtable/412-status-strip')).toBeVisible()
-    expect(within(work).getByText('Worktree')).toBeVisible()
-    expect(within(work).getByText('shop')).toBeVisible()
-    expect(within(work).getByText('/w/shop-wt.noindex/feat-412')).toBeVisible()
-    expect(within(work).getByRole('button', { name: 'Open in' })).toBeVisible()
-  })
-
-  it('leaves out empty to-do and agent tiles and shows a removed worktree', async () => {
+  it('leaves out empty to-do and agent sections', async () => {
     await show(null, {
       session: { ...running, state: 'finished', removedAt: '2026-10-30T13:00:00Z' },
       facts: facts({ todos: [] })
     })
     expect(screen.queryByRole('heading', { name: "Claude's to-dos" })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Agents and tasks' })).toBeNull()
-    expect(screen.getByText('Worktree removed')).toBeVisible()
-    expect(screen.queryByRole('button', { name: /Open in/ })).toBeNull()
   })
 
   it("doesn't read the diff of a removed session", async () => {
@@ -498,8 +475,8 @@ describe('GaugesButton', () => {
 
   it('reads the context, and says it opens the session details', async () => {
     await button(status())
-    expect(screen.getByRole('button', { name: 'Context 46%, session details' })).toHaveTextContent(
-      'Context 46%'
+    expect(screen.getByRole('button', { name: 'Context 42%, session details' })).toHaveTextContent(
+      'Context 42%'
     )
   })
 
@@ -531,12 +508,12 @@ describe('GaugesButton', () => {
       status({ fiveHour: { pct: 95, resetsAt: at('16:00') } }),
       session('T1', { id: 's1', state: 'finished' })
     )
-    expect(screen.getByRole('button', { name: /Context/ })).toHaveTextContent(/^Context 46%$/)
+    expect(screen.getByRole('button', { name: /Context/ })).toHaveTextContent(/^Context 42%$/)
   })
 
   it('opens the panel in a popover and Esc returns focus', async () => {
     await button(status())
-    const trigger = screen.getByRole('button', { name: /Context 46%/ })
+    const trigger = screen.getByRole('button', { name: /Context 42%/ })
     await userEvent.click(trigger)
     const pop = await screen.findByRole('dialog', { name: 'Session' })
     expect(within(pop).getByRole('heading', { name: 'This session' })).toBeInTheDocument()

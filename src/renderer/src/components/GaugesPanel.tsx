@@ -15,15 +15,7 @@ import { useSessionStatus } from '@/hooks/useSessionStatus'
 import { badgeClass } from '@/components/ui/badge'
 import { stageLook } from '@/lib/card'
 import { useSessionView } from '@/lib/sessionView'
-import {
-  compact,
-  duration,
-  hasPrice,
-  hasUnpriced,
-  money,
-  pricedTotal,
-  totalTokens
-} from '@/lib/usage'
+import { duration, hasPrice, money, totalTokens } from '@/lib/usage'
 import { cn, plural, textLink, visible } from '@/lib/utils'
 import { isWeb } from '@/lib/webTransport'
 import { AUTOPILOT, folderRepo, isLive, tokenCapOf } from '../../../shared/sessions'
@@ -31,6 +23,7 @@ import { appName, isApp } from '../../../shared/editors'
 import {
   LIMIT_WARN,
   contextFull,
+  reached,
   unexpired,
   type SessionStatus
 } from '../../../shared/sessionStatus'
@@ -48,7 +41,7 @@ import { AutoReviewToggle } from './AutoReviewToggle'
 import { SandboxLabel } from './SandboxLabel'
 import { Tip } from './Tip'
 import { Segmented } from './Segmented'
-import { CardUsage } from './Usage'
+import { CardUsage, Estimate, Num } from './Usage'
 
 /** What the Gauges panel shows: the session, its project, what its transcript says, whether it's a done ticket's open session, which shows no latest step, and whether to leave out the View switch. */
 export type GaugesPanelProps = {
@@ -68,13 +61,13 @@ const near = (s: SessionStatus | null, live: boolean): string | null =>
     ? 'Nearly full'
     : live &&
         [s?.fiveHour ?? null, s?.sevenDay ?? null].some(
-          (w) => unexpired(w) && Math.round(w.pct) >= LIMIT_WARN
+          (w) => unexpired(w) && reached(w.pct, LIMIT_WARN)
         )
       ? 'Near limit'
       : null
 
 const tile = 'flex min-w-0 flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left ring-1 ring-line'
-const figure = 'text-[15px] leading-5 font-medium text-foreground'
+const figure = 'text-figure font-medium text-foreground'
 
 function Section({
   title,
@@ -118,7 +111,7 @@ const Tile = ({
     <button
       type="button"
       onClick={onClick}
-      className={cn(tile, 'outline-none hover:bg-surface-3 focus-ring')}
+      className={cn(tile, 'highlight outline-none hover:bg-surface-3 focus-ring')}
     >
       {inner}
     </button>
@@ -311,13 +304,8 @@ function Panel({
       {!live && <p className="text-fg-3">Finished</p>}
       <Section title="This session">
         <div className="grid grid-cols-2 gap-1.5 tabular-nums">
-          {all > 0 && <Tile value={compact(all)} label="Tokens" />}
-          {priced && (
-            <Tile
-              value={`${money(pricedTotal(usage))}${hasUnpriced(usage) ? '*' : ''}`}
-              label="Price"
-            />
-          )}
+          {all > 0 && <Tile value={<Num n={all} />} label="Tokens" />}
+          {priced && <Tile value={<Estimate usage={usage} />} label="Price" />}
           {elapsed !== null && <Tile value={duration(elapsed)} label="Elapsed" />}
           <Tile
             value={facts.compactions.length}
@@ -416,7 +404,7 @@ function Panel({
             label={
               <>
                 <span className="text-added">+{work.added}</span>{' '}
-                <span className="text-danger">−{work.removed}</span>
+                <span className="text-removed">−{work.removed}</span>
               </>
             }
             onClick={onOpenChanges}

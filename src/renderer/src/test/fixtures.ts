@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import type { BoardView, SandtableApi } from '../../../shared/api'
+import type { SessionStatus } from '../../../shared/sessionStatus'
 import type { Project, SessionRecord, Ticket } from '../../../shared/types'
 
 /** Makes `usePhone()` true by matching only the phone query; `vi.unstubAllGlobals()` undoes it. */
@@ -361,3 +362,21 @@ export function fakeSandtable(): SandtableApi {
   window.sandtable = api
   return api
 }
+
+/** A session's status line on 2026-10-30, with its 5-hour limit resetting at 15:20. */
+export const status = (over: Partial<SessionStatus> = {}): SessionStatus => ({
+  model: 'Opus 5.5',
+  effort: 'high',
+  contextPct: 42,
+  contextSize: 200_000,
+  contextUsed: 84_000,
+  fiveHour: { pct: 31, resetsAt: new Date('2026-10-30T15:20:00').getTime() },
+  sevenDay: { pct: 61, resetsAt: new Date('2026-10-30T18:00:00').getTime() },
+  costUsd: 4.1,
+  durationMs: 42 * 60_000,
+  apiDurationMs: 18 * 60_000,
+  linesAdded: 14,
+  linesRemoved: 6,
+  background: [],
+  ...over
+})

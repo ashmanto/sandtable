@@ -22,6 +22,10 @@ export function ModelName({ model }: { model: Model | undefined }): React.JSX.El
   )
 }
 
+/** A chip's pill: the model chip beside Start and the composer's session chips. */
+export const pill =
+  'highlight inline-flex shrink-0 items-center rounded-full bg-fg/5 px-2 text-xs text-fg-2 outline-none hover:bg-fg/8 hover:text-fg focus-ring disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-fg/8'
+
 /** The chip beside Start that shows the model the ticket's session will run, with a menu to change it. */
 export function ModelChip({
   project,
@@ -41,10 +45,7 @@ export function ModelChip({
         disabled={disabled}
         aria-label={`Model: ${modelLabel(model)}`}
         onClick={stop}
-        className={cn(
-          'highlight inline-flex shrink-0 items-center gap-0.5 rounded-full bg-fg/5 px-2 text-xs text-fg-2 outline-none hover:bg-fg/8 hover:text-fg focus-ring disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-fg/8',
-          className
-        )}
+        className={cn(pill, 'gap-0.5', className)}
       >
         {modelLabel(model)}
         <ChevronDown aria-hidden className="size-3" />

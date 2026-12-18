@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { savedFilter } from './utils'
+import { cn, savedFilter } from './utils'
 
 describe('savedFilter', () => {
   beforeEach(() => localStorage.clear())
@@ -16,5 +16,12 @@ describe('savedFilter', () => {
 
   it('loads no filter for a project without one', () => {
     expect(labels.load('p2')).toEqual({ mode: 'only', labels: [] })
+  })
+})
+
+describe('cn', () => {
+  it('keeps a named text size beside a text color', () => {
+    expect(cn('text-figure text-foreground')).toBe('text-figure text-foreground')
+    expect(cn('text-emoji', 'text-fg-2')).toBe('text-emoji text-fg-2')
   })
 })

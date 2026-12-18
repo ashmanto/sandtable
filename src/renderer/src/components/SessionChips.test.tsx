@@ -3,31 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
 import { prepareText } from '../../../shared/compact'
-import type { SessionStatus } from '../../../shared/sessionStatus'
+import { resetsText, type SessionStatus } from '../../../shared/sessionStatus'
 import type { ConversationEntry, SessionRecord } from '../../../shared/types'
-import { fakeSandtable, session } from '../test/fixtures'
+import { fakeSandtable, session, status } from '../test/fixtures'
 import { CompactLine, SessionChips } from './SessionChips'
 
 let api: SandtableApi
 const NOW = new Date('2026-10-30T14:00:00')
 const at = (hhmm: string): number => new Date(`2026-10-30T${hhmm}:00`).getTime()
-
-const status = (over: Partial<SessionStatus> = {}): SessionStatus => ({
-  model: 'Opus 5.5',
-  effort: 'high',
-  contextPct: 42,
-  contextSize: 200_000,
-  contextUsed: 84_000,
-  fiveHour: { pct: 31, resetsAt: at('15:20') },
-  sevenDay: { pct: 61, resetsAt: at('18:00') },
-  costUsd: 4.1,
-  durationMs: 42 * 60_000,
-  apiDurationMs: 18 * 60_000,
-  linesAdded: 14,
-  linesRemoved: 6,
-  background: [],
-  ...over
-})
 
 const idle = session('T1', { id: 's1', state: 'idle' })
 const waiting = session('T1', { id: 's1', state: 'needsYou' })
@@ -76,12 +59,32 @@ describe('SessionChips', () => {
     expect(screen.getByRole('button', { name: '5-hour limit 31% used' })).toBeVisible()
   })
 
-  it('names a chip past its threshold', async () => {
+  it('names a chip past its threshold, and says near limit on the limit chip', async () => {
     await chips(status({ contextPct: 86, fiveHour: { pct: 93, resetsAt: at('15:20') } }))
+    const context = screen.getByRole('button', { name: 'Context window 86% used, nearly full' })
+    expect(context).toHaveTextContent(/^86%$/)
     expect(
-      screen.getByRole('button', { name: 'Context window 86% used, nearly full' })
-    ).toBeVisible()
-    expect(screen.getByRole('button', { name: '5-hour limit 93% used, near limit' })).toBeVisible()
+      screen.getByRole('button', { name: '5-hour limit 93% used, near limit' })
+    ).toHaveTextContent('5h93%·near limit')
+  })
+
+  it('warns on the limit chip when only the 7-day limit is near', async () => {
+    await chips(status({ sevenDay: { pct: 92, resetsAt: at('18:00') } }))
+    expect(
+      screen.getByRole('button', { name: '5-hour limit 31% used, 7-day near limit' })
+    ).toHaveTextContent('5h31%·7-day near limit')
+  })
+
+  it('tells the context size and the limits in the chips’ tooltips', async () => {
+    await chips(status())
+    await userEvent.hover(screen.getByRole('button', { name: /Context window/ }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('84K of 200K')
+    cleanup()
+    await chips(status())
+    await userEvent.hover(screen.getByRole('button', { name: /5-hour limit/ }))
+    const tip = await screen.findByRole('tooltip')
+    expect(tip).toHaveTextContent(resetsText(at('15:20'), NOW))
+    expect(tip).toHaveTextContent('7-day limit 61%')
   })
 
   it('shows only the model chip before Claude’s first reply', async () => {
@@ -214,11 +217,6 @@ describe('CompactLine', () => {
     cleanup()
     await line(status({ contextPct: 79 }))
     expect(screen.queryByText('Context nearly full.')).toBeNull()
-  })
-
-  it('offers Prepare to compact only once the context is nearly full', async () => {
-    await line(status({ contextPct: 79 }))
-    expect(screen.queryByRole('button', { name: /compact/i })).not.toBeInTheDocument()
   })
 
   it('prepares, then compacts, each on a click', async () => {
