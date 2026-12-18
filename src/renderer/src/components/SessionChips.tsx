@@ -15,7 +15,13 @@ import { useSessionStatus } from '@/hooks/useSessionStatus'
 import { compact } from '@/lib/usage'
 import { cn } from '@/lib/utils'
 import { isPrepared } from '../../../shared/compact'
-import { CONTEXT_WARN, LIMIT_WARN, resetsText, shown } from '../../../shared/sessionStatus'
+import {
+  CONTEXT_WARN,
+  LIMIT_WARN,
+  contextFull,
+  resetsText,
+  unexpired
+} from '../../../shared/sessionStatus'
 import {
   EFFORTS,
   MODELS,
@@ -45,7 +51,7 @@ export function SessionChips({
   phone: boolean
 }): React.JSX.Element {
   const status = useSessionStatus(session.id)
-  const { error, pending, run } = useRun()
+  const { error, pending, run, clear } = useRun()
   const name = status?.model ?? modelLabel(session.model)
   const reported = status?.effort ?? session.effort
   const effortWord = reported && effortLabel(reported as Effort)
@@ -64,7 +70,7 @@ export function SessionChips({
   const week = status?.sevenDay ?? null
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(open) => open && clear()}>
         <DropdownMenuTrigger
           aria-label={`${[name, effortWord && `${effortWord} effort`].filter(Boolean).join(', ')}. Change model or effort`}
           className={cn(chip, look(false), 'data-[state=open]:bg-fg/8')}
@@ -126,7 +132,7 @@ export function SessionChips({
           }
         />
       )}
-      {shown(five) && (
+      {unexpired(five) && (
         <Gauge
           label="5-hour limit"
           short="5h"
@@ -135,7 +141,7 @@ export function SessionChips({
           word="near limit"
           tip={[
             resetsText(five.resetsAt, new Date()),
-            shown(week) && `7-day limit ${Math.round(week.pct)}%`
+            unexpired(week) && `7-day limit ${Math.round(week.pct)}%`
           ]
             .filter(Boolean)
             .join('\n')}
@@ -248,7 +254,7 @@ export function CompactLine({
   entries: ConversationEntry[]
 }): React.JSX.Element | null {
   const ctx = useSessionStatus(session.id)?.contextPct ?? null
-  if (ctx === null || Math.round(ctx) < CONTEXT_WARN) return null
+  if (ctx === null || !contextFull(ctx)) return null
   return (
     <div className="mb-1.5 flex items-start gap-2 px-1 text-xs">
       <span className="flex h-6 items-center text-amber">Context nearly full.</span>

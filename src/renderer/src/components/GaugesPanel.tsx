@@ -1,4 +1,4 @@
-import { ChevronRight, MessagesSquare, SquareTerminal } from 'lucide-react'
+import { Check, GitBranch, MessagesSquare, SquareTerminal } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import {
   DropdownMenu,
@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useLiveUsage } from '@/hooks/useLiveUsage'
 import { useRun } from '@/hooks/useRun'
 import { useSessionStatus } from '@/hooks/useSessionStatus'
+import { badgeClass } from '@/components/ui/badge'
 import { stageLook } from '@/lib/card'
 import { useSessionView } from '@/lib/sessionView'
 import {
@@ -28,22 +29,18 @@ import { isWeb } from '@/lib/webTransport'
 import { AUTOPILOT, folderRepo, isLive, tokenCapOf } from '../../../shared/sessions'
 import { appName, isApp } from '../../../shared/editors'
 import {
-  CONTEXT_WARN,
   LIMIT_WARN,
-  resetsText,
-  shown,
-  type LimitWindow,
+  contextFull,
+  unexpired,
   type SessionStatus
 } from '../../../shared/sessionStatus'
 import { clock } from '../../../shared/time'
-import {
-  modelLabel,
-  permissionModeLabel,
-  type ConversationEntry,
-  type Project,
-  type PullRequestState,
-  type SessionRecord,
-  type TranscriptFacts
+import type {
+  ConversationEntry,
+  Project,
+  PullRequestState,
+  SessionRecord,
+  TranscriptFacts
 } from '../../../shared/types'
 import { ActivityPill } from './Activity'
 import { RemoteToggle } from './RemoteToggle'
@@ -66,126 +63,74 @@ export type GaugesPanelProps = {
 }
 
 const since = (iso: string): number => Date.now() - Date.parse(iso)
-const full = (pct: number): boolean => Math.round(pct) >= CONTEXT_WARN
 const near = (s: SessionStatus | null, live: boolean): string | null =>
-  s?.contextPct != null && full(s.contextPct)
+  s?.contextPct != null && contextFull(s.contextPct)
     ? 'Nearly full'
     : live &&
         [s?.fiveHour ?? null, s?.sevenDay ?? null].some(
-          (w) => shown(w) && Math.round(w.pct) >= LIMIT_WARN
+          (w) => unexpired(w) && Math.round(w.pct) >= LIMIT_WARN
         )
       ? 'Near limit'
       : null
 
-function Meter({
-  label,
-  pct,
-  sub,
-  warnAt,
-  word,
-  big
-}: {
-  label: string
-  pct: number
-  sub: string
-  warnAt: number
-  word: string
-  big?: boolean
-}): React.JSX.Element {
-  const n = Math.round(pct)
-  const warn = n >= warnAt
-  return (
-    <div
-      role="meter"
-      aria-label={label}
-      aria-valuenow={n}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuetext={[`${n}% used`, sub, warn && word.toLowerCase()].filter(Boolean).join(', ')}
-      className="flex flex-col gap-1"
-    >
-      <div className="flex justify-between gap-2">
-        <span>{label}</span>
-        <span className={cn('font-medium tabular-nums', big && 'text-sm')}>{n}%</span>
-      </div>
-      <div className="h-1 overflow-hidden rounded-full bg-surface-3">
-        <span
-          className={cn('block h-full rounded-full', warn ? 'bg-amber' : 'bg-fg-3')}
-          style={{ width: `${Math.min(100, n)}%` }}
-        />
-      </div>
-      <div className="flex justify-between gap-2 text-fg-3 tabular-nums">
-        {warn && <span className="text-amber">{word}</span>}
-        <span className="ml-auto">{sub}</span>
-      </div>
-    </div>
-  )
-}
+const tile = 'flex min-w-0 flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left ring-1 ring-line'
+const figure = 'text-[15px] leading-5 font-medium text-foreground'
 
-function Limit({ label, w }: { label: string; w: LimitWindow | null }): React.JSX.Element | null {
-  if (!w) return null
-  const sub = resetsText(w.resetsAt, new Date())
-  if (!shown(w))
-    return (
-      <div className="flex justify-between gap-2">
-        <span>{label}</span>
-        <span className="text-fg-3 tabular-nums">{sub}</span>
-      </div>
-    )
-  return <Meter label={label} pct={w.pct} sub={sub} warnAt={LIMIT_WARN} word="Near limit" />
-}
-
-function Row({
+function Section({
   title,
-  summary,
-  open = false,
+  aside,
   children
 }: {
   title: string
-  summary: string
-  open?: boolean
+  aside?: string
   children: React.ReactNode
 }): React.JSX.Element {
-  const [expanded, setExpanded] = useState(open)
+  const id = useId()
   return (
-    <div className="flex flex-col">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-        className="-mx-1.5 flex min-w-0 items-center gap-1.5 rounded-md p-1.5 text-left outline-none hover:bg-surface-3 focus-ring"
-      >
-        <ChevronRight
-          aria-hidden
-          className={cn('size-3.5 shrink-0 text-fg-3', expanded && 'rotate-90')}
-        />
-        <span className="font-medium">{title}</span>
-        <span className="min-w-0 flex-1 truncate text-right text-fg-3 tabular-nums">{summary}</span>
-      </button>
-      {expanded && <div className="flex flex-col gap-2 pt-1 pb-2 pl-5">{children}</div>}
-    </div>
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <div className="flex justify-between gap-2 text-fg-3">
+        <h3 id={id} className="font-normal">
+          {title}
+        </h3>
+        {aside && <span className="tabular-nums">{aside}</span>}
+      </div>
+      {children}
+    </section>
   )
 }
 
-const Kv = ({
-  k,
-  wrap,
-  children
+const Tile = ({
+  value,
+  label,
+  onClick
 }: {
-  k: string
-  wrap?: boolean
-  children: React.ReactNode
-}): React.JSX.Element => (
+  value: React.ReactNode
+  label: React.ReactNode
+  onClick?: () => void
+}): React.JSX.Element => {
+  const inner = (
+    <>
+      <span className={figure}>{value}</span>
+      <span className="text-fg-3">{label}</span>
+    </>
+  )
+  return onClick ? (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(tile, 'outline-none hover:bg-surface-3 focus-ring')}
+    >
+      {inner}
+    </button>
+  ) : (
+    <div className={tile}>{inner}</div>
+  )
+}
+
+const Kv = ({ k, children }: { k: string; children: React.ReactNode }): React.JSX.Element => (
   <div className="flex justify-between gap-2">
     <span className="shrink-0 text-fg-3">{k}</span>
-    <span
-      className={cn(
-        'min-w-0 text-right text-fg-2 tabular-nums',
-        wrap ? 'wrap-anywhere' : 'truncate'
-      )}
-    >
-      {children}
-    </span>
+    <span className="min-w-0 truncate text-right text-fg-2 tabular-nums">{children}</span>
   </div>
 )
 
@@ -300,12 +245,9 @@ function Panel({
   const all = usage ? totalTokens(usage) : 0
   const priced = !!usage && hasPrice(usage)
   const fallback = !priced && status?.costUsd != null ? money(status.costUsd) : null
-  const price = priced ? `${money(pricedTotal(usage))}${hasUnpriced(usage) ? '*' : ''}` : fallback
   const gone = !live && !status
+  const cap = tokenCapOf(project, session)
   const elapsed = gone ? null : (status?.durationMs ?? since(session.startedAt))
-  const mode = live && facts.permissionMode ? permissionModeLabel(facts.permissionMode) : null
-  const modelName = status?.model ?? (session.model && modelLabel(session.model))
-  const model = [modelName, status?.effort && `${status.effort} effort`].filter(Boolean).join(' · ')
   const agents = live
     ? [
         ...entries.flatMap((e) =>
@@ -318,14 +260,9 @@ function Panel({
     : []
   const done = facts.todos.filter((t) => t.status === 'completed').length
   const last = facts.compactions.at(-1)
-  const filesWord = plural(work.files, 'file')
-  const findingsWord = work.findings ? plural(work.findings, 'finding') : 'None'
-  const pr = work.prs[0]
-  const ctx = status?.contextPct ?? null
   const worktree = session.worktrees.length > 0
   const sandboxed = !!session.sandbox && !session.removedAt
   const folders = worktree ? session.worktrees : session.checkout ? [session.checkout] : []
-  const byCount = (one: string, many: string): string => (folders.length > 1 ? many : one)
   const [view, setView] = useSessionView()
   const viewId = useId()
 
@@ -372,169 +309,178 @@ function Panel({
       )}
       <ActivityPill session={doneOpen ? undefined : session} className="h-6 w-fit max-w-full" />
       {!live && <p className="text-fg-3">Finished</p>}
-      {!gone && (
-        <div className="flex flex-col gap-3 rounded-md bg-card p-3">
-          {ctx === null ? (
-            <p className="text-fg-3">Waiting for Claude&apos;s first reply</p>
-          ) : (
-            <Meter
-              big
-              label="Context window"
-              pct={ctx}
-              sub={
-                status?.contextSize
-                  ? `${compact(status.contextUsed ?? (status.contextSize * ctx) / 100)} of ${compact(status.contextSize)}`
-                  : ''
-              }
-              warnAt={CONTEXT_WARN}
-              word="Nearly full"
+      <Section title="This session">
+        <div className="grid grid-cols-2 gap-1.5 tabular-nums">
+          {all > 0 && <Tile value={compact(all)} label="Tokens" />}
+          {priced && (
+            <Tile
+              value={`${money(pricedTotal(usage))}${hasUnpriced(usage) ? '*' : ''}`}
+              label="Price"
             />
           )}
-          {live && (
-            <>
-              <Limit label="5-hour limit" w={status?.fiveHour ?? null} />
-              <Limit label="7-day limit" w={status?.sevenDay ?? null} />
-            </>
-          )}
+          {elapsed !== null && <Tile value={duration(elapsed)} label="Elapsed" />}
+          <Tile
+            value={facts.compactions.length}
+            label={[
+              facts.compactions.length === 1 ? 'Compaction' : 'Compactions',
+              last && clock(last)
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          />
         </div>
-      )}
-      <div className="flex flex-col">
-        <Row
-          title="This session"
-          summary={[all && compact(all), price, elapsed !== null && duration(elapsed)]
-            .filter(Boolean)
-            .join(' · ')}
-        >
-          {usage && (
-            <CardUsage usage={usage} cap={tokenCapOf(project, session)} capped={session.capped} />
-          )}
-          {fallback && <Kv k="Price">{fallback} API estimate</Kv>}
-          {session.startedBy === AUTOPILOT && <Kv k="Started by">Autopilot</Kv>}
-          {elapsed !== null && <Kv k="Elapsed">{duration(elapsed)}</Kv>}
-          {status?.apiDurationMs != null && <Kv k="API time">{duration(status.apiDurationMs)}</Kv>}
-          <Kv k="Compactions">
-            {last ? `${facts.compactions.length} · last at ${clock(last)}` : 'None yet'}
-          </Kv>
-        </Row>
-        {(model || mode) && (
-          <Row title="Model" summary={[modelName, mode].filter(Boolean).join(' · ')}>
-            {model && <Kv k="Model">{model}</Kv>}
-            {mode && <Kv k="Permissions">{mode}</Kv>}
-          </Row>
-        )}
-        <Row
-          open
-          title="Where"
-          summary={[
-            worktree ? (session.removedAt ? 'Worktree removed' : 'Worktree') : 'Main checkout',
-            sandboxed && 'Sandboxed'
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        >
-          {worktree && session.branch && (
-            <Kv k="Branch" wrap>
-              <span className="font-mono">{visible(session.branch)}</span>
-            </Kv>
-          )}
-          {folders.length > 0 && (
-            <>
-              <Kv k={byCount('Repo', 'Repos')} wrap>
-                {folders.map((f) => folderRepo(session, f)).join(', ')}
-              </Kv>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-fg-3">{byCount('Folder', 'Folders')}</span>
-                {folders.map((f) => (
-                  <div key={f} className="flex flex-col gap-0.5">
-                    <span className="font-mono text-fg-2 wrap-anywhere">{f}</span>
-                    {!session.removedAt && !isWeb() && (
-                      <OpenFolder
-                        session={session}
-                        project={project}
-                        folder={f}
-                        name={folders.length > 1 ? `, ${folderRepo(session, f)}` : ''}
-                        onProjectSaved={onProjectSaved}
-                      />
+        {usage && cap && <CardUsage usage={usage} cap={cap} capped={session.capped} />}
+        {fallback && <Kv k="Price">{fallback} API estimate</Kv>}
+        {session.startedBy === AUTOPILOT && <Kv k="Started by">Autopilot</Kv>}
+        {status?.apiDurationMs != null && <Kv k="API time">{duration(status.apiDurationMs)}</Kv>}
+      </Section>
+      {facts.todos.length > 0 && (
+        <Section title="Claude's to-dos">
+          <div className={cn(tile, 'gap-2 p-2.5')}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className={cn(figure, 'tabular-nums')}>
+                {done} of {facts.todos.length}
+              </span>
+              <span className="text-fg-3">done</span>
+            </div>
+            <div aria-hidden className="h-1 overflow-hidden rounded-full bg-surface-3">
+              <span
+                className="block h-full rounded-full bg-fg-3"
+                style={{ width: `${(done / facts.todos.length) * 100}%` }}
+              />
+            </div>
+            <ul className="-mx-1 flex flex-col gap-0.5">
+              {facts.todos.map((t, i) => (
+                <li
+                  key={i}
+                  className={cn(
+                    'flex items-start gap-2 rounded-md p-1 text-fg-2',
+                    t.status === 'completed' && 'text-fg-3',
+                    t.status === 'in_progress' && 'bg-neutral-soft font-medium text-foreground'
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'mt-0.5 flex size-3 shrink-0 items-center justify-center rounded-full',
+                      t.status === 'completed'
+                        ? 'bg-fg-3 text-panel'
+                        : t.status === 'in_progress'
+                          ? 'ring-[1.25px] ring-fg-2 ring-inset'
+                          : 'ring-[1.25px] ring-fg-4 ring-inset'
                     )}
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-          {sandboxed && (
-            <Kv k="Sandbox" wrap>
-              <SandboxLabel session={session} />
-            </Kv>
-          )}
-        </Row>
-        <Row
-          open
-          title="Work"
-          summary={[filesWord, pr && `#${pr.number} ${stageLook[pr.stage].label}`]
-            .filter(Boolean)
-            .join(' · ')}
-        >
-          <Kv k="Files">
-            {onOpenChanges ? (
-              <button type="button" className={textLink} onClick={onOpenChanges}>
-                {filesWord}
-              </button>
-            ) : (
-              filesWord
-            )}{' '}
-            <span className="text-added">+{work.added}</span>{' '}
-            <span className="text-danger">−{work.removed}</span>
-          </Kv>
-          {work.prs.map((p) => (
-            <Kv key={`${p.repo}#${p.number}`} k="Pull request">
-              <a href={p.url} target="_blank" rel="noreferrer" className={textLink}>
-                #{p.number}
-              </a>{' '}
-              {stageLook[p.stage].label}
-            </Kv>
-          ))}
-          <Kv k="Review findings">
-            {onOpenChanges && work.findings ? (
-              <button type="button" className={textLink} onClick={onOpenChanges}>
-                {findingsWord}
-              </button>
-            ) : (
-              findingsWord
-            )}
-          </Kv>
-        </Row>
-        {agents.length > 0 && (
-          <Row title="Agents and tasks" summary={`${agents.length} running`}>
-            {agents.map(([name, what], i) => (
-              <div key={i} className="flex min-w-0 gap-1.5 text-fg-2">
-                <span className="shrink-0 font-mono">{visible(name)}</span>
-                <span className="min-w-0 truncate text-fg-3">{visible(what)}</span>
-              </div>
-            ))}
-          </Row>
-        )}
-        {facts.todos.length > 0 && (
-          <Row open title="Claude's to-dos" summary={`${done} of ${facts.todos.length}`}>
-            {facts.todos.map((t, i) => (
-              <p
-                key={i}
-                className={cn(
-                  'text-fg-2',
-                  t.status === 'completed' && 'text-fg-3 line-through',
-                  t.status === 'in_progress' && 'font-medium text-foreground'
-                )}
-              >
-                {visible(t.content)}
-                {t.status !== 'pending' && (
-                  <span className="sr-only">
-                    {t.status === 'completed' ? ' (done)' : ' (in progress)'}
+                    style={
+                      t.status === 'in_progress'
+                        ? { background: 'conic-gradient(var(--fg-2) 50%, transparent 0)' }
+                        : undefined
+                    }
+                  >
+                    {t.status === 'completed' && <Check className="size-2.5" strokeWidth={3} />}
                   </span>
-                )}
-              </p>
+                  <span className={cn('min-w-0', t.status === 'completed' && 'line-through')}>
+                    {visible(t.content)}
+                    {t.status !== 'pending' && (
+                      <span className="sr-only">
+                        {t.status === 'completed' ? ' (done)' : ' (in progress)'}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Section>
+      )}
+      {agents.length > 0 && (
+        <Section title="Agents and tasks" aside={`${agents.length} running`}>
+          <ul className={cn(tile, 'gap-0 divide-y divide-line py-1')}>
+            {agents.map(([name, what], i) => (
+              <li key={i} className="flex min-w-0 items-start gap-2 py-1.5">
+                <span
+                  aria-hidden
+                  className="mt-[3px] size-2.5 shrink-0 animate-spin rounded-full border-[1.5px] border-line-2 border-t-fg-2 motion-reduce:animate-none"
+                />
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-mono font-medium text-foreground">{visible(name)}</span>
+                  <span className="truncate text-fg-3">{visible(what)}</span>
+                </span>
+              </li>
             ))}
-          </Row>
-        )}
-      </div>
+          </ul>
+        </Section>
+      )}
+      <Section title="Work">
+        <div className="grid grid-cols-2 gap-1.5 tabular-nums">
+          <Tile
+            value={plural(work.files, 'file')}
+            label={
+              <>
+                <span className="text-added">+{work.added}</span>{' '}
+                <span className="text-danger">−{work.removed}</span>
+              </>
+            }
+            onClick={onOpenChanges}
+          />
+          <Tile
+            value={work.findings || 'None'}
+            label="Review findings"
+            onClick={work.findings ? onOpenChanges : undefined}
+          />
+          {work.prs.map((p) => (
+            <div
+              key={`${p.repo}#${p.number}`}
+              className={cn(tile, 'col-span-2 flex-row items-center justify-between gap-2')}
+            >
+              <span className="text-fg-2">
+                Pull request{' '}
+                <a href={p.url} target="_blank" rel="noreferrer" className={textLink}>
+                  #{p.number}
+                </a>
+              </span>
+              <span className={cn(badgeClass, stageLook[p.stage].className)}>
+                {stageLook[p.stage].label}
+              </span>
+            </div>
+          ))}
+          <div className={cn(tile, 'col-span-2 gap-2 p-2.5')}>
+            {worktree && session.branch && (
+              <span className="flex w-fit max-w-full items-start gap-1.5 rounded-md bg-neutral-soft px-2 py-[3px] text-fg-2">
+                <GitBranch aria-hidden className="mt-0.5 size-3 shrink-0" />
+                <span className="min-w-0 font-mono wrap-anywhere">{visible(session.branch)}</span>
+              </span>
+            )}
+            <div className="flex items-start justify-between gap-2">
+              <span className="min-w-0 text-fg-2 wrap-anywhere">
+                {folders.map((f) => folderRepo(session, f)).join(', ')}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <span className={cn(badgeClass, 'bg-neutral-soft font-normal text-fg-3')}>
+                  {worktree
+                    ? session.removedAt
+                      ? 'Worktree removed'
+                      : 'Worktree'
+                    : 'Main checkout'}
+                </span>
+                {sandboxed && <SandboxLabel session={session} />}
+              </span>
+            </div>
+            {folders.map((f) => (
+              <div key={f} className="flex flex-col gap-0.5">
+                <span className="font-mono text-fg-2 wrap-anywhere">{f}</span>
+                {!session.removedAt && !isWeb() && (
+                  <OpenFolder
+                    session={session}
+                    project={project}
+                    folder={f}
+                    name={folders.length > 1 ? `, ${folderRepo(session, f)}` : ''}
+                    onProjectSaved={onProjectSaved}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </Section>
     </div>
   )
 }

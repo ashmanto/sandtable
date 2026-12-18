@@ -857,21 +857,21 @@ refusal, a notification title, or a format example.
 
 ### Side panel
 
-- A side panel beside the conversation, named **Session** for screen readers, shows how full the
-  context window is and, on a subscription, how much of the 5-hour and 7-day limits is used and
-  when each resets.
-- Each meter warns from 80% context or from 90% of a limit.
-- Folded rows show this session's tokens, API price estimate, elapsed time, API time, and
-  compactions, and the model, effort, and permission mode.
-- A **Where** row shows the worktree, removed worktree, or main checkout, its branch, repos, and
-  folders, and **Sandboxed** while it isn't removed.
+- A side panel beside the conversation, named **Session** for screen readers, keeps every section
+  open, in this order:
+- **This session** shows tiles for tokens, API price estimate, elapsed time, and compactions, then
+  the token cap, Claude Code's own estimate when no model has a price, **Started by**, and API time.
+- **Claude's to-dos** shows Claude's to-do list with how many are done, marking each item done or in
+  progress in words for screen readers.
+- **Agents and tasks** shows subagents and background shells still running, only while any run.
+- **Work** shows files changed with lines added and removed, review findings, each pull request and
+  its stage, then the branch, repos, and folders, with **Worktree**, **Worktree removed**, or
+  **Main checkout**, and **Sandboxed** while it isn't removed. The files and findings open
+  **Changes**.
 - Under each folder, until the worktree is removed, **Open in** lists **Finder** and the project's
   editor, which opens with `open -a`. With no editor chosen, it lists **Set editor…**, which saves
   the app you choose to the project. A missing app is refused.
-- A work row shows files changed with lines added and removed, the pull request and its stage, and
-  review findings. The files and findings open **Changes**.
-- Rows also show subagents and background shells still running, and Claude's to-do list.
-- A finished session's panel leaves out the limits, permission mode, and running agents.
+- A finished session's panel leaves out running agents.
 - In a view under 900 px wide, and on the **Details** and **Changes** tabs, the panel folds into a
   **Context** button with the **View** and **Remote Control** switches, and on a ticket session
   **Automatic review**.
@@ -1329,7 +1329,7 @@ refusal, a notification title, or a format example.
 - Sandtable reads live token use from each live session's own conversation files and their
   subagents' on the same 3 s poll.
 - A session's card and **Sessions** strip card show its tokens and its API price estimate. Its
-  sidebar row's tooltip adds them, and the side panel's **This session** row shows them.
+  sidebar row's tooltip adds them, and the side panel's **This session** tiles show them.
 - The sidebar footer shows **Live now**, the total of every live session, over a bar split by each
   session's share. Hovering or focusing it lists each session's tokens and estimate.
 - An estimate that leaves out a model with no price is marked with "\*".
@@ -1356,7 +1356,7 @@ refusal, a notification title, or a format example.
 - Only Bash is sandboxed: Claude's Read, Edit, and web tools follow its permissions as before, and
   a sandboxed command can still use your SSH agent's keys and the `gh` token in your keychain.
 - Routines and Sandtable's `claude -p` runs aren't sandboxed.
-- A sandboxed session shows **Sandboxed** in the side panel's **Where** row, with the limits and
+- A sandboxed session shows **Sandboxed** in the side panel's **Work** section, with the limits and
   the domains that session started with.
 - Changing the setting reaches a running session the next time it resumes. Turning it off drops the
   project's allowed domains.

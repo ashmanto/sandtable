@@ -192,6 +192,18 @@ describe('SessionChips', () => {
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Haiku' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Wait until Claude stops working.')
   })
+
+  it('clears a refusal when the menu opens again', async () => {
+    vi.mocked(api.sessions.setModel).mockRejectedValueOnce(
+      new Error('Wait until Claude stops working.')
+    )
+    await chips(status())
+    await openMenu(/Opus 5\.5/)
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Haiku' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await openMenu(/Opus 5\.5/)
+    expect(screen.queryByText('Wait until Claude stops working.')).toBeNull()
+  })
 })
 
 describe('CompactLine', () => {

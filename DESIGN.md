@@ -240,9 +240,9 @@ them through Tailwind classes and never name a raw color.
   the left; only its title shrinks, truncating to a 48 px floor, and the Back button, key, and
   chips beside it keep their width. On the right sit only the session's state chip, the buttons
   that need you (**Clear Needs you** and **Raise cap**), and the **Context** button while the
-  [Gauges panel](#gauges-panel) isn't on screen. Every other session detail, the model, live
-  tokens, latest step, branch and folders, and **Sandboxed**, lives in the panel, so no session
-  detail shows in both. The pull request chip on the left is the ticket's own, from the board,
+  [Gauges panel](#gauges-panel) isn't on screen. Every other session detail lives in the
+  composer (the model) or the panel (live tokens, latest step, branch and folders, and
+  **Sandboxed**), so no session detail shows in both. The pull request chip on the left is the ticket's own, from the board,
   and shows with or without a session. The session view adds a 1 px by 20 px `line` rule, then its actions.
 - Ghost 28 px icon buttons **Go back** (`ChevronLeft`) and **Go forward** (`ChevronRight`), in
   `fg-2`, end the sidebar's strip, 8 px from the sidebar's edge and right after **Hide sidebar**, with the tooltips "Go back
@@ -1777,63 +1777,55 @@ them through Tailwind classes and never name a raw color.
   you send a message during the round, or when Claude asks you something.
 - On **Running** (not **Done, session open**), the list row's activity pill follows that block at 24 px, as wide as its step
   and at most the panel's width, with the last steps in its tooltip.
-- A `card` box with `radius` corners and 12 px padding follows it. It holds the **Context
-  window** meter, its percentage in 13 px weight 500, with "92K of 200K" under it, or "Waiting for
-  Claude's first reply" in `fg-3` before Claude Code has reported any. On a live session, the
-  **5-hour limit** and **7-day limit** meters follow, each with its percentage and "Resets 16:00",
-  or "Resets Mon 09:00" beyond today. A limit shows once Claude Code reports it, which it doesn't
-  on an API key. A limit whose reset time has passed shows its label and "Reset at 16:00" in
-  `fg-3`, with no meter, until Claude Code reports it again.
-- Each meter is a 4 px pill on `surface-3` with a `fg-3` fill. From 80% for context and 90% for a
-  limit, the fill is `amber` and "Nearly full" or "Near limit" shows under it in `amber`, so the
-  word, not only the color, carries it. Each meter is a `meter` for screen readers, such as "46%
-  used, 92K of 200K".
-- Folded rows follow, each a chevron, its title in weight 500, and a summary in `fg-3` on the
-  right, truncated. The chevron points right, and down while the row is open; an open row's
-  contents sit 20 px in, each `fg-3` label beside its `fg-2` value, truncated, except in
-  **Where**, whose values wrap anywhere so a long branch reads in full.
-  - **This session**: the tokens, price, and elapsed time, such as "8.4M · $12.30 · 42m". It
-    opens to the card's usage row with the token cap, then "Price" with Claude Code's own estimate
-    when no model in the transcript has a price, **Started by** "Autopilot" on a session
-    Autopilot started, **Elapsed**, **API time** (the time Claude
-    spent on API calls), and **Compactions**, "1 · last at 14:05" or "None yet".
-  - **Model**: the model, then the permission mode on a live session. The model is the one Claude
-    Code reports, or the session's picked **Fable**, **Opus**, **Sonnet**, or **Haiku** until it
-    reports one. It opens to **Model**, such as "<model> · high effort", and **Permissions**: **Default**, **Accept edits**, **Plan**, or
-    **Bypass permissions**. With neither known, there's no row.
-  - **Where**, open by default: "Worktree", "Worktree removed", or "Main checkout", then
-    " · Sandboxed" when the session's record says it was sandboxed and it isn't removed. It opens to **Branch** in monospace for a worktree,
-    **Repo** (or **Repos**), **Folder** (or **Folders**) in `fg-3` over each folder in monospace
-    `fg-2`, wrapping anywhere, and, on the same terms as the summary, **Sandbox** with the quiet **Sandboxed** label: 11 px `fg-3`
-    text, focusable, an image named by its tooltip, which lists the limits and the session's
-    allowed domains. Under each folder, until the worktree is removed, an **Open in** text link
-    opens a menu with **Finder**, then the editor's name, or a separator and **Set editor…** when the
-    project has none; with more than one folder, the link's accessible name adds the repo, such as
-    "Open in, shop". A failed open shows its message in `danger` under it.
-  - **Work**, open by default: the files changed and the pull request, such as "3 files · #12 PR
-    open". It opens to **Files** with lines added in `added` and removed in
-    `danger`, a **Pull request** row per pull request from the branch, its number a link to GitHub
-    and its stage word, and **Review findings**, the count of findings you kept, or "None". In the
-    ticket view, on the latest session with a worktree, the file count and a nonzero findings
-    count are `accent-bright` links that open **Changes**, closing the **Context** popover and
-    moving focus to the **Changes** tab. On **Changes** itself, and in the session view, which has
-    no **Changes**, they're plain text.
-  - **Agents and tasks**, "N running", on a live session with subagents still running or
-    background shells still open: each one's kind in monospace and what it's doing in `fg-3`.
-    Hidden when there are none.
-  - **Claude's to-dos**, open by default, "N of M" done, from Claude's latest to-do list: a done
-    item is struck through in `fg-3` and the one in progress is weight 500 in `fg`, and each says
-    so to screen readers. Hidden when there are none.
-- On a finished session, "Finished" in `fg-3` comes after that block, and the panel leaves out the limits,
-  the permission mode, and **Agents and tasks**. With no status left, as after its worktree is
-  removed, it also leaves out the `card` box and the elapsed time.
+- Open sections follow, 20 px apart, each a `section` named by its heading: 11 px `fg-3` at weight
+  400, 8 px above its tiles. A tile has a 1 px `line` ring, `radius` corners, and 8 by 10 px
+  padding; a number tile shows a 15 px weight 500 figure in `fg` over an 11 px `fg-3` label, in a
+  two-column grid with 6 px gaps. Nothing folds.
+  - **This session**: tiles for the tokens ("2.1M", "Tokens"), the price from the transcript
+    ("$4.18", "Price", with `*` when a model has no price), the elapsed time ("42m",
+    "Elapsed"), and compactions ("1", "Compaction · 11:02", or "0", "Compactions"); a tile with
+    nothing to show is left out. Under them, the card's usage row with the token cap when the
+    project sets one, "Price" with Claude Code's own estimate when no model in the transcript has
+    a price, **Started by** "Autopilot" on a session Autopilot started, and **API time** (the
+    time Claude spent on API calls), each `fg-3` label beside its `fg-2` value.
+  - **Claude's to-dos**, from Claude's latest to-do list: one tile with "2 of 5" in 15 px weight
+    500 and "done" in `fg-3`, a 4 px `fg-3` bar on `surface-3`, then the list. Each item has a
+    12 px circle: a 1.25 px `fg-4` ring for pending, half filled in `fg-2` for in progress, and
+    filled `fg-3` with a `panel` check for done, struck through in `fg-3`. The item in progress
+    is weight 500 in `fg` on `neutral-soft` with `radius` corners. Screen readers hear "(done)"
+    and "(in progress)". Hidden when there are none.
+  - **Agents and tasks**, with "2 running" at the heading's right, on a live session with
+    subagents still running or background shells still open: one tile with a row per agent, rows
+    split by 1 px `line`, each a spinning 10 px ring (`line-2` with an `fg-2` arc) that stops
+    under reduced motion, the kind in monospace weight 500, and what it's doing under it in
+    `fg-3`, truncated. Hidden when there are none.
+  - **Work**: the files tile ("12 files" over "+340" in `added` and "−85" in `danger`) and the
+    findings tile (the count of findings you kept, or "None", over "Review findings"). In the
+    ticket view, on the latest session with a worktree, the files tile and a nonzero findings
+    tile are buttons, `surface-3` on hover, that open **Changes**, closing the **Context** popover
+    and moving focus to the **Changes** tab. On **Changes** itself, and in the session view, which
+    has no **Changes**, they're plain tiles. Then a wide tile per pull request from the branch,
+    "Pull request" with its number an `accent-bright` link to GitHub and its stage badge. Then a
+    wide tile with the branch, for a worktree, as a `neutral-soft` chip with a 12 px `GitBranch`
+    and the name in monospace `fg-2`, wrapping anywhere; the repos in `fg-2` with a
+    `neutral-soft` badge on the right, "Worktree", "Worktree removed", or "Main checkout", and,
+    when the session's record says it was sandboxed and it isn't removed, the quiet
+    **Sandboxed** label: 11 px `fg-3` text, focusable, an image named by its tooltip, which lists
+    the limits and the session's allowed domains; then each folder in monospace `fg-2`, wrapping
+    anywhere. Under each folder, until the worktree is removed, an **Open in** text link opens a
+    menu with **Finder**, then the editor's name, or a separator and **Set editor…** when the
+    project has none; with more than one folder, the link's accessible name adds the repo, such
+    as "Open in, shop". A failed open shows its message in `danger` under it.
+- On a finished session, "Finished" in `fg-3` comes after that block, and the panel leaves out
+  **Agents and tasks**. With no status left, as after its worktree is removed, it also leaves out
+  the elapsed time.
 - Under 900 px of panel width, and on the ticket view's **Details** and **Changes** tabs, the
   panel folds into the **Context** button in the view's header. On **Details** and **Changes**,
   where there's no conversation to switch, its popover leaves out the **View** switch. The button is a 24 px pill on `surface-3` in `fg-2` with a 24 px meter and "Context 46%", or "Session" with
   no meter before Claude Code reports any context. Its tooltip reads "Session details", and its
   accessible name adds that to its text, as "Context 46%, session details". Near a limit, it
   turns `amber-soft` with `amber` text, its meter `amber`, and reads "Context 84% · Nearly full"
-  or "Context 46% · Near limit", judged on the rounded percentages the panel shows and never on
+  or "Context 46% · Near limit", judged on the rounded percentages the composer chips show and never on
   a finished session's limits. It opens the panel in a popover aligned to its right edge.
 
 ## Session view

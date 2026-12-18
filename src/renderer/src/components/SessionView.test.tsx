@@ -55,9 +55,10 @@ describe('SessionView', () => {
     expect(screen.getByRole('heading', { name: 'Oct 24, 10:00' })).toBeInTheDocument()
     expect(screen.getByText('Needs you')).toBeInTheDocument()
     const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-    expect(panel.getByRole('button', { name: /^Where/ })).toHaveTextContent('Main checkout')
-    expect(panel.getByText('Repo').nextSibling).toHaveTextContent('shop')
-    expect(panel.getByText('/Users/me/projects/shop')).toBeInTheDocument()
+    const work = within(panel.getByRole('region', { name: 'Work' }))
+    expect(work.getByText('Main checkout')).toBeInTheDocument()
+    expect(work.getByText('shop')).toBeInTheDocument()
+    expect(work.getByText('/Users/me/projects/shop')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Main checkout' })).toBeNull()
     expect(screen.getByTestId('terminal')).toHaveTextContent('a1')
     expect(screen.getByRole('combobox', { name: 'Message' })).toBeInTheDocument()
@@ -70,11 +71,14 @@ describe('SessionView', () => {
     expect(onBack).toHaveBeenCalled()
   })
 
-  it("shows the session's model in the side panel, not the header", () => {
+  it("shows the session's model in the composer, not the header or the side panel", () => {
     renderView(adhoc({ state: 'needsYou', model: 'haiku' }))
     expect(screen.queryByText('Model:')).toBeNull()
+    expect(
+      screen.getByRole('button', { name: /^Haiku.*Change model or effort/ })
+    ).toBeInTheDocument()
     const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-    expect(panel.getByRole('button', { name: /^Model/ })).toHaveTextContent('Haiku')
+    expect(panel.queryByText(/Haiku/)).toBeNull()
   })
 
   it('shows Sandboxed from the session record, once, in the side panel', () => {
@@ -148,8 +152,8 @@ describe('SessionView', () => {
   it('ends a live worktree session and removes its worktree', async () => {
     renderView(adhoc(worktree))
     const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-    expect(panel.getByText('Repo').nextSibling).toHaveTextContent('shop-web')
-    expect(panel.getByText('Branch').nextSibling).toHaveTextContent('session-a1b2c3d4')
+    expect(panel.getByText('shop-web')).toBeInTheDocument()
+    expect(panel.getByText('session-a1b2c3d4')).toBeInTheDocument()
     expect(panel.getByText(worktree.worktrees[0])).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'End session and remove worktree' }))
     expect(api.sessions.endAndRemove).toHaveBeenCalledWith('a1')
@@ -357,7 +361,7 @@ describe('SessionView', () => {
     })
     renderView(adhoc({ state: 'needsYou', capped: true }), vi.fn(), Infinity)
     const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-    expect(await panel.findByRole('button', { name: /This session/ })).toHaveTextContent('8.4M')
+    expect(await panel.findByText('8.4M')).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Back to board' }).closest('header')
     ).not.toHaveTextContent('8.4M')
@@ -471,9 +475,7 @@ describe('SessionView on a phone', () => {
     expect(screen.queryByRole('complementary', { name: 'Session' })).toBeNull()
     await userEvent.click(within(await menu()).getByRole('menuitem', { name: 'Session details' }))
     const details = await screen.findByRole('dialog', { name: 'Session details' })
-    expect(within(details).getByRole('button', { name: /^Where/ })).toHaveTextContent(
-      'Main checkout'
-    )
+    expect(within(details).getByText('Main checkout')).toBeInTheDocument()
   })
 
   it('opens the terminal over the conversation above the composer, the full width', async () => {

@@ -77,8 +77,6 @@ const show = async (
   await act(async () => {})
 }
 
-const meter = (name: string): HTMLElement => screen.getByRole('meter', { name })
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
@@ -87,117 +85,156 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('GaugesPanel', () => {
-  it('shows the three meters', async () => {
-    await show(status())
-    const ctx = meter('Context window')
-    expect(ctx).toHaveAttribute('aria-valuenow', '46')
-    expect(ctx).toHaveTextContent('46%')
-    expect(ctx).toHaveTextContent('92K of 200K')
-    expect(ctx).toHaveAttribute('aria-valuetext', '46% used, 92K of 200K')
-    const five = meter('5-hour limit')
-    expect(five).toHaveAttribute('aria-valuenow', '38')
-    expect(five).toHaveTextContent('38%')
-    expect(five).toHaveTextContent('Resets 16:00')
-    expect(meter('7-day limit')).toHaveAttribute('aria-valuenow', '61')
+  const agent: ConversationEntry = {
+    kind: 'tool',
+    name: 'Task',
+    summary: 'Explore the board',
+    input: '{}',
+    output: null,
+    error: false
+  }
+  const region = (name: string): HTMLElement => screen.getByRole('region', { name })
+
+  it('shows the sections open, in order', async () => {
+    await show(status(), { entries: [agent] })
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(headings).toEqual(['This session', "Claude's to-dos", 'Agents and tasks', 'Work'])
+    const folded = screen
+      .queryAllByRole('button', { expanded: false })
+      .filter((b) => !b.hasAttribute('aria-haspopup'))
+    expect(folded).toEqual([])
   })
 
-  it('hides the limits without rate_limits', async () => {
-    await show(status({ fiveHour: null, sevenDay: null }))
-    expect(screen.getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual([
-      'Context window'
-    ])
+  it('leaves out the gauges and the model', async () => {
+    await show(status(), { session: session('T1', { id: 's1', state: 'running', model: 'opus' }) })
+    expect(screen.queryByRole('meter', { name: 'Context window' })).toBeNull()
+    expect(screen.queryByRole('meter')).toBeNull()
+    expect(screen.queryByText('Model')).toBeNull()
+    expect(screen.queryByText(/Opus/)).toBeNull()
+    expect(screen.queryByText(/Accept edits/)).toBeNull()
+    expect(screen.queryByText(/first reply/)).toBeNull()
   })
 
-  it('waits for the first reply', async () => {
-    await show(status({ contextPct: null }))
-    expect(screen.getByText("Waiting for Claude's first reply")).toBeInTheDocument()
-    expect(screen.queryByRole('meter', { name: 'Context window' })).not.toBeInTheDocument()
-  })
-
-  it('words a warning', async () => {
-    await show(status({ contextPct: 84, fiveHour: { pct: 93, resetsAt: at('16:00') } }))
-    expect(meter('Context window')).toHaveTextContent('Nearly full')
-    expect(meter('5-hour limit')).toHaveTextContent('Near limit')
-    expect(meter('7-day limit')).not.toHaveTextContent('Near limit')
-  })
-
-  it('shows a past reset without a percentage', async () => {
-    await show(status({ fiveHour: { pct: 38, resetsAt: at('13:00') } }))
-    expect(screen.getByText('Reset at 13:00')).toBeInTheDocument()
-    expect(screen.queryByRole('meter', { name: '5-hour limit' })).not.toBeInTheDocument()
-    expect(screen.queryByText('38%')).not.toBeInTheDocument()
-  })
-
-  it('folded rows summarize', async () => {
-    await show(status())
-    const sessionRow = screen.getByRole('button', { name: /This session/ })
-    expect(sessionRow).toHaveAttribute('aria-expanded', 'false')
-    expect(sessionRow).toHaveTextContent('$4.10')
-    expect(sessionRow).toHaveTextContent('42m')
-    expect(screen.getByRole('button', { name: /^Work/ })).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: /Claude's to-dos/ })).toHaveTextContent('1 of 2')
-    expect(screen.getByText('Open a pull request')).toBeInTheDocument()
-    const model = screen.getByRole('button', { name: /^Model/ })
-    expect(model).toHaveTextContent('Opus 5.5 · Accept edits')
-    await userEvent.click(sessionRow)
-    expect(sessionRow).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText('API time')).toBeInTheDocument()
-    expect(screen.getByText('Price').nextSibling).toHaveTextContent('$4.10 API estimate')
-  })
-
-  it('shows tokens from live usage in This session', async () => {
+  it('shows the session numbers as tiles', async () => {
     vi.mocked(api.sessions.liveUsage).mockResolvedValue({
       s1: [
         {
           model: 'claude-opus-4-1',
           name: null,
-          input: 1_000_000,
-          output: 200_000,
+          input: 2_000_000,
+          output: 100_000,
           cacheWrite: 0,
           cacheRead: 0,
-          price: 30
-        },
-        {
-          model: 'other',
-          name: null,
-          input: 5,
-          output: 0,
-          cacheWrite: 0,
-          cacheRead: 0,
-          price: null
+          price: 4.18
         }
       ]
     })
-    await show(status())
-    const row = screen.getByRole('button', { name: /This session/ })
-    expect(row).toHaveTextContent('1.2M · $30.00* · 42m')
-    await userEvent.click(row)
-    expect(screen.queryByText('Price')).not.toBeInTheDocument()
-  })
-
-  it('lists running agents', async () => {
-    const task: ConversationEntry = {
-      kind: 'tool',
-      name: 'Task',
-      summary: 'Explore the board',
-      input: '{}',
-      output: null,
-      error: false
-    }
-    await show(status({ background: [{ type: 'shell', description: 'npm run dev' }] }), {
-      entries: [task, { ...task, summary: 'Finished one', output: 'done' }]
+    await show(status(), {
+      facts: facts({ compactions: ['2026-10-30T11:02:00', '2026-10-30T13:05:00'] })
     })
-    const row = screen.getByRole('button', { name: /Agents and tasks/ })
-    expect(row).toHaveTextContent('2 running')
-    await userEvent.click(row)
-    expect(screen.getByText('Explore the board')).toBeInTheDocument()
-    expect(screen.getByText('npm run dev')).toBeInTheDocument()
-    expect(screen.queryByText('Finished one')).not.toBeInTheDocument()
+    const mine = within(region('This session'))
+    expect(mine.getByText('2.1M').nextSibling).toHaveTextContent('Tokens')
+    expect(mine.getByText('$4.18').nextSibling).toHaveTextContent('Price')
+    expect(mine.getByText('42m').nextSibling).toHaveTextContent('Elapsed')
+    expect(mine.getByText('2').nextSibling).toHaveTextContent('Compactions · 13:05')
+    expect(mine.queryByText(/API estimate/)).toBeNull()
   })
 
-  it('hides agents with none running', async () => {
+  it('shows the token cap under the tiles, only with a cap', async () => {
+    const usage = {
+      s1: [
+        {
+          model: 'm',
+          name: null,
+          input: 8_400_000,
+          output: 0,
+          cacheWrite: 0,
+          cacheRead: 0,
+          price: 6.12
+        }
+      ]
+    }
+    vi.mocked(api.sessions.liveUsage).mockResolvedValue(usage)
+    await show(status(), { project: { ...project, tokenCap: 10e6 } })
+    expect(within(region('This session')).getByText(/cap/)).toHaveTextContent(/8\.4M.* of 10M cap/)
+    cleanup()
+    vi.mocked(api.sessions.liveUsage).mockResolvedValue(usage)
     await show(status())
-    expect(screen.queryByRole('button', { name: /Agents and tasks/ })).not.toBeInTheDocument()
+    expect(within(region('This session')).getAllByText('8.4M')).toHaveLength(1)
+  })
+
+  it("keeps Claude Code's price estimate, API time, and Started by as rows", async () => {
+    await show(status(), { session: session('T1', { id: 's1', startedBy: 'autopilot' }) })
+    const mine = within(region('This session'))
+    expect(mine.getByText('Price').nextSibling).toHaveTextContent('$4.10 API estimate')
+    expect(mine.getByText('API time').nextSibling).toHaveTextContent('18m')
+    expect(mine.getByText('Started by').nextSibling).toHaveTextContent('Autopilot')
+    expect(mine.getByText('0').nextSibling).toHaveTextContent(/^Compactions$/)
+    cleanup()
+    await show(null, { session: session('T1', { id: 's1', startedBy: 'c1' }) })
+    expect(screen.queryByText('Started by')).not.toBeInTheDocument()
+  })
+
+  it('counts the to-dos and marks their state for screen readers', async () => {
+    await show(status(), {
+      facts: facts({
+        todos: [
+          { content: 'Read the code', status: 'completed' },
+          { content: 'Check the flags', status: 'completed' },
+          { content: 'Write the design', status: 'in_progress' },
+          { content: 'Write the plan', status: 'pending' },
+          { content: 'Build it', status: 'pending' }
+        ]
+      })
+    })
+    const todos = within(region("Claude's to-dos"))
+    expect(todos.getByText('2 of 5')).toBeVisible()
+    expect(todos.getByText('done')).toBeVisible()
+    expect(todos.getAllByText('(done)')).toHaveLength(2)
+    expect(todos.getAllByText('(in progress)')).toHaveLength(1)
+    expect(todos.getByText('Write the design').closest('li')).toHaveClass('bg-neutral-soft')
+    expect(todos.getByText('Write the plan').closest('li')).not.toHaveClass('bg-neutral-soft')
+  })
+
+  it('lists running agents with a spinner that stops under reduced motion', async () => {
+    await show(status({ background: [{ type: 'shell', description: 'npm run dev' }] }), {
+      entries: [agent, { ...agent, summary: 'Finished one', output: 'done' }]
+    })
+    const agents = within(region('Agents and tasks'))
+    expect(agents.getByText('2 running')).toBeVisible()
+    expect(agents.getByText('Explore the board')).toBeVisible()
+    expect(agents.getByText('npm run dev')).toBeVisible()
+    expect(agents.queryByText('Finished one')).not.toBeInTheDocument()
+    expect(region('Agents and tasks').querySelector('.animate-spin')).toHaveClass(
+      'motion-reduce:animate-none'
+    )
+  })
+
+  it('puts the branch, repo, and folder inside Work', async () => {
+    await show(status(), {
+      session: session('T1', {
+        id: 's1',
+        branch: 'sandtable/412-status-strip',
+        worktrees: ['/w/shop-wt.noindex/feat-412']
+      })
+    })
+    const work = region('Work')
+    expect(within(work).getByText('sandtable/412-status-strip')).toBeVisible()
+    expect(within(work).getByText('Worktree')).toBeVisible()
+    expect(within(work).getByText('shop')).toBeVisible()
+    expect(within(work).getByText('/w/shop-wt.noindex/feat-412')).toBeVisible()
+    expect(within(work).getByRole('button', { name: 'Open in' })).toBeVisible()
+  })
+
+  it('leaves out empty to-do and agent tiles and shows a removed worktree', async () => {
+    await show(null, {
+      session: { ...running, state: 'finished', removedAt: '2026-10-30T13:00:00Z' },
+      facts: facts({ todos: [] })
+    })
+    expect(screen.queryByRole('heading', { name: "Claude's to-dos" })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Agents and tasks' })).toBeNull()
+    expect(screen.getByText('Worktree removed')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Open in/ })).toBeNull()
   })
 
   it("doesn't read the diff of a removed session", async () => {
@@ -208,42 +245,17 @@ describe('GaugesPanel', () => {
   })
 
   it('finished drops live-only facts', async () => {
-    const task: ConversationEntry = {
-      kind: 'tool',
-      name: 'Task',
-      summary: 'x',
-      input: '{}',
-      output: null,
-      error: false
-    }
     await show(status(), {
       session: session('T1', { id: 's1', state: 'finished' }),
-      entries: [task]
+      entries: [agent]
     })
     expect(screen.getByText('Finished')).toBeInTheDocument()
-    expect(screen.getByRole('meter', { name: 'Context window' })).toBeInTheDocument()
-    expect(screen.queryByRole('meter', { name: '5-hour limit' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Agents and tasks/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Model/ })).not.toHaveTextContent('Accept edits')
+    expect(screen.queryByRole('heading', { name: 'Agents and tasks' })).toBeNull()
   })
 
-  it('leaves out the context line and Elapsed for a finished session with no status', async () => {
+  it('leaves out Elapsed for a finished session with no status', async () => {
     await show(null, { session: session('T1', { id: 's1', state: 'finished' }) })
-    expect(screen.queryByText("Waiting for Claude's first reply")).not.toBeInTheDocument()
-    const sessionRow = screen.getByRole('button', { name: /This session/ })
-    expect(sessionRow).not.toHaveTextContent(/\d+[mhd]/)
-    await userEvent.click(sessionRow)
     expect(screen.queryByText('Elapsed')).not.toBeInTheDocument()
-  })
-
-  it('says when Autopilot started the session', async () => {
-    await show(null, { session: session('T1', { id: 's1', startedBy: 'autopilot' }) })
-    await userEvent.click(screen.getByRole('button', { name: /This session/ }))
-    expect(screen.getByText('Started by').nextSibling).toHaveTextContent('Autopilot')
-    cleanup()
-    await show(null, { session: session('T1', { id: 's1', startedBy: 'c1' }) })
-    await userEvent.click(screen.getByRole('button', { name: /This session/ }))
-    expect(screen.queryByText('Started by')).not.toBeInTheDocument()
   })
 
   it('opens Changes from files and findings', async () => {
@@ -257,12 +269,19 @@ describe('GaugesPanel', () => {
         ]
       }
     ])
+    vi.mocked(api.sessions.findings).mockResolvedValue({
+      findings: [{ proposed: false }, { proposed: true }]
+    } as never)
     const onOpenChanges = vi.fn()
     await show(status(), { onOpenChanges })
-    await userEvent.click(screen.getByRole('button', { name: '2 files' }))
-    expect(onOpenChanges).toHaveBeenCalled()
-    expect(screen.getByText('+14')).toBeInTheDocument()
-    expect(screen.getByText('−6')).toBeInTheDocument()
+    const files = screen.getByRole('button', { name: /^2 files/ })
+    expect(files).toHaveTextContent('2 files+14 −6')
+    await userEvent.click(files)
+    expect(onOpenChanges).toHaveBeenCalledOnce()
+    const findings = screen.getByRole('button', { name: /Review findings/ })
+    expect(findings).toHaveTextContent('1Review findings')
+    await userEvent.click(findings)
+    expect(onOpenChanges).toHaveBeenCalledTimes(2)
   })
 
   it('opens Changes from a running automatic review round', async () => {
@@ -298,8 +317,8 @@ describe('GaugesPanel', () => {
       }
     ])
     await show(status(), { session: adhoc({ id: 's1' }), onOpenChanges: undefined })
-    expect(screen.getByText('Files').nextSibling).toHaveTextContent('1 file +1 −0')
-    expect(screen.queryByRole('button', { name: '1 file' })).not.toBeInTheDocument()
+    expect(screen.getByText('1 file').nextSibling).toHaveTextContent('+1 −0')
+    expect(screen.queryByRole('button', { name: /^1 file/ })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -328,7 +347,7 @@ describe('GaugesPanel', () => {
       'href',
       'https://github.com/o/r/pull/286'
     )
-    expect(screen.getByRole('button', { name: /^Work/ })).toHaveTextContent(`#286 ${word}`)
+    expect(within(screen.getByRole('region', { name: 'Work' })).getByText(word)).toBeVisible()
   })
   it('switches the view, announced as a radio group, and saves the choice', async () => {
     await show(status())
@@ -356,7 +375,7 @@ describe('GaugesPanel', () => {
     expect(screen.queryByRole('switch', { name: 'Automatic review' })).toBeNull()
   })
 
-  it('says where a worktree session runs in Where, open, with the branch only there', async () => {
+  it('says where a worktree session runs in Work, with the branch only there', async () => {
     const worktrees = ['/w/shop-wt.noindex/feat-147', '/w/api-wt.noindex/feat-147']
     await show(status(), {
       session: session('T1', {
@@ -366,12 +385,11 @@ describe('GaugesPanel', () => {
         sandbox: { allowedDomains: ['github.com'] }
       })
     })
-    const where = screen.getByRole('button', { name: /^Where/ })
-    expect(where).toHaveAttribute('aria-expanded', 'true')
-    expect(where).toHaveTextContent('Worktree · Sandboxed')
-    expect(screen.getByText('Branch').nextSibling).toHaveTextContent('feat/147')
-    expect(screen.getByText('Repos').nextSibling).toHaveTextContent('shop, api')
-    for (const w of worktrees) expect(screen.getByText(w)).toBeInTheDocument()
+    const work = within(screen.getByRole('region', { name: 'Work' }))
+    expect(work.getByText('Worktree')).toBeVisible()
+    expect(work.getByText('feat/147')).toBeVisible()
+    expect(work.getByText('shop, api')).toBeVisible()
+    for (const w of worktrees) expect(work.getByText(w)).toBeInTheDocument()
     expect(screen.getByText('Sandboxed')).toHaveAccessibleName(
       /reach only github\.com, plus the macOS trust service\./
     )
@@ -387,9 +405,7 @@ describe('GaugesPanel', () => {
         sandbox: { allowedDomains: ['github.com'] }
       }
     })
-    const where = screen.getByRole('button', { name: /^Where/ })
-    expect(where).toHaveTextContent('Worktree removed')
-    expect(where).not.toHaveTextContent('Sandboxed')
+    expect(screen.getByText('Worktree removed')).toBeVisible()
     expect(screen.queryByText('Sandboxed')).not.toBeInTheDocument()
   })
 
@@ -412,7 +428,7 @@ describe('GaugesPanel', () => {
     web.on = true
     try {
       await show(status())
-      expect(screen.getByRole('button', { name: /^Where/ })).toBeInTheDocument()
+      expect(screen.getByText('Worktree')).toBeVisible()
       expect(screen.queryByRole('button', { name: /^Open in/ })).toBeNull()
     } finally {
       web.on = false
@@ -465,28 +481,11 @@ describe('GaugesPanel', () => {
 
   it('says a main checkout session runs there, with no branch or sandbox', async () => {
     await show(status(), { session: adhoc({ id: 's1' }), onOpenChanges: undefined })
-    expect(screen.getByRole('button', { name: /^Where/ })).toHaveTextContent('Main checkout')
-    expect(screen.getByText('Repo').nextSibling).toHaveTextContent('shop')
-    expect(screen.getByText('Folder').nextSibling).toHaveTextContent('/Users/me/projects/shop')
-    expect(screen.queryByText('Branch')).not.toBeInTheDocument()
+    const work = within(screen.getByRole('region', { name: 'Work' }))
+    expect(work.getByText('Main checkout')).toBeVisible()
+    expect(work.getByText('shop')).toBeVisible()
+    expect(work.getByText('/Users/me/projects/shop')).toBeVisible()
     expect(screen.queryByText('Sandboxed')).not.toBeInTheDocument()
-  })
-
-  it("names the session's chosen model until Claude Code reports one", async () => {
-    await show(status({ model: null, effort: null }), {
-      session: session('T1', { id: 's1', model: 'sonnet' })
-    })
-    expect(screen.getByRole('button', { name: /^Model/ })).toHaveTextContent('Sonnet')
-    cleanup()
-    await show(status(), { session: session('T1', { id: 's1', model: 'sonnet' }) })
-    const model = screen.getByRole('button', { name: /^Model/ })
-    expect(model).toHaveTextContent('Opus 5.5')
-    expect(model).not.toHaveTextContent('Sonnet')
-  })
-
-  it('has no Model row on the account default with nothing reported', async () => {
-    await show(null, { session: session('T1', { id: 's1', state: 'finished' }) })
-    expect(screen.queryByRole('button', { name: /^Model/ })).not.toBeInTheDocument()
   })
 })
 
@@ -540,7 +539,7 @@ describe('GaugesButton', () => {
     const trigger = screen.getByRole('button', { name: /Context 46%/ })
     await userEvent.click(trigger)
     const pop = await screen.findByRole('dialog', { name: 'Session' })
-    expect(within(pop).getByRole('meter', { name: 'Context window' })).toBeInTheDocument()
+    expect(within(pop).getByRole('heading', { name: 'This session' })).toBeInTheDocument()
     expect(within(pop).getByRole('radiogroup', { name: 'View' })).toBeInTheDocument()
     expect(within(pop).getByRole('switch', { name: 'Remote Control' })).toBeInTheDocument()
     await userEvent.keyboard('{Escape}')

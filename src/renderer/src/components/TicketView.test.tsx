@@ -155,8 +155,8 @@ describe('TicketView', () => {
     expect(header.queryByText('feat/147')).toBeNull()
     expect(header.queryByRole('button', { name: /Worktree/ })).toBeNull()
     const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-    expect(panel.getByText('Branch').nextSibling).toHaveTextContent('feat/147')
-    expect(panel.getByText('Repo').nextSibling).toHaveTextContent('shop')
+    expect(panel.getByText('feat/147')).toBeInTheDocument()
+    expect(panel.getByText('shop')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Back to board' }))
     expect(onBack).toHaveBeenCalled()
   })
@@ -428,7 +428,7 @@ describe('TicketView', () => {
     const capped = { ...project, tokenCap: 10e6 }
     renderView(boardView({ tickets: [t], sessions: [s] }), vi.fn(), t.key, Infinity, capped)
     const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-    expect(await panel.findByRole('button', { name: /This session/ })).toHaveTextContent('8.4M')
+    expect((await panel.findByText('Tokens')).previousSibling).toHaveTextContent('8.4M')
     const header = screen.getByRole('button', { name: 'Back to board' }).closest('header')!
     expect(header).not.toHaveTextContent('8.4M')
     expect(screen.queryByRole('button', { name: /Clear Needs you/ })).toBeNull()
@@ -936,7 +936,7 @@ describe('TicketView', () => {
       await userEvent.click(screen.getByRole('tab', { name: /Details/ }))
       await userEvent.click(screen.getByRole('button', { name: /session details/ }))
       const pop = within(await screen.findByRole('dialog', { name: 'Session' }))
-      expect(pop.getByRole('button', { name: /^Where/ })).toBeInTheDocument()
+      expect(pop.getByRole('region', { name: 'Work' })).toBeInTheDocument()
       await userEvent.keyboard('{Escape}')
       await userEvent.click(screen.getByRole('tab', { name: /Changes/ }))
       expect(screen.getByRole('button', { name: /session details/ })).toBeInTheDocument()
@@ -948,7 +948,7 @@ describe('TicketView', () => {
     it("opens Changes from the panel's files", async () => {
       renderView(boardView({ tickets: [t], sessions: [session(t.key)] }))
       const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-      await userEvent.click(panel.getByRole('button', { name: '0 files' }))
+      await userEvent.click(panel.getByRole('button', { name: /^0 files/ }))
       expect(screen.getByRole('tab', { name: /Changes/ })).toHaveAttribute('aria-selected', 'true')
     })
 
@@ -1144,15 +1144,15 @@ describe('TicketView', () => {
       await userEvent.click(screen.getByRole('button', { name: /session details/ }))
       const pop = within(await screen.findByRole('dialog', { name: 'Session' }))
       expect(pop.queryByRole('radiogroup', { name: 'View' })).toBeNull()
-      await userEvent.click(pop.getByRole('button', { name: '0 files' }))
+      await userEvent.click(pop.getByRole('button', { name: /^0 files/ }))
       const changes = screen.getByRole('tab', { name: /Changes/ })
       expect(changes).toHaveAttribute('aria-selected', 'true')
       expect(screen.queryByRole('dialog', { name: 'Session' })).toBeNull()
       expect(changes).toHaveFocus()
       await userEvent.click(screen.getByRole('button', { name: /session details/ }))
       const again = within(await screen.findByRole('dialog', { name: 'Session' }))
-      expect(again.getByText('Files').nextSibling).toHaveTextContent('0 files')
-      expect(again.queryByRole('button', { name: '0 files' })).toBeNull()
+      expect(again.getByText('0 files')).toBeInTheDocument()
+      expect(again.queryByRole('button', { name: /^0 files/ })).toBeNull()
     })
 
     it("opens a removed session's details from Context on Details, as its Conversation tab shows them", async () => {
@@ -1161,7 +1161,7 @@ describe('TicketView', () => {
       await userEvent.click(screen.getByRole('tab', { name: /Details/ }))
       await userEvent.click(screen.getByRole('button', { name: /session details/ }))
       const pop = within(await screen.findByRole('dialog', { name: 'Session' }))
-      expect(pop.getByRole('button', { name: /^Where/ })).toHaveTextContent('Worktree removed')
+      expect(pop.getByText('Worktree removed')).toBeInTheDocument()
     })
 
     it('leaves the latest step out of the panel on Done, session open', async () => {
@@ -1466,7 +1466,7 @@ describe('TicketView', () => {
       )
     })
 
-    it('starts on the model picked on the chip beside Start, and shows a session model in the side panel', async () => {
+    it('starts on the model picked on the chip beside Start, and shows a session model in the composer', async () => {
       const { unmount } = renderView(boardView({ tickets: [t] }), vi.fn(), t.key, Infinity, {
         ...project,
         model: 'opus'
@@ -1490,8 +1490,9 @@ describe('TicketView', () => {
       unmount()
       renderView(boardView({ tickets: [t], sessions: [session(t.key, { model: 'sonnet' })] }))
       expect(screen.queryByText('Model:')).toBeNull()
-      const panel = within(screen.getByRole('complementary', { name: 'Session' }))
-      expect(panel.getByRole('button', { name: /^Model/ })).toHaveTextContent('Sonnet')
+      expect(
+        screen.getByRole('button', { name: /^Sonnet.*Change model or effort/ })
+      ).toBeInTheDocument()
     })
 
     it("shows a live session's start warning", () => {
@@ -2093,7 +2094,7 @@ describe('TicketView on a phone', () => {
     await userEvent.click(within(header()).getByRole('button', { name: 'More actions' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Session details' }))
     const details = within(await screen.findByRole('dialog', { name: 'Session details' }))
-    expect(details.getByRole('button', { name: /^Where/ })).toBeInTheDocument()
+    expect(details.getByRole('region', { name: 'Work' })).toBeInTheDocument()
   })
 
   it("shows the blockers and the pull request's stage under the title in Details, 16 px from the sides", () => {
