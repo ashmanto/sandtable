@@ -71,6 +71,7 @@ describe('settings', () => {
     }
     await saveSettings(file, saved)
     expect(await loadSettings(file)).toEqual(saved)
+    expect((await fs.stat(file)).mode & 0o777).toBe(0o600)
   })
 
   it('loads a file from before Keep awake, Notifications, and Remote Control existed', async () => {

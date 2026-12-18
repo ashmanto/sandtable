@@ -15,25 +15,137 @@ import { callHandler, terminalHandlers } from '../ipc'
 import type { Terminals } from '../terminal'
 import { DEVICE_COOKIE, type PhoneAuth } from './auth'
 
-/** Calls that open something on the Mac or set up phone access, so a phone is refused them. */
-export const MAC_ONLY: ReadonlySet<string> = new Set([
-  'projects.pickFolder',
-  'projects.pickEditor',
-  'sessions.openFolder',
-  'app.openNotificationSettings',
-  'phone.newCode',
-  'phone.status',
-  'phone.setOn',
-  'app.setTheme'
-])
-
-/** Calls that would overwrite the desk's last view or sidebar or take its pending open, so a phone's are dropped. */
-export const IGNORED_ON_PHONE: ReadonlySet<string> = new Set([
-  'app.pendingOpen',
-  'app.saveView',
-  'app.setSidebarHidden',
-  'app.setSidebarWidth'
-])
+/** What a phone may do with each call: answer it, refuse it because it opens something on the Mac or sets up phone access, or drop it because it would overwrite the desk's last view or sidebar or take its pending open. */
+const ON_PHONE = {
+  'accounts.add': 'phone',
+  'accounts.folders': 'phone',
+  'accounts.list': 'phone',
+  'accounts.remove': 'phone',
+  'accounts.signedIn': 'phone',
+  'app.awake': 'phone',
+  'app.draft': 'phone',
+  'app.frame': 'phone',
+  'app.keepAwake': 'phone',
+  'app.lastView': 'phone',
+  'app.notifications': 'phone',
+  'app.openNotificationSettings': 'mac',
+  'app.pendingOpen': 'drop',
+  'app.remoteControl': 'phone',
+  'app.saveDraft': 'phone',
+  'app.saveView': 'drop',
+  'app.setKeepAwake': 'phone',
+  'app.setNotifications': 'phone',
+  'app.setRemoteControl': 'phone',
+  'app.setSidebarHidden': 'drop',
+  'app.setSidebarWidth': 'drop',
+  'app.setTheme': 'mac',
+  'app.theme': 'phone',
+  'app.tools': 'phone',
+  'board.get': 'phone',
+  'board.sync': 'phone',
+  'board.watch': 'phone',
+  'phone.devices': 'phone',
+  'phone.newCode': 'mac',
+  'phone.pushKey': 'phone',
+  'phone.removeDevice': 'phone',
+  'phone.setOn': 'mac',
+  'phone.status': 'mac',
+  'phone.subscribe': 'phone',
+  'projects.arrange': 'phone',
+  'projects.autoMerge': 'phone',
+  'projects.boardRepos': 'phone',
+  'projects.groups': 'phone',
+  'projects.jiraAccounts': 'phone',
+  'projects.jiraBoards': 'phone',
+  'projects.jiraProjects': 'phone',
+  'projects.jiraSignIn': 'phone',
+  'projects.linearTeams': 'phone',
+  'projects.linearWorkspaces': 'phone',
+  'projects.list': 'phone',
+  'projects.me': 'phone',
+  'projects.pickEditor': 'mac',
+  'projects.pickFolder': 'mac',
+  'projects.remove': 'phone',
+  'projects.save': 'phone',
+  'projects.setEditor': 'phone',
+  'projects.statusOptions': 'phone',
+  'projects.usage': 'phone',
+  'routines.chat': 'phone',
+  'routines.history': 'phone',
+  'routines.list': 'phone',
+  'routines.remove': 'phone',
+  'routines.save': 'phone',
+  'routines.start': 'phone',
+  'routines.stopChat': 'phone',
+  'sessions.activity': 'phone',
+  'sessions.addCheck': 'phone',
+  'sessions.addFinding': 'phone',
+  'sessions.addThread': 'phone',
+  'sessions.answer': 'phone',
+  'sessions.changes': 'phone',
+  'sessions.clearNeedsYou': 'phone',
+  'sessions.commands': 'phone',
+  'sessions.compact': 'phone',
+  'sessions.create': 'phone',
+  'sessions.end': 'phone',
+  'sessions.endAndRemove': 'phone',
+  'sessions.endUnknown': 'phone',
+  'sessions.findings': 'phone',
+  'sessions.firstMessage': 'phone',
+  'sessions.image': 'phone',
+  'sessions.interrupt': 'phone',
+  'sessions.leftovers': 'phone',
+  'sessions.liveUsage': 'phone',
+  'sessions.openFolder': 'mac',
+  'sessions.prompt': 'phone',
+  'sessions.pullRequests': 'phone',
+  'sessions.raiseCap': 'phone',
+  'sessions.removeFinding': 'phone',
+  'sessions.removeWorktree': 'phone',
+  'sessions.rename': 'phone',
+  'sessions.resume': 'phone',
+  'sessions.review': 'phone',
+  'sessions.send': 'phone',
+  'sessions.sendFindings': 'phone',
+  'sessions.setAutoReview': 'phone',
+  'sessions.setModel': 'phone',
+  'sessions.setRemoteControl': 'phone',
+  'sessions.status': 'phone',
+  'sessions.suggestion': 'phone',
+  'sessions.summarize': 'phone',
+  'sessions.unwatchConversation': 'phone',
+  'sessions.updateFinding': 'phone',
+  'sessions.watchConversation': 'phone',
+  'setup.cancel': 'phone',
+  'setup.hideHint': 'phone',
+  'setup.hint': 'phone',
+  'setup.progress': 'phone',
+  'setup.suggest': 'phone',
+  'terminal.close': 'phone',
+  'terminal.open': 'phone',
+  'terminal.resize': 'phone',
+  'terminal.write': 'phone',
+  'tickets.applyQueuePlan': 'phone',
+  'tickets.applyTriage': 'phone',
+  'tickets.chat': 'phone',
+  'tickets.checkOverlap': 'phone',
+  'tickets.checkReady': 'phone',
+  'tickets.checkStart': 'phone',
+  'tickets.clearChat': 'phone',
+  'tickets.create': 'phone',
+  'tickets.details': 'phone',
+  'tickets.discardDraft': 'phone',
+  'tickets.draftComment': 'phone',
+  'tickets.move': 'phone',
+  'tickets.planQueue': 'phone',
+  'tickets.postComment': 'phone',
+  'tickets.saveDraft': 'phone',
+  'tickets.sendChat': 'phone',
+  'tickets.start': 'phone',
+  'tickets.stopChat': 'phone',
+  'tickets.triage': 'phone',
+  'tickets.usage': 'phone'
+} as const satisfies Record<keyof Handlers, 'phone' | 'mac' | 'drop'>
 
 const DESK_ONLY_PUSHES: ReadonlySet<string> = new Set([
   'app.onFrame',
@@ -171,8 +283,9 @@ export function createPhoneServer(deps: {
   ): Promise<void> => {
     if (!Object.hasOwn(deps.handlers, channel))
       return json(res, 404, { error: `Unknown call ${channel}` })
-    if (MAC_ONLY.has(channel)) return json(res, 400, { error: 'This works only on your Mac.' })
-    if (IGNORED_ON_PHONE.has(channel)) return void res.writeHead(204).end()
+    const policy = ON_PHONE[channel as keyof Handlers]
+    if (policy === 'mac') return json(res, 400, { error: 'This works only on your Mac.' })
+    if (policy === 'drop') return void res.writeHead(204).end()
     if (channel === 'app.frame') return json(res, 200, { value: PHONE_FRAME })
     const header = req.headers['x-sandtable-client']
     const id = typeof header === 'string' ? header : ''
@@ -184,6 +297,8 @@ export function createPhoneServer(deps: {
       if (streamGone()) throw new Error('Open the event stream first.')
       if (channel === 'phone.subscribe')
         return json(res, 200, { value: deps.subscribe(device, args[0]) })
+      if (channel === 'phone.removeDevice' && args[0] !== device)
+        throw new Error('Remove other phones from your Mac.')
       const handlers = clients.get(id)?.handlers ?? deps.handlers
       const value = await callHandler(
         { handlers, waiting: deps.waiting },
@@ -191,6 +306,8 @@ export function createPhoneServer(deps: {
         args,
         deps.ready
       )
+      if (channel === 'phone.devices')
+        return json(res, 200, { value: (value as { id: string }[]).filter((d) => d.id === device) })
       json(res, 200, { value })
     } catch (err) {
       json(res, 400, { error: (err as Error).message })

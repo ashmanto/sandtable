@@ -1674,8 +1674,9 @@ refusal, a notification title, or a format example.
 - When it's ready, Settings shows the address with **Copy**. **Pair a phone** shows a 6-digit
   one-time code that expires after 10 minutes and stops working after 5 wrong tries; the phone
   asks for it once, and the code goes away when a phone pairs or it expires.
-- Settings lists each paired phone with when it was last seen. **Remove** unpairs it at once, from
-  the Mac or from a phone, and that phone asks for a new code.
+- Settings lists each paired phone with when it was last seen; on a phone it lists only that
+  phone. **Remove** unpairs it at once, and that phone asks for a new code. A phone can remove only
+  itself; removing another answers "Remove other phones from your Mac."
 - A paired phone gets the same app as the Mac window, live, and a composer draft typed on one
   shows on the others. Calls that need the Mac, such as choosing a folder or turning phone access
   on, answer "This works only on your Mac." A phone keeps its own last view and doesn't change the

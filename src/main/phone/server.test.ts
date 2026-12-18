@@ -187,6 +187,28 @@ describe('createPhoneServer', () => {
     expect(pickFolder).not.toHaveBeenCalled()
   })
 
+  it('lists only the calling phone and lets it remove only itself', async () => {
+    const remove = vi.fn()
+    const { call } = await start({
+      handlers: {
+        'phone.devices': () => [
+          { id: 'd', name: 'iPhone', pairedAt: '' },
+          { id: 'd2', name: 'iPad', pairedAt: '' }
+        ],
+        'phone.removeDevice': remove
+      }
+    })
+    expect(await (await call('phone.devices', [])).json()).toEqual({
+      value: [{ id: 'd', name: 'iPhone', pairedAt: '' }]
+    })
+    const other = await call('phone.removeDevice', ['d2'])
+    expect(other.status).toBe(400)
+    expect(await other.json()).toEqual({ error: 'Remove other phones from your Mac.' })
+    expect(remove).not.toHaveBeenCalled()
+    expect((await call('phone.removeDevice', ['d'])).status).toBe(200)
+    expect(remove).toHaveBeenCalledWith('d')
+  })
+
   it.each(['phone.status', 'phone.setOn', 'app.setTheme'])(
     'refuses %s, which only the Mac may use',
     async (channel) => {

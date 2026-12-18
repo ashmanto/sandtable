@@ -102,7 +102,7 @@ export async function pickerStart(last: string | undefined, home: string): Promi
 
 /** Saves the settings to `file`. */
 export const saveSettings = (file: string, settings: AppSettings): Promise<void> =>
-  writeAtomic(file, JSON.stringify(settings))
+  writeAtomic(file, JSON.stringify(settings), 0o600)
 
 /** The options for the next **Needs you** notification, or `null` to skip it. */
 export const notificationOptions = (
