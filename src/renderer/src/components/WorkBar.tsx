@@ -172,7 +172,7 @@ export function WorkBar({
                   entry.kind === 'tool' &&
                   entry.output === null
                 return (
-                  <Tooltip key={at}>
+                  <Tooltip key={at} disableHoverableContent>
                     <TooltipTrigger asChild>
                       <span
                         data-mark={kind}
