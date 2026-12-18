@@ -498,9 +498,9 @@ them through Tailwind classes and never name a raw color.
   border, or rounded corners, padded in from the safe areas on every side, and no header leaves
   room for window controls.
 - The sidebar leaves the layout. Every view's header starts with a ghost 44 px **Show sidebar**
-  button with a `Menu` icon, 4 px from the screen's edge, its tooltip without a shortcut, then the
-  total "3 need you" (or "1 needs you") in `amber` on `amber-soft` after its `CircleAlert` icon
-  when any session needs you, then the `line` rule. **Go back** and **Go forward** stay in the
+  button with a 20 px `Menu` icon, 4 px from the screen's edge, its tooltip without a shortcut,
+  then the total "3 need you" (or "1 needs you") in `amber` on `amber-soft` after its
+  `CircleAlert` icon when any session needs you, then the `line` rule. **Go back** and **Go forward** stay in the
   sidebar's strip.
 - **Show sidebar** opens the sidebar as a 300 px drawer from the left edge, on `window` with
   `shadow-lg`, over the `scrim`. It slides in over 350 ms on `ease-drawer` and out over 150 ms,
@@ -548,7 +548,9 @@ them through Tailwind classes and never name a raw color.
   The terminal drawer covers the conversation above the composer, the full width, with no corners
   or shadow, sliding up from the composer's top edge, and the terminal fits its rows to it.
 - On a phone, a dialog fills the screen on `popover` with no corners or ring, padded in from the
-  safe areas, and its **Close** is 44 px, 4 px in from the top and right safe areas. In the New
+  safe areas, and its **Close** is 44 px, 4 px in from the top and right safe areas. A row that
+  can't wrap is cut off at the dialog's width, so a dialog never scrolls sideways. Every 44 px
+  icon button on a phone, in a header or a dialog, shows a 20 px icon. In the New
   session dialog and the routine editor, **Model** and **Effort** scroll sideways when they're
   wider than the screen, and the routine editor stacks its form above **Build with Claude**, each
   the full width.
@@ -2283,6 +2285,15 @@ them through Tailwind classes and never name a raw color.
   throughput row shown has such an estimate, "\* Leaves out tokens from a model with no price." in
   11 px `fg-3` follows **Throughput**.
 - A selected project that no longer exists falls back to **All projects**.
+- On a phone, Usage opens on the left pane's list alone, the full width, each row at least 44 px
+  tall, padded 12 px across and 10 px down, with a 16 px `fg-4` `ChevronRight` after the tokens
+  and no selected look. The list keeps its scroll while hidden. A tap opens that
+  entry's right pane in its place, sliding in from the right over 350 ms on `ease-drawer` (at once
+  under reduced motion), padded 16 px, with the entry's name as the header title in place of
+  **Usage** and no name heading. **Back** returns to the list, and from the list leaves Usage. A
+  **By week** row stacks: the label, tokens, and estimate, then the bar the full width, then
+  "Claude worked 2h" in 11 px `fg-3`. In **Throughput**, **Start to merge** takes the last row, the
+  full width.
 
 ## Add project
 

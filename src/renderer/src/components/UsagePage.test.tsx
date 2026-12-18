@@ -2,8 +2,14 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MergedTicket, ModelUsage, UsageByWeek, WeekUsage } from '../../../shared/types'
-import { fakeSandtable, project } from '../test/fixtures'
+import { fakeSandtable, onPhone, project } from '../test/fixtures'
 import { UsagePage } from './UsagePage'
+
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
 
 const opus = (input: number, price: number | null = input / 100): ModelUsage => ({
   model: 'claude-opus-5-5',
@@ -76,7 +82,11 @@ describe('UsagePage', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(2026, 9, 28, 12))
   })
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    web.on = false
+    vi.unstubAllGlobals()
+  })
 
   it('lists projects largest first with their share and estimate', async () => {
     show(usage)
@@ -269,5 +279,56 @@ describe('UsagePage', () => {
       'aria-current',
       'true'
     )
+  })
+
+  describe('on a phone', () => {
+    beforeEach(() => {
+      onPhone()
+      web.on = true
+    })
+
+    it('opens on the project list, full width, with no entry shown', async () => {
+      show(usage)
+      const list = await screen.findByRole('list', { name: 'Projects' })
+      expect(list).not.toHaveClass('w-65')
+      expect(screen.getByRole('heading', { level: 1, name: 'Usage' })).toBeInTheDocument()
+      expect(screen.queryByRole('list', { name: 'By week' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /^All projects/ })).not.toHaveAttribute(
+        'aria-current'
+      )
+    })
+
+    it("opens a project's detail under its name, and Back returns to the list", async () => {
+      const back = vi.fn()
+      const api = fakeSandtable()
+      vi.mocked(api.projects.usage).mockResolvedValue(usage)
+      render(<UsagePage projects={projects} onBack={back} />)
+      await userEvent.click(await screen.findByRole('button', { name: /^Other/ }))
+      expect(screen.getByRole('heading', { level: 1, name: 'Other' })).toBeInTheDocument()
+      expect(screen.queryByRole('list', { name: 'Projects' })).not.toBeInTheDocument()
+      expect(
+        within(screen.getByRole('list', { name: 'By week' }))
+          .getAllByRole('listitem')
+          .map((w) => w.textContent)
+      ).toEqual([
+        'This week100 tokens$1.00 API estimate',
+        'Jan 5 – Jan 11200 tokens$2.00 API estimate'
+      ])
+
+      await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+      expect(back).not.toHaveBeenCalled()
+      expect(screen.getByRole('heading', { level: 1, name: 'Usage' })).toBeInTheDocument()
+      expect(screen.getByRole('list', { name: 'Projects' })).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+      expect(back).toHaveBeenCalledOnce()
+    })
+
+    it("shows a week's working time on its own line", async () => {
+      show(one([{ week: thisWeek, usage: [opus(100)], workMs: 7_200_000 }]))
+      await userEvent.click(await screen.findByRole('button', { name: /^All projects/ }))
+      const week = within(screen.getByRole('list', { name: 'By week' })).getByRole('listitem')
+      expect(week).toHaveTextContent('This week100 tokens$1.00 API estimateClaude worked 2h2 hours')
+    })
   })
 })
