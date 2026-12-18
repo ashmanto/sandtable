@@ -84,6 +84,8 @@ beforeEach(() => {
   api = fakeSandtable()
 })
 
+afterEach(() => vi.restoreAllMocks())
+
 describe('SessionConversation', () => {
   describe('in the Terminal view', () => {
     beforeEach(() => localStorage.setItem('sessionView', '"terminal"'))
@@ -181,6 +183,21 @@ describe('SessionConversation', () => {
     expect(screen.getByText('Done')).toBeVisible()
     expect(screen.getAllByText('Claude')).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /a\.ts/ })).not.toBeInTheDocument()
+  })
+
+  it('shows a reply with no tool call as its messages under one label, with no bar', async () => {
+    loaded([
+      { kind: 'user', text: 'Go' },
+      { kind: 'assistant', text: 'Looking **now**\n\nsecond paragraph' },
+      { kind: 'assistant', text: 'Done' }
+    ])
+    show(idle)
+    expect(await screen.findByText('now')).toBeVisible()
+    expect(screen.getByText('now').tagName).toBe('STRONG')
+    expect(screen.getByText('second paragraph')).toBeVisible()
+    expect(screen.getByText('Done')).toBeVisible()
+    expect(screen.getAllByText('Claude')).toHaveLength(1)
+    expect(screen.getByText('now').closest('button')).toBeNull()
   })
 
   const noted: ConversationEntry[] = [
@@ -524,7 +541,6 @@ describe('SessionConversation', () => {
     const lower = vi.spyOn(String.prototype, 'toLowerCase')
     await userEvent.type(box(), 'abc')
     const lowered = lower.mock.contexts.some((c) => String(c).includes('HUGE_OUTPUT'))
-    lower.mockRestore()
     expect(lowered).toBe(false)
   })
 
@@ -536,7 +552,6 @@ describe('SessionConversation', () => {
     const lower = vi.spyOn(String.prototype, 'toLowerCase')
     await userEvent.type(box(), 'abc')
     const lowered = lower.mock.contexts.some((c) => String(c).includes('HUGE_OUTPUT'))
-    lower.mockRestore()
     expect(rowsOf).not.toHaveBeenCalled()
     expect(lowered).toBe(false)
   })
