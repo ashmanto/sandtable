@@ -1856,6 +1856,29 @@ describe('SessionConversation commands and suggestion', () => {
     expect(box()).toHaveAttribute('placeholder', 'run the tests')
   })
 
+  it('offers Use in the box on a phone instead of the pill, and leaves the Send row alone', async () => {
+    onPhone()
+    web.on = true
+    try {
+      vi.mocked(api.sessions.suggestion).mockResolvedValue('run the tests')
+      show(idle)
+      const use = await screen.findByRole('button', { name: 'Use suggestion' })
+      expect(screen.queryByText('Suggested · Tab')).toBeNull()
+      expect(box()).toHaveAccessibleDescription('Suggestion: run the tests.')
+      expect(use).toHaveClass('absolute')
+      expect(box()).toHaveClass('pr-20')
+      const row = screen.getByRole('button', { name: 'Send' }).parentElement!
+      expect(row).not.toContainElement(use)
+      await userEvent.click(use)
+      expect(box()).toHaveValue('run the tests')
+      expect(screen.queryByRole('button', { name: 'Use suggestion' })).toBeNull()
+      expect(box()).not.toHaveClass('pr-20')
+    } finally {
+      web.on = false
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('leaves Shift+Tab to move the focus, with a suggestion shown', async () => {
     vi.mocked(api.sessions.suggestion).mockResolvedValue('run the tests')
     show(idle)

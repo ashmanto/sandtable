@@ -840,6 +840,7 @@ export function SessionConversation({
                   onKey={onKey}
                   box={{
                     role: 'combobox',
+                    className: cn(phone && suggestion && 'pr-20'),
                     'aria-describedby': suggestion ? hintId : undefined,
                     'aria-expanded': palette && !!matches?.length,
                     'aria-autocomplete': 'list',
@@ -848,7 +849,7 @@ export function SessionConversation({
                       palette && matches?.length ? optionId(paletteId, at) : undefined
                   }}
                   overlay={
-                    palette && (
+                    palette ? (
                       <CommandPalette
                         id={paletteId}
                         query={slash}
@@ -858,6 +859,19 @@ export function SessionConversation({
                         onHover={setPicked}
                         onPick={fill}
                       />
+                    ) : (
+                      phone &&
+                      suggestion && (
+                        <Button
+                          variant="outline"
+                          size="lg"
+                          aria-label="Use suggestion"
+                          className="absolute top-1.5 right-1.5"
+                          onClick={() => setText(suggestion)}
+                        >
+                          Use
+                        </Button>
+                      )
                     )
                   }
                   onSend={send}
@@ -909,7 +923,7 @@ export function SessionConversation({
                     permissionMode={conversation.facts.permissionMode}
                     phone={phone}
                   />
-                  {suggestion && (
+                  {suggestion && !phone && (
                     <span
                       aria-hidden
                       className="inline-flex h-4.5 items-center rounded-full bg-neutral-soft px-1.75 text-xs text-fg-3"
@@ -918,7 +932,8 @@ export function SessionConversation({
                     </span>
                   )}
                   <p id={hintId} aria-live="polite" className="sr-only">
-                    {suggestion && `Suggestion: ${suggestion}. Press Tab to use it.`}
+                    {suggestion &&
+                      `Suggestion: ${suggestion}.${phone ? '' : ' Press Tab to use it.'}`}
                   </p>
                 </Composer>
               ) : (

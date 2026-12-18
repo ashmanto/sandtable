@@ -1454,7 +1454,10 @@ them through Tailwind classes and never name a raw color.
     readers hear "Suggestion: <text>. Press Tab to use it." as the field's description and, when it
     arrives, as a polite announcement. Tab or
     Right fills the field with it, with the caret at the end, and Shift+Tab moves the focus; Sandtable never types it into the
-    session. It goes as soon as Claude works or asks or you send, isn't read while a message you sent is
+    session. On a phone, the pill gives way to an outline 36 px **Use** button, named "Use
+    suggestion", 6 px inside the box's top-right corner, with the field's text kept 80 px clear of
+    it; a tap fills the field the same way, and the row with **Send** never changes. The
+    description leaves out "Press Tab to use it." It goes as soon as Claude works or asks or you send, isn't read while a message you sent is
     still being typed, and comes back when you empty
     the field while Claude Code still suggests it.
   - **Send** empties the field and puts the message in a tray over it at once, the **Tray**
