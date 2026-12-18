@@ -4,6 +4,7 @@ import { stepText } from '@/lib/activity'
 import { noteLine, type Reply, type WorkEntry, workSummary } from '@/lib/replies'
 import { cn, plural } from '@/lib/utils'
 import type { ConversationEntry } from '../../../shared/types'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Spinner } from './StepFlow'
 import { Md } from './TabContent'
 
@@ -171,20 +172,23 @@ export function WorkBar({
                   entry.kind === 'tool' &&
                   entry.output === null
                 return (
-                  <span
-                    key={at}
-                    data-mark={kind}
-                    title={
-                      entry.kind === 'tool'
+                  <Tooltip key={at}>
+                    <TooltipTrigger asChild>
+                      <span
+                        data-mark={kind}
+                        className={cn(
+                          'origin-bottom',
+                          looks[kind],
+                          running ? (fresh ? 'mark-live' : 'soft-pulse') : fresh && 'mark-in'
+                        )}
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {entry.kind === 'tool'
                         ? `${entry.name}: ${entry.summary}${entry.error ? ' (failed)' : ''}`
-                        : noteLine(entry.text)
-                    }
-                    className={cn(
-                      'origin-bottom',
-                      looks[kind],
-                      running ? (fresh ? 'mark-live' : 'soft-pulse') : fresh && 'mark-in'
-                    )}
-                  />
+                        : `Message: ${noteLine(entry.text)}`}
+                    </TooltipContent>
+                  </Tooltip>
                 )
               })}
             </span>

@@ -1300,8 +1300,8 @@ them through Tailwind classes and never name a raw color.
     order, bottom-aligned 2 px apart: a call is 5 × 12 px with 2 px corners, `accent-bright` for
     Read, `added` for Edit, Write, MultiEdit, and NotebookEdit, `fg-3` for Grep and Glob, `fg-4` for
     Bash, and `line-2` for any other tool; a failed call is 16 px tall in `danger`; a message is a
-    2 × 16 px `fg-2` line. Each mark names itself on hover, such as "Bash: npm test", with " (failed)"
-    for a failed call, or the message's first line. When the strip overflows it keeps the newest marks
+    2 × 16 px `fg-2` line. Each mark names itself in a tooltip on hover, such as "Bash: npm test", with
+    " (failed)" for a failed call, or "Message: " and the message's first line. When the strip overflows it keeps the newest marks
     and clips the oldest at its left. Then "N failed" in `danger`, when a call failed, "N calls" in
     tabular `fg-3`, and the chevron. Under the header, a caption in 11 px `fg-3` on one line,
     truncated: the live step, such as "Running npm test", while Claude works on the newest reply

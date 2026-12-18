@@ -321,9 +321,15 @@ describe('SessionConversation', () => {
       'search',
       'other'
     ])
-    expect(marks[0]).toHaveAttribute('title', 'Read: a.ts')
-    expect(marks[1]).toHaveAttribute('title', 'Plan: fix it')
-    expect(marks[2]).toHaveAttribute('title', 'Bash: npm test (failed)')
+    for (const [i, tip] of [
+      [0, 'Read: a.ts'],
+      [1, 'Message: Plan: fix it'],
+      [2, 'Bash: npm test (failed)']
+    ] as const) {
+      expect(marks[i]).not.toHaveAttribute('title')
+      await userEvent.hover(marks[i])
+      await vi.waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent(tip))
+    }
     expect(bar.querySelector('[data-strip]')).toHaveAttribute('aria-hidden', 'true')
     expect(bar).toHaveTextContent('5 calls')
     expect(bar).toHaveTextContent('1 failed')
