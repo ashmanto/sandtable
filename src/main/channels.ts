@@ -94,6 +94,7 @@ export const ORCHESTRATOR_CHANNELS = {
   'sessions.answer': 'answer',
   'sessions.end': 'end',
   'sessions.setRemoteControl': 'setRemoteControl',
+  'sessions.setModel': 'setModel',
   'sessions.clearNeedsYou': 'clearNeedsYou',
   'sessions.leftovers': 'leftovers',
   'sessions.endUnknown': 'endUnknown',

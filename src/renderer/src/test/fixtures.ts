@@ -257,6 +257,7 @@ export function fakeSandtable(): SandtableApi {
       summarize: vi.fn(async () => {}),
       end: vi.fn(async () => {}),
       setRemoteControl: vi.fn(async () => {}),
+      setModel: vi.fn(async () => {}),
       send: vi.fn<SandtableApi['sessions']['send']>(async (_id, text) => text),
       image: vi.fn(async () => 'data:image/png;base64,cG5n'),
       interrupt: vi.fn(async () => {}),

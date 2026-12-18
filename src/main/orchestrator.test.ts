@@ -5262,6 +5262,79 @@ describe('Remote Control', () => {
     expect(t.saved().sessions[0].remoteControl).toBe(false)
   })
 
+  const needsYou = async (over: Partial<SessionRecord> = {}): Promise<ReturnType<typeof setup>> => {
+    const t = setup({
+      sessions: [session({ state: 'needsYou', worktrees: [tempWorktree()], ...over })]
+    })
+    t.live.add('st-p1-octo-shop-147')
+    t.lastState.set('/data/events/s1.jsonl', 'needsYou')
+    await t.orch.reconnect()
+    return t
+  }
+
+  it('restarts a session that needs you on another model in the same conversation', async () => {
+    const t = await needsYou({ effort: 'high' })
+    await t.orch.setModel('s1', { model: 'opus' })
+    expect(t.deps.tmux.killTmux.mock.invocationCallOrder[0]).toBeLessThan(
+      t.deps.tmux.startTmux.mock.invocationCallOrder[0]
+    )
+    const cmd = t.deps.tmux.startTmux.mock.calls[0][2]
+    expect(cmd[cmd.indexOf('--resume') + 1]).toBe('s1')
+    expect(cmd[cmd.indexOf('--model') + 1]).toBe('opus')
+    expect(cmd[cmd.indexOf('--effort') + 1]).toBe('high')
+    await settle()
+    expect(t.saved().sessions[0]).toMatchObject({ model: 'opus', effort: 'high' })
+  })
+
+  it('restarts on another effort and keeps the saved model', async () => {
+    const t = await needsYou({ model: 'sonnet', effort: 'high' })
+    await t.orch.setModel('s1', { effort: 'max' })
+    const cmd = t.deps.tmux.startTmux.mock.calls[0][2]
+    expect(cmd[cmd.indexOf('--model') + 1]).toBe('sonnet')
+    expect(cmd[cmd.indexOf('--effort') + 1]).toBe('max')
+    await settle()
+    expect(t.saved().sessions[0]).toMatchObject({ model: 'sonnet', effort: 'max' })
+  })
+
+  it('does nothing when the choice is already the session’s', async () => {
+    const t = await needsYou({ model: 'opus', effort: 'high' })
+    await t.orch.setModel('s1', { model: 'opus' })
+    await t.orch.setModel('s1', { effort: 'high' })
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.deps.tmux.startTmux).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['running', 'Wait until Claude stops working.'],
+    ['asking', 'Claude is asking you something. Answer it in the terminal first.']
+  ])('refuses another model while the session is %s', async (kind, message) => {
+    const t = await needsYou()
+    if (kind === 'running') t.emit('s1', 'running')
+    else t.emit('s1', 'needsYou', true)
+    await expect(t.orch.setModel('s1', { model: 'opus' })).rejects.toThrow(message)
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+    expect(t.orch.session('s1')?.model).toBeUndefined()
+  })
+
+  it('keeps the old model and effort when the session won’t end', async () => {
+    const t = await needsYou({ model: 'sonnet', effort: 'high' })
+    t.deps.tmux.killTmux.mockResolvedValue(undefined)
+    await expect(t.orch.setModel('s1', { model: 'opus', effort: 'max' })).rejects.toThrow(
+      "Couldn't end the session"
+    )
+    expect(t.orch.session('s1')).toMatchObject({ model: 'sonnet', effort: 'high' })
+    expect(t.deps.tmux.startTmux).not.toHaveBeenCalled()
+  })
+
+  it('refuses a model or effort it does not know', async () => {
+    const t = await needsYou()
+    await expect(t.orch.setModel('s1', { model: 'gpt' as Model })).rejects.toThrow('Not a model')
+    await expect(t.orch.setModel('s1', { effort: 'huge' as Effort })).rejects.toThrow(
+      'Not an effort'
+    )
+    expect(t.deps.tmux.killTmux).not.toHaveBeenCalled()
+  })
+
   const live = async (state: SessionState): Promise<ReturnType<typeof setup>> => {
     const t = setup({ sessions: [session({ state, worktrees: [tempWorktree()] })] })
     t.live.add('st-p1-octo-shop-147')

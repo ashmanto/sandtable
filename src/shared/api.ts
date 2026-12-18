@@ -269,6 +269,8 @@ export type SandtableApi = {
     answer(sessionId: string, shown: SessionPrompt, answer: PromptAnswer): Promise<void>
     end(sessionId: string): Promise<void>
     setRemoteControl(sessionId: string, on: boolean): Promise<void>
+    /** Restarts the live session in the same conversation on another model or effort, and saves it for **Resume**. */
+    setModel(sessionId: string, choice: { model?: Model; effort?: Effort }): Promise<void>
     clearNeedsYou(sessionId: string): Promise<void>
     leftovers(): Promise<Leftover[]>
     endUnknown(tmuxName: string): Promise<void>

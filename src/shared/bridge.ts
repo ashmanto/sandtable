@@ -106,6 +106,7 @@ export function buildApi(t: Transport): SandtableApi {
       summarize: invoke('sessions.summarize'),
       end: invoke('sessions.end'),
       setRemoteControl: invoke('sessions.setRemoteControl'),
+      setModel: invoke('sessions.setModel'),
       send: invoke('sessions.send'),
       image: invoke('sessions.image'),
       interrupt: invoke('sessions.interrupt'),

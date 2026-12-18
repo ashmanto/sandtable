@@ -80,6 +80,7 @@ const keys = {
     'summarize',
     'end',
     'setRemoteControl',
+    'setModel',
     'send',
     'image',
     'interrupt',

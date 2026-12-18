@@ -1272,7 +1272,10 @@ refusal, a notification title, or a format example.
   model and is the choice for a routine saved without one. Each run starts on the routine's model.
 - A ticket's card and the **Sessions** strip card show the model before the state chip, and nothing
   for **Account default**.
-- The side panel's **Model** row names the model until Claude Code reports the model it runs.
+- The composer's model chip names the model until Claude Code reports the model it runs.
+- On a live session, the composer's model chip switches the model. Sandtable restarts Claude Code
+  in the same conversation on it, never while Claude works or asks you something, and saves it for
+  **Resume**. It doesn't change your Claude Code defaults.
 - Token use on the ticket and the **Usage** page counts each message under the model it ran on.
 - Sandtable's own `claude -p` runs, such as the chat, the summary, the review, and the triage,
   overlap, and readiness checks, keep the account's default model.
@@ -1289,7 +1292,10 @@ refusal, a notification title, or a format example.
   same effort.
 - A routine's editor has the same **Effort** choices after **Project**, which follows the project's
   effort at each run and is the choice for a routine saved without one.
-- The side panel's **Model** row shows the effort Claude Code reports, such as "high effort".
+- The composer's model chip shows the effort Claude Code reports.
+- On a live session, the composer's model chip switches the effort. Sandtable restarts Claude Code
+  in the same conversation at it, never while Claude works or asks you something, and saves it for
+  **Resume**. It doesn't change your Claude Code defaults.
 - Sandtable's own `claude -p` runs keep the account's default effort.
 
 ### Token cap

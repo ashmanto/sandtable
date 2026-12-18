@@ -14,6 +14,7 @@ import type {
   Chat,
   ConversationChunk,
   ConversationEntry,
+  Effort,
   Finding,
   ComposerDraft,
   PullRequestState,
@@ -21,6 +22,7 @@ import type {
   LastView,
   LinearTeam,
   LinearWorkspace,
+  Model,
   ModelUsage,
   Overlap,
   Project,
@@ -2012,6 +2014,32 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         throw err
       })
       s.remoteControl = on
+      await relaunch(s, dir)
+    },
+
+    async setModel(sessionId: string, choice: { model?: Model; effort?: Effort }): Promise<void> {
+      const s = sessionById(sessionId)
+      assertModel(choice.model)
+      assertEffort(choice.effort)
+      const model = choice.model ?? s.model
+      const effort = choice.effort ?? s.effort
+      if (model === s.model && effort === s.effort) return
+      const assertFree = (): void => {
+        if (resuming.has(s.id)) throw new Error('Session is already resuming')
+        if (sending.has(s.id)) throw new Error('Already sending')
+      }
+      assertFree()
+      await assertSendable(s)
+      if (s.state === 'running') throw new Error('Wait until Claude stops working.')
+      assertFree()
+      const dir = folderOf(s)
+      resuming.add(s.id)
+      await end(sessionId).catch((err) => {
+        resuming.delete(s.id)
+        throw err
+      })
+      s.model = model
+      s.effort = effort
       await relaunch(s, dir)
     },
 
