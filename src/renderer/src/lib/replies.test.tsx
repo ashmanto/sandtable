@@ -62,7 +62,27 @@ describe('rowsOf', () => {
 
   it('ignores a split at the first entry of a reply', () => {
     const entries = [you('go'), tool('Bash'), note('a')]
-    expect(rowsOf(entries, [1], true)).toHaveLength(2)
+    expect(rowsOf(entries, [1], true)).toEqual([
+      { at: 0, entry: entries[0] },
+      {
+        at: 1,
+        reply: { work: [{ at: 1, entry: entries[1] }], answer: { at: 2, entry: entries[2] } }
+      }
+    ])
+  })
+
+  it.each([true, false])('has no rows for no entries (ended %s)', (ended) => {
+    expect(rowsOf([], [], ended)).toEqual([])
+  })
+
+  it('keeps consecutive non-reply entries in rows of their own', () => {
+    const entries: ConversationEntry[] = [
+      you('a'),
+      { kind: 'compact', at: '2026-12-18T00:00:00Z', trigger: 'auto' },
+      { kind: 'command', name: '/cost', args: '', output: null },
+      you('b')
+    ]
+    expect(rowsOf(entries, [], false)).toEqual(entries.map((entry, at) => ({ at, entry })))
   })
 
   it('gives user, stopped, compact, and command entries their own rows', () => {
@@ -109,11 +129,11 @@ describe('workSummary', () => {
   })
 
   it.each([
-    [[tool('Glob'), tool('Grep')], 'Searched 2 times'],
-    [[tool('Bash')], 'Ran 1 command'],
-    [[tool('Task'), tool('WebFetch')], 'Used 2 other tools'],
-    [[tool('Read', 'a.ts')], 'Read 1 file']
-  ])('summarizes %j', (tools, summary) => {
+    { name: 'searches', tools: [tool('Glob'), tool('Grep')], summary: 'Searched 2 times' },
+    { name: 'one command', tools: [tool('Bash')], summary: 'Ran 1 command' },
+    { name: 'other tools', tools: [tool('Task'), tool('WebFetch')], summary: 'Used 2 other tools' },
+    { name: 'one read', tools: [tool('Read', 'a.ts')], summary: 'Read 1 file' }
+  ])('summarizes $name', ({ tools, summary }) => {
     expect(workSummary(tools)).toBe(summary)
   })
 })
@@ -125,7 +145,9 @@ describe('noteLine', () => {
     ['- first\n- second', 'first second'],
     ['> quoted', 'quoted'],
     ['1. one\n2. _two_ in rows_of', 'one two in rows_of'],
-    ['\n  \nAfter a blank line\n\nMore', 'After a blank line']
+    ['\n  \nAfter a blank line\n\nMore', 'After a blank line'],
+    ['See [the docs](https://example.com/a_b) first', 'See the docs first'],
+    ['So 2 * 3 is *six*', 'So 2 * 3 is six']
   ])('takes the first paragraph of %j as plain text', (text, line) => {
     expect(noteLine(text)).toBe(line)
   })

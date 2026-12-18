@@ -3,9 +3,11 @@ import { plural } from '@/lib/utils'
 
 type Tool = Extract<ConversationEntry, { kind: 'tool' }>
 type Note = Extract<ConversationEntry, { kind: 'assistant' }>
+/** A note or tool call in a reply's work. */
+export type WorkEntry = Tool | Note
 /** One Claude reply: its work (notes and tool calls, in order) and its answer, if it ended on one. */
 export type Reply = {
-  work: { at: number; entry: Tool | Note }[]
+  work: { at: number; entry: WorkEntry }[]
   answer: { at: number; entry: Note } | null
 }
 /** A conversation row: a reply, or any other entry. */
@@ -63,7 +65,8 @@ export function noteLine(text: string): string {
     .split('\n')
     .map((line) => line.replace(/^\s*(?:(?:#+|[-*+]|\d+\.)\s+|>\s*)*/, ''))
     .join(' ')
-    .replace(/[*`]|(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/`|(?<!\s)\*|\*(?!\s)|(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])/g, '')
     .replace(/\s+/g, ' ')
     .trim()
 }
