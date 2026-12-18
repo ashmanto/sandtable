@@ -734,8 +734,8 @@ refusal, a notification title, or a format example.
 - After `/clear`, the conversations before and after it show as one list with a "/clear" message
   from you between them.
 - While Claude works, the last line shows Claude's latest step, with the time since your prompt and
-  **Stop**; during a compaction it says "Compacting the conversation…", with the time since it
-  started and **Stop**.
+  **Stop**; once the reply has a tool call, its bar shows the step instead. During a compaction
+  it says "Compacting the conversation…", with the time since it started and **Stop**.
 - **Stop** presses Esc in the session to interrupt the turn and sets the session to **Needs you**.
 - The conversation stays at its end as it grows until you scroll up; then **Scroll to end** brings
   you back, and the conversation follows again.

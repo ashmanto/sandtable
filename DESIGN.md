@@ -186,7 +186,9 @@ them through Tailwind classes and never name a raw color.
   icon of Claude's latest step in `fg-3`, or `Sparkles` before the first step. The text is that
   step's words, the verb and its target in monospace, cut with an ellipsis and in full on hover,
   or the line's own words, such as "Claude is working…", before the first step. In the session
-  conversation, a step from before your latest prompt doesn't count. Only the latest
+  conversation, a step from before your latest prompt doesn't count, and while the newest reply
+  has a work bar, the line hides its key and step, which the bar's caption carries, and keeps its
+  time and **Stop**; before the first call and while compacting it shows in full. Only the latest
   step shows; a new step replaces it. A shimmer, a band of `fg` across the `fg-3` text, sweeps
   left every 2.4 s. When the step's tool changes, the key flips in from 90° on its horizontal axis
   over 200 ms with `ease-out-cubic`, and between steps it tilts gently every 2.4 s; a new step's
@@ -1062,8 +1064,8 @@ them through Tailwind classes and never name a raw color.
   session's too, as **Conversation** still shows its panel; the session view, which shows no panel
   for a removed session, has no button for it either. The session's
   model and effort are in the composer, and its live tokens, latest step, branch, and
-  **Sandboxed** are in the panel; the latest step
-  also shows as the working line at the end of the conversation. The ticket's actions aren't in the header; they sit under the
+  **Sandboxed** are in the panel; the latest step also shows at the end of the conversation, in
+  the working line or the work bar's caption. The ticket's actions aren't in the header; they sit under the
   title at the top of **Details**, next to the text they act on.
 - One line under the header shows errors and results: "Worktree removed", "Session ended and
   worktree removed", "Session ended. Kept the worktree: <reason>", or "Couldn't remove the
@@ -1319,7 +1321,9 @@ them through Tailwind classes and never name a raw color.
     **Find in conversation** when there's no composer to type in.
   - While the session is **Running** and Claude isn't asking you something, the list ends with
     the working line (see Motion), reading "Claude is working…" before Claude's first step and announced as a status, then the time
-    since your prompt, as the activity strip shows it, and a ghost xs **Stop**. **Stop** sends Esc
+    since your prompt, as the activity strip shows it, and a ghost xs **Stop**. While the newest
+    reply has a work bar, the key and step are hidden, since the bar's caption carries them, and
+    only the time and **Stop** show; the status stays for screen readers. **Stop** sends Esc
     to the session, which interrupts Claude's turn; it's disabled after a click until the session
     leaves **Running**, or for 3 s. It's refused while Claude asks you something and while the
     session starts, as every send is, and while a message is being typed into the session. Once

@@ -569,6 +569,18 @@ describe('SessionConversation', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Your messages' }))
       expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Go', 'Again'])
     })
+
+    it('shows the working line when a review round starts a reply with no call yet', async () => {
+      loaded([
+        { kind: 'user', text: 'Go' },
+        tool('Bash', 'npm test'),
+        { kind: 'assistant', text: 'Fixing' }
+      ])
+      show({ ...idle, state: 'running', reviewRounds: [round({ at: 2, round: 1 })] })
+      const status = await screen.findByRole('status')
+      expect(status).toHaveTextContent('Claude is working…')
+      expect(status.closest('.sr-only')).toBeNull()
+    })
   })
 
   it('puts the session chips after Terminal in the composer, and the compact line above it', async () => {
@@ -1164,6 +1176,34 @@ describe('SessionConversation', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Claude is working…')
     expect(screen.getByRole('status')).not.toHaveClass('sr-only')
     expect(screen.queryByTitle('Running npm test')).not.toBeInTheDocument()
+  })
+
+  it('leaves the live step to the bar while the newest reply has one', async () => {
+    vi.mocked(api.sessions.activity).mockResolvedValue({
+      steps: [{ tool: 'Bash', target: 'npm test', at: null }],
+      since: null
+    })
+    loaded([{ kind: 'user', text: 'Go' }, tool('Bash', 'npm test', null)])
+    show({ ...idle, state: 'running' })
+    expect((await screen.findByTitle('Running npm test')).closest('.sr-only')).not.toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Claude is working…')
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeVisible()
+  })
+
+  it('shows the working line before the first call', async () => {
+    loaded([{ kind: 'user', text: 'Go' }])
+    show({ ...idle, state: 'running' })
+    const status = await screen.findByRole('status')
+    expect(status).toHaveTextContent('Claude is working…')
+    expect(status.closest('.sr-only')).toBeNull()
+  })
+
+  it('shows the compacting line in full under a bar', async () => {
+    loaded(noted)
+    show(session('T1', { id: 's1', state: 'running', compacting: '2026-12-18T10:00:00Z' }))
+    const status = await screen.findByRole('status')
+    expect(status).toHaveTextContent('Compacting the conversation…')
+    expect(status.closest('.sr-only')).toBeNull()
   })
 
   it('sends once on a double Enter', async () => {

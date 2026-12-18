@@ -43,6 +43,15 @@ const sizeOf = (bytes: number): string =>
 
 const stopped = (entry: ConversationEntry): boolean => entry.kind === 'user' && !!entry.stopped
 
+const barred = (entries: ConversationEntry[], splits: number[]): boolean => {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const { kind } = entries[i]
+    if (kind === 'tool') return true
+    if (kind !== 'assistant' || splits.includes(i)) return false
+  }
+  return false
+}
+
 const lowered = (entry: WorkEntry): { label: string; body: string } =>
   entry.kind === 'tool'
     ? {
@@ -560,6 +569,21 @@ export function SessionConversation({
     (!activity.since || (latest.at && Date.parse(latest.at) >= Date.parse(activity.since)))
       ? latest
       : undefined
+  const rounds = (session.reviewRounds ?? []).flatMap(({ at, ...r }) =>
+    at === undefined || at < start ? [] : [{ ...r, at: at - start }]
+  )
+  const working = (
+    <Working step={compacting ? undefined : current}>
+      {compacting ? 'Compacting the conversation…' : 'Claude is working…'}
+    </Working>
+  )
+  const stepInBar =
+    !!entries &&
+    !compacting &&
+    barred(
+      entries,
+      rounds.map((r) => r.at)
+    )
 
   const above = (
     <>
@@ -608,9 +632,7 @@ export function SessionConversation({
                 entries={entries}
                 query={query ?? ''}
                 ended={settled || seen === settledLength}
-                rounds={(session.reviewRounds ?? []).flatMap(({ at, ...r }) =>
-                  at === undefined || at < start ? [] : [{ ...r, at: at - start }]
-                )}
+                rounds={rounds}
                 onOpenChanges={onOpenChanges}
               />
             )}
@@ -633,9 +655,7 @@ export function SessionConversation({
             )}
             {session.state === 'running' && !asking && (
               <div className="flex items-center gap-2">
-                <Working step={compacting ? undefined : current}>
-                  {compacting ? 'Compacting the conversation…' : 'Claude is working…'}
-                </Working>
+                {stepInBar ? <div className="sr-only">{working}</div> : working}
                 {time && (
                   <>
                     <span aria-hidden className="text-fg-3 tabular-nums">
