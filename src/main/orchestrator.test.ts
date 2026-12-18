@@ -1831,6 +1831,14 @@ describe('hook events', () => {
     expect(t.orch.session('s2')).not.toHaveProperty('compacting')
   })
 
+  it("clears a running session's compacting at reconnect when its events show the compaction ended", async () => {
+    const t = setup({ sessions: [session({ tmuxName: 'busy', compacting: 'z' })] })
+    t.live.add('busy')
+    t.lastState.set('/data/events/s1.jsonl', 'running')
+    await t.orch.reconnect()
+    expect(t.orch.session('s1')).not.toHaveProperty('compacting')
+  })
+
   it('notifies again at Stop after PostToolUse moves the session back to running', async () => {
     const t = setup({ sessions: [session()] })
     t.live.add('st-p1-octo-shop-147')

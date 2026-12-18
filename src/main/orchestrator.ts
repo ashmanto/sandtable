@@ -1458,8 +1458,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         } else if (s.ticketKey) await cliServer?.open(s.id).catch(() => undefined)
         setAsking(s, alive && (notStarted(s) || (await deps.events.readAsking(s.eventsFile))))
         if (alive) s.state = shownState(s, (await lastStateOf(s)) ?? s.state)
-        if (s.state !== 'running') setCompacting(s, false)
-        else if (await deps.events.readCompacting(s.eventsFile)) setCompacting(s, true)
+        setCompacting(s, s.state === 'running' && (await deps.events.readCompacting(s.eventsFile)))
         if (s.state !== 'limitReached' && s.state !== 'apiError') delete s.stop
         if (alive && notStarted(s)) startBy.set(s.id, now().getTime())
       }
