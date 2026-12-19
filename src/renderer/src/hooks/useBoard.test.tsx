@@ -1,6 +1,7 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BoardView } from '../../../shared/api'
+import { saveBoard } from '@/lib/savedBoard'
 import { boardView, fakeSandtable, ticket } from '../test/fixtures'
 import { useStartFailure } from './startFlow'
 import { useBoard } from './useBoard'
@@ -61,16 +62,23 @@ describe('on a phone', () => {
   })
 
   it('shows the last board it loaded until the new one arrives', async () => {
-    localStorage.setItem('board:p1', JSON.stringify(stored))
+    saveBoard('p1', stored)
     const { result } = renderHook(() => useBoard('p1'))
     expect(result.current.view).toEqual(stored)
     answer(fresh)
     await vi.waitFor(() => expect(result.current.view).toEqual(fresh))
-    expect(JSON.parse(localStorage.getItem('board:p1') ?? '')).toEqual(fresh)
+    const { result: next } = renderHook(() => useBoard('p1'))
+    expect(next.current.view).toEqual(fresh)
+  })
+
+  it('ignores a board stored by another build', () => {
+    localStorage.setItem('board:p1', JSON.stringify({ build: 'older', view: stored }))
+    const { result } = renderHook(() => useBoard('p1'))
+    expect(result.current.view).toBeNull()
   })
 
   it("doesn't show one project's board for another", () => {
-    localStorage.setItem('board:p1', JSON.stringify(stored))
+    saveBoard('p1', stored)
     const { result, rerender } = renderHook(({ id }) => useBoard(id), {
       initialProps: { id: 'p1' }
     })

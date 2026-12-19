@@ -6,6 +6,7 @@ import type { SandtableApi, WindowFrame } from '../../shared/api'
 import type { LastView, ToolCheck } from '../../shared/types'
 import App from './App'
 import { composerDrafts } from './lib/composerDrafts'
+import { saveBoard } from './lib/savedBoard'
 import { adhoc, boardView, fakeSandtable, onPhone, project, session, ticket } from './test/fixtures'
 
 vi.mock('./components/Terminal', () => ({ Terminal: () => <div data-testid="terminal" /> }))
@@ -1190,10 +1191,17 @@ describe('App on a phone', () => {
   it('restores a saved ticket from the stored board before the Mac answers', async () => {
     const t = ticket(1)
     vi.mocked(api.app.lastView).mockResolvedValue({ projectId: project.id, ticketKey: t.key })
-    localStorage.setItem('board:p1', JSON.stringify(boardView({ tickets: [t] })))
+    saveBoard('p1', boardView({ tickets: [t] }))
     vi.mocked(api.board.get).mockReturnValue(new Promise(() => {}))
     render(<App />)
     expect((await screen.findAllByRole('heading', { name: t.title }))[0]).toBeInTheDocument()
+  })
+
+  it('waits for the Mac without saying it checks setup', async () => {
+    vi.mocked(api.app.lastTools).mockReturnValue(new Promise(() => {}))
+    render(<App />)
+    expect(await screen.findByRole('status', { name: 'Loading' })).toBeInTheDocument()
+    expect(screen.queryByText('Checking setup…')).not.toBeInTheDocument()
   })
 
   it("opens on the Mac's last tool check instead of running a new one", async () => {

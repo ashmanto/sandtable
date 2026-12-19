@@ -2627,8 +2627,9 @@ them through Tailwind classes and never name a raw color.
   guide fills the panel, with no sidebar beside it, on first run (no projects),
   whenever a check blocks (a missing required tool, or the `gh` login or `repo` scope), and when the check itself fails. A start with only warnings goes straight to the
   app. It reruns every check on **Check again** and stays until you finish it.
-- A phone's start holds on "Checking setup…" only until the Mac's last or running check answers,
-  and over a project it has loaded before, it shows that board until the new one arrives.
+- A phone's start shows only the spinner, named "Loading", and holds only until the Mac's last or
+  running check answers. Over a project it has loaded before, it shows that board until the new
+  one arrives.
 - It shares the add-project flow's layout: the header "Set up Sandtable" with "Step N of 6" (or
   "of 5" after first run), the 220 px rail, the content column, the footer, and the motion. The
   steps are **tmux and git**, **Claude Code**, **GitHub CLI**, **Linear CLI**, **Jira CLI**, and on first run

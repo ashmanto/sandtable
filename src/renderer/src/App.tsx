@@ -345,9 +345,13 @@ function App(): React.JSX.Element | null {
 
   if (!tools || !route)
     return (
-      <div className="drag flex h-dvh items-center justify-center gap-2 text-fg-2">
+      <div
+        role={isWeb() ? 'status' : undefined}
+        aria-label={isWeb() ? 'Loading' : undefined}
+        className="drag flex h-dvh items-center justify-center gap-2 text-fg-2"
+      >
         <Spinner />
-        Checking setup…
+        {!isWeb() && 'Checking setup…'}
       </div>
     )
   if (guide)
