@@ -1685,6 +1685,9 @@ refusal, a notification title, or a format example.
   shows on the others. Calls that need the Mac, such as choosing a folder or turning phone access
   on, answer "This works only on your Mac." A phone keeps its own last view and doesn't change the
   Mac window's view, sidebar, or board syncing.
+- A phone opening Sandtable reuses the Mac's last setup check, or waits for the one running,
+  instead of starting a new one, and shows the setup guide only when that check failed. It shows
+  the board it last loaded until the new one arrives, and keeps Sandtable's files between opens.
 - While a phone shows a session's terminal, tmux fits the session to the screen used last, so the
   Mac's terminal for it can reflow to the phone's width until you use it again.
 - While phone access is on, each notification also goes to every paired phone that turned on
