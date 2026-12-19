@@ -48,7 +48,7 @@ import { useRun } from '@/hooks/useRun'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
 import { usePhone } from '@/hooks/usePhone'
 import { useUsage } from '@/hooks/useUsage'
-import { totalTokens } from '@/lib/usage'
+import { compact, hasPrice, totalTokens } from '@/lib/usage'
 import { cn, fullTime, plural, shortDate } from '@/lib/utils'
 import type { BoardView } from '../../../shared/api'
 import { areaOf, blockedByText } from '../../../shared/areas'
@@ -58,6 +58,7 @@ import { canStart, findRepo, serviceOf, ticketLabel } from '../../../shared/repo
 import { shortTime } from '../../../shared/time'
 import {
   TICKET_TABS,
+  type ModelUsage,
   type Project,
   type Ticket,
   type TicketDetails,
@@ -89,7 +90,7 @@ import { SessionElsewhere } from './SessionElsewhere'
 import { useAfterMenu } from '@/hooks/useAfterMenu'
 import { StartFlow } from './StartFlow'
 import { LoadError, Loading, Md } from './TabContent'
-import { Usage } from './Usage'
+import { Estimate, Usage, Worked } from './Usage'
 import { SessionConversation } from './SessionConversation'
 import { MoreActions, ViewHeader } from './ViewHeader'
 import { hasDraft } from '@/lib/ticketDrafts'
@@ -113,6 +114,9 @@ function Section({
   )
 }
 
+const factRow = 'grid min-h-11 grid-cols-[72px_minmax(0,1fr)] items-start gap-2 px-3 py-2.5'
+const factLabel = 'text-xs leading-6 font-medium text-fg-3'
+
 function Fact({
   title,
   children
@@ -122,14 +126,59 @@ function Fact({
 }): React.JSX.Element {
   const id = useId()
   return (
-    <section
-      aria-labelledby={id}
-      className="grid min-h-11 grid-cols-[72px_minmax(0,1fr)] items-start gap-2 px-3 py-2.5"
-    >
-      <h2 id={id} className="text-xs leading-6 font-medium text-fg-3">
+    <section aria-labelledby={id} className={factRow}>
+      <h2 id={id} className={factLabel}>
         {title}
       </h2>
       <div className="flex min-w-0 flex-col gap-2">{children}</div>
+    </section>
+  )
+}
+
+function UsageFact({ usage, workMs }: { usage: ModelUsage[]; workMs: number }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const label = useId()
+  const body = useId()
+  return (
+    <section aria-labelledby={label}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={body}
+        className={cn(factRow, 'highlight w-full grid-cols-[72px_minmax(0,1fr)_auto] text-left')}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span id={label} className={factLabel}>
+          Usage
+        </span>
+        <span className="truncate leading-6 tabular-nums">
+          {compact(totalTokens(usage))} tokens
+          {workMs > 0 && (
+            <>
+              {' · '}
+              <Worked ms={workMs} />
+            </>
+          )}
+          {hasPrice(usage) && (
+            <>
+              {' · '}
+              <Estimate usage={usage} />
+            </>
+          )}
+        </span>
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            'mt-1 size-3.5 text-fg-3 transition-transform duration-180 ease-(--ease-out-cubic) motion-reduce:transition-none',
+            open && 'rotate-180'
+          )}
+        />
+      </button>
+      {open && (
+        <div id={body} className={cn(fadeIn, 'flex flex-col gap-2 px-3 pb-3')}>
+          <Usage usage={usage} workMs={workMs} />
+        </div>
+      )}
     </section>
   )
 }
@@ -294,16 +343,20 @@ function Sections({
           </ul>
         )}
       </Row>
-      {(usage.usage || usage.error) && (
-        <Row title="Usage">
-          {usage.error ? (
-            <p className="text-danger">{`Couldn't read token use: ${usage.error}`}</p>
-          ) : usage.usage && totalTokens(usage.usage) > 0 ? (
-            <Usage usage={usage.usage} workMs={usage.workMs} />
-          ) : (
-            empty('No token use yet')
-          )}
-        </Row>
+      {phone && !usage.error && usage.usage && totalTokens(usage.usage) > 0 ? (
+        <UsageFact usage={usage.usage} workMs={usage.workMs} />
+      ) : (
+        (usage.usage || usage.error) && (
+          <Row title="Usage">
+            {usage.error ? (
+              <p className="text-danger">{`Couldn't read token use: ${usage.error}`}</p>
+            ) : usage.usage && totalTokens(usage.usage) > 0 ? (
+              <Usage usage={usage.usage} workMs={usage.workMs} />
+            ) : (
+              empty('No token use yet')
+            )}
+          </Row>
+        )
       )}
     </>
   )
