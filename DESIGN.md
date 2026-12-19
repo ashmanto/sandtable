@@ -578,13 +578,13 @@ them through Tailwind classes and never name a raw color.
   from the sides and 8 px above the shell's safe area, which already clears the home indicator.
   The terminal drawer covers the conversation above the composer, the full width, with no corners
   or shadow, sliding up from the composer's top edge, and the terminal fits its rows to it.
-- On a phone, **Details** shows the aside as one list between the title block and the description,
+- On a phone, **Details** shows the aside as one list under the title block,
   with a 1 px `line` border, `radius` corners, and `line` rules between rows. Each row is at least
   44 px tall, with its name in an 11 px weight 500 `fg-3` column 72 px wide: **Parent** on a
   sub-issue, **Labels**, **Pull requests**, and **Usage**. The Usage row is one line, such as
   "31.4M tokens · 2h · $18.87", the time only when Claude worked and the estimate only when a model
   has a price, with a 14 px `fg-3` chevron at its end. Tapping the row opens the **Usage**
-  breakdown under it, fading in, and turns the chevron over; it starts closed each time the tab
+  breakdown under it, fading in, and turns the chevron over; it starts closed when the ticket
   opens. "No token use yet" and the read error show as text, with nothing to tap.
 - On a phone, a dialog fills the screen on `popover` with no corners or ring, padded in from the
   safe areas, and its **Close** is 44 px, 4 px in from the top and right safe areas. A row that
