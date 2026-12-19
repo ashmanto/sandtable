@@ -22,6 +22,7 @@ import { spawn } from 'node-pty'
 import {
   accountEnv,
   checkTools,
+  sharedToolCheck,
   claudeFolders,
   claudeSignedIn,
   openInEditor,
@@ -592,6 +593,25 @@ async function start(): Promise<void> {
     now: () => new Date(),
     random: randomBytes
   })
+  const toolCheck = sharedToolCheck(
+    async () => {
+      await ready.catch(() => undefined)
+      const check = await checkTools(
+        toolsPath,
+        run,
+        orch.usedAccounts(),
+        orch.usedLinearWorkspaces(),
+        orch.usedJiraSites()
+      )
+      if (!check.missing.includes('tmux')) void orch.watchTmux().then(keepAwake.update)
+      return check
+    },
+    () => {
+      github.reset()
+      linearClients.clear()
+      orch.resetViewers()
+    }
+  )
   const handlers = registerIpc({
     orch,
     terminals,
@@ -613,21 +633,8 @@ async function start(): Promise<void> {
           PATH: toolsPath,
           ...accountEnv(dir, claudeDir)
         }),
-      'app.tools': async () => {
-        github.reset()
-        linearClients.clear()
-        orch.resetViewers()
-        await ready.catch(() => undefined)
-        const check = await checkTools(
-          toolsPath,
-          run,
-          orch.usedAccounts(),
-          orch.usedLinearWorkspaces(),
-          orch.usedJiraSites()
-        )
-        if (!check.missing.includes('tmux')) void orch.watchTmux().then(keepAwake.update)
-        return check
-      },
+      'app.tools': toolCheck.fresh,
+      'app.lastTools': toolCheck.last,
       'app.pendingOpen': () => {
         rendererStarted = true
         const open = pendingOpen

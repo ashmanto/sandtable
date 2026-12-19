@@ -26,6 +26,7 @@ const ON_PHONE = {
   'app.draft': 'phone',
   'app.frame': 'phone',
   'app.keepAwake': 'phone',
+  'app.lastTools': 'phone',
   'app.lastView': 'phone',
   'app.notifications': 'phone',
   'app.openNotificationSettings': 'mac',

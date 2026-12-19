@@ -148,6 +148,7 @@ export function buildApi(t: Transport): SandtableApi {
       onOpen: listen('app.onOpen'),
       pendingOpen: invoke('app.pendingOpen'),
       tools: invoke('app.tools'),
+      lastTools: invoke('app.lastTools'),
       theme: invoke('app.theme'),
       setTheme: invoke('app.setTheme'),
       keepAwake: invoke('app.keepAwake'),

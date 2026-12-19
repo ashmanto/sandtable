@@ -199,3 +199,24 @@ export async function checkTools(
   }
   return { ...check, ok: !setupSteps(check).some((s) => s.blocked) }
 }
+
+/** The tool check the window and the phone share: `fresh` resets and runs a full check, and `last` waits for the running or last one, or starts one without resetting. */
+export function sharedToolCheck(
+  check: () => Promise<ToolCheck>,
+  reset: () => void
+): { fresh(): Promise<ToolCheck>; last(): Promise<ToolCheck> } {
+  let latest: Promise<ToolCheck> | undefined
+  const start = (): Promise<ToolCheck> => {
+    const started = check()
+    latest = started
+    started.catch(() => latest === started && (latest = undefined))
+    return started
+  }
+  return {
+    fresh: () => {
+      reset()
+      return start()
+    },
+    last: () => latest ?? start()
+  }
+}
