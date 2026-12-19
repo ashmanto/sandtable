@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { PhoneScreen } from './PhoneScreen'
 import { Button } from './ui/button'
 
 const RETRY_MS = 5000
@@ -14,14 +15,19 @@ export function MacUnreachable({
   const [busy, setBusy] = useState(false)
   const checking = useRef(false)
 
-  const check = async (): Promise<void> => {
+  const latest = useRef({ reaches, onReached })
+  useEffect(() => {
+    latest.current = { reaches, onReached }
+  })
+
+  const check = useCallback(async (): Promise<void> => {
     if (checking.current) return
     checking.current = true
     setBusy(true)
-    if (await reaches()) return onReached()
+    if (await latest.current.reaches()) return latest.current.onReached()
     checking.current = false
     setBusy(false)
-  }
+  }, [])
 
   useEffect(() => {
     const timer = setInterval(() => void check(), RETRY_MS)
@@ -33,17 +39,15 @@ export function MacUnreachable({
       clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  })
+  }, [check])
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-window p-6">
-      <div className="flex w-full max-w-xs flex-col gap-3">
-        <h1 className="text-lg/6 font-medium">Can&apos;t reach your Mac</h1>
-        <p className="text-fg-2">Check that it&apos;s awake and on Tailscale.</p>
-        <Button size="lg" disabled={busy} onClick={() => void check()}>
-          Try again
-        </Button>
-      </div>
-    </main>
+    <PhoneScreen>
+      <h1 className="text-lg/6 font-medium">Can&apos;t reach your Mac</h1>
+      <p className="text-fg-2">Check that it&apos;s awake and on Tailscale.</p>
+      <Button size="lg" disabled={busy} onClick={() => void check()}>
+        Try again
+      </Button>
+    </PhoneScreen>
   )
 }

@@ -24,7 +24,10 @@ if (!window.sandtable) {
   transport.onUnreachable(() =>
     show(<MacUnreachable reaches={reachesMac} onReached={() => location.reload()} />)
   )
-  void navigator.serviceWorker?.register('/sw.js')
+  const worker = navigator.serviceWorker
+  if (worker?.controller)
+    worker.addEventListener('controllerchange', () => location.reload(), { once: true })
+  worker?.register('/sw.js').catch(() => {})
   window.sandtable = buildApi(transport)
 }
 show(<App />)
