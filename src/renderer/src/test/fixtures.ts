@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import type { BoardView, SandtableApi } from '../../../shared/api'
 import type { SessionStatus } from '../../../shared/sessionStatus'
-import type { Project, SessionRecord, Ticket } from '../../../shared/types'
+import type { Project, SessionRecord, Ticket, ToolCheck } from '../../../shared/types'
 
 /** Makes `usePhone()` true by matching only the phone query; `vi.unstubAllGlobals()` undoes it. */
 export function onPhone(): void {
@@ -129,6 +129,19 @@ export function boardView(over: Partial<BoardView> = {}): BoardView {
 }
 
 /** Installs a fake `window.sandtable` whose methods are mocks; returns it. */
+const passingCheck: ToolCheck = {
+  ok: true,
+  missing: [],
+  paths: {},
+  claudeSignedIn: true,
+  accounts: [],
+  gh: { loggedIn: true, scopes: ['repo', 'project'] },
+  linear: true,
+  linearWorkspaces: [],
+  jira: true,
+  jiraSites: []
+}
+
 export function fakeSandtable(): SandtableApi {
   const api = {
     projects: {
@@ -302,18 +315,8 @@ export function fakeSandtable(): SandtableApi {
     app: {
       onOpen: vi.fn(() => () => {}),
       pendingOpen: vi.fn<SandtableApi['app']['pendingOpen']>(async () => null),
-      tools: vi.fn<SandtableApi['app']['tools']>(async () => ({
-        ok: true,
-        missing: [],
-        paths: {},
-        claudeSignedIn: true,
-        accounts: [],
-        gh: { loggedIn: true, scopes: ['repo', 'project'] },
-        linear: true,
-        linearWorkspaces: [],
-        jira: true,
-        jiraSites: []
-      })),
+      tools: vi.fn<SandtableApi['app']['tools']>(async () => passingCheck),
+      lastTools: vi.fn<SandtableApi['app']['lastTools']>(async () => passingCheck),
       theme: vi.fn<SandtableApi['app']['theme']>(async () => 'system'),
       setTheme: vi.fn(async () => {}),
       keepAwake: vi.fn<SandtableApi['app']['keepAwake']>(async () => false),

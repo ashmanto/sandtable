@@ -315,6 +315,8 @@ export type SandtableApi = {
     onOpen(cb: (view: LastView) => void): () => void
     pendingOpen(): Promise<LastView | 'settings' | null>
     tools(): Promise<ToolCheck>
+    /** The Mac's running or last tool check, or a new one that resets nothing when none ran. */
+    lastTools(): Promise<ToolCheck>
     theme(): Promise<Theme>
     setTheme(theme: Theme): Promise<void>
     keepAwake(): Promise<boolean>

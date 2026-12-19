@@ -16,6 +16,7 @@ import { HeaderFrame, panelWidth } from '@/lib/headerFrame'
 import { push, reachable, replace, same, walk, type History, type Route } from '@/lib/history'
 import { cn, errorMessage } from '@/lib/utils'
 import { applyDraft } from '@/lib/composerDrafts'
+import { savedBoard } from '@/lib/savedBoard'
 import { isWeb } from '@/lib/webTransport'
 import { useBoard } from './hooks/useBoard'
 import { usePhone } from './hooks/usePhone'
@@ -134,9 +135,11 @@ function App(): React.JSX.Element | null {
       fn(...args)
     }
 
-  const checkTools = (live = (): boolean => true): Promise<ToolCheck | { error: string }> =>
-    window.sandtable.app
-      .tools()
+  const checkTools = (
+    live = (): boolean => true,
+    call = window.sandtable.app.tools
+  ): Promise<ToolCheck | { error: string }> =>
+    call()
       .catch((err) => ({ error: errorMessage(err) }))
       .then((check) => {
         if (live()) setTools(check)
@@ -152,9 +155,10 @@ function App(): React.JSX.Element | null {
           ? { entries: entries.slice(1), index: h.index - 1 }
           : { ...h, entries }
       })
-    void checkTools(() => live).then(
-      (check) => live && ('error' in check || !check.ok) && setGuide(true)
-    )
+    void checkTools(
+      () => live,
+      isWeb() ? window.sandtable.app.lastTools : window.sandtable.app.tools
+    ).then((check) => live && ('error' in check || !check.ok) && setGuide(true))
     void Promise.all([
       window.sandtable.projects.list(),
       window.sandtable.app.lastView(),
@@ -163,7 +167,8 @@ function App(): React.JSX.Element | null {
       .then(async ([list, saved, groupList]) => {
         const view =
           (saved?.ticketKey || saved?.sessionId) && list.some((p) => p.id === saved.projectId)
-            ? await window.sandtable.board.get(saved.projectId).catch(() => none)
+            ? (savedBoard(saved.projectId) ??
+              (await window.sandtable.board.get(saved.projectId).catch(() => none)))
             : none
         setProjects(list)
         setGroups(groupList)
@@ -340,9 +345,13 @@ function App(): React.JSX.Element | null {
 
   if (!tools || !route)
     return (
-      <div className="drag flex h-dvh items-center justify-center gap-2 text-fg-2">
+      <div
+        role={isWeb() ? 'status' : undefined}
+        aria-label={isWeb() ? 'Loading' : undefined}
+        className="drag flex h-dvh items-center justify-center gap-2 text-fg-2"
+      >
         <Spinner />
-        Checking setup…
+        {!isWeb() && 'Checking setup…'}
       </div>
     )
   if (guide)

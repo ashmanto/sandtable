@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { setupSteps } from '../../shared/setup'
 import { tempDirs } from '../test/tempDirs'
+import type { ToolCheck } from '../../shared/types'
 import {
   accountEnv,
   checkTools,
@@ -14,6 +15,7 @@ import {
   loginShellPath,
   run,
   runStoppable,
+  sharedToolCheck,
   stopChildren,
   type RunFn
 } from './tools'
@@ -565,5 +567,60 @@ describe('openInEditor', () => {
     expect(await openInEditor('/Applications/WebStorm.app', '/w/shop', fake)).toBe(
       'WebStorm exited with code 2'
     )
+  })
+})
+
+describe('sharedToolCheck', () => {
+  const result = (ok: boolean): ToolCheck => ({ ok }) as ToolCheck
+  const setup = (): { check: Mock<() => Promise<ToolCheck>>; reset: Mock<() => void> } => ({
+    check: vi.fn(async () => result(true)),
+    reset: vi.fn()
+  })
+
+  it('resets and runs a full check on every fresh call', async () => {
+    const { check, reset } = setup()
+    const tools = sharedToolCheck(check, reset)
+    await tools.fresh()
+    await tools.fresh()
+    expect(reset).toHaveBeenCalledTimes(2)
+    expect(check).toHaveBeenCalledTimes(2)
+  })
+
+  it('starts a check without resetting when none ran yet', async () => {
+    const { check, reset } = setup()
+    expect(await sharedToolCheck(check, reset).last()).toEqual(result(true))
+    expect(check).toHaveBeenCalledTimes(1)
+    expect(reset).not.toHaveBeenCalled()
+  })
+
+  it('waits for the check that is running instead of starting another', async () => {
+    const { check, reset } = setup()
+    let finish: (check: ToolCheck) => void = () => {}
+    check.mockReturnValueOnce(new Promise((r) => (finish = r)))
+    const tools = sharedToolCheck(check, reset)
+    const running = tools.fresh()
+    const waiting = tools.last()
+    finish(result(false))
+    expect(await waiting).toEqual(result(false))
+    expect(await running).toEqual(result(false))
+    expect(check).toHaveBeenCalledTimes(1)
+  })
+
+  it('reuses the last result', async () => {
+    const { check, reset } = setup()
+    const tools = sharedToolCheck(check, reset)
+    await tools.fresh()
+    expect(await tools.last()).toEqual(result(true))
+    expect(check).toHaveBeenCalledTimes(1)
+    expect(reset).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs a check again after the last one failed', async () => {
+    const { check, reset } = setup()
+    check.mockRejectedValueOnce(new Error('boom'))
+    const tools = sharedToolCheck(check, reset)
+    await expect(tools.last()).rejects.toThrow('boom')
+    expect(await tools.last()).toEqual(result(true))
+    expect(check).toHaveBeenCalledTimes(2)
   })
 })

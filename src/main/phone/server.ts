@@ -26,6 +26,7 @@ const ON_PHONE = {
   'app.draft': 'phone',
   'app.frame': 'phone',
   'app.keepAwake': 'phone',
+  'app.lastTools': 'phone',
   'app.lastView': 'phone',
   'app.notifications': 'phone',
   'app.openNotificationSettings': 'mac',
@@ -246,7 +247,12 @@ export function createPhoneServer(deps: {
       const file = join(deps.rendererDir, decodeURIComponent(path === '/' ? '/index.html' : path))
       if (!file.startsWith(deps.rendererDir + sep)) throw new Error('Outside the renderer')
       const body = await readFile(file)
-      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
+      res.writeHead(200, {
+        'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+        'cache-control': path.startsWith('/assets/')
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache'
+      })
       res.end(body)
     } catch {
       res.writeHead(404).end()
