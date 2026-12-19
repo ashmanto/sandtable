@@ -126,3 +126,23 @@ test('opens Edit project on a phone and reaches Save on the Review step', async 
     await app.close()
   }
 })
+
+test("keeps Sandtable's files on the phone", async () => {
+  const { app, phone } = await launchPaired()
+  try {
+    await phone.evaluate(() => navigator.serviceWorker.ready)
+    await expect
+      .poll(() =>
+        phone.evaluate(async () => {
+          const name = (await caches.keys()).find((k) => k.startsWith('shell-'))
+          if (!name) return null
+          const cache = await caches.open(name)
+          const script = document.querySelector<HTMLScriptElement>('script[src]')!.src
+          return [await cache.match('/index.html'), await cache.match(script)].map(Boolean)
+        })
+      )
+      .toEqual([true, true])
+  } finally {
+    await app.close()
+  }
+})
