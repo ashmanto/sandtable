@@ -45,7 +45,10 @@ const worker = (
   caches: FakeCaches
   skipWaiting: ReturnType<typeof vi.fn>
   fetch: ReturnType<typeof vi.fn>
-  fire(type: string, e: { respondWith?: (p: unknown) => void }): Promise<void>
+  fire(
+    type: string,
+    e: { respondWith?: (p: unknown) => void } & Record<string, unknown>
+  ): Promise<void>
   showNotification: ReturnType<typeof vi.fn>
   openWindow: ReturnType<typeof vi.fn>
 } => {
