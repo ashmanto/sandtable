@@ -203,11 +203,12 @@ describe('PhoneAccess', () => {
   it('on the Home Screen, Turn on asks to notify, subscribes with the push key, and hands the subscription to the Mac', async () => {
     web.on = true
     const api = fakeSandtable()
-    const { subscribe } = homeScreen('default', 'granted')
+    const { register, subscribe } = homeScreen('default', 'granted')
     vi.mocked(api.phone.pushKey).mockResolvedValue('BAEC')
     render(<PhoneAccess />)
     const row = await screen.findByRole('group', { name: 'Notifications' })
     await userEvent.click(within(row).getByRole('button', { name: 'Turn on' }))
+    expect(register).toHaveBeenCalledWith('/sw.js')
     expect(subscribe).toHaveBeenCalledWith({
       userVisibleOnly: true,
       applicationServerKey: new Uint8Array([4, 1, 2])
