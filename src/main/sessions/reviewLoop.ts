@@ -640,6 +640,12 @@ export function createReviewLoop(ctx: {
           reason: `The review stopped after ${AUTO_REVIEW_ROUNDS} rounds`,
           next: "Claude can't push or open the pull request. Turn Automatic review off and on, then send Claude a message."
         }
+      const declined = autoOn(s) && s.autoReview?.declined
+      if (declined && declined === (await ctx.fingerprint(s).catch(() => undefined)))
+        return {
+          reason: "Claude didn't change the code after the review's High finding",
+          next: 'If you accept the code, tell Claude to go ahead. Or record your decision in the ticket, and turn Automatic review off and on to review it again.'
+        }
       if (unmatched.get(s.id)?.told)
         return {
           reason: "The worktree's files differ from the pushed commit",
@@ -712,7 +718,16 @@ export function createReviewLoop(ctx: {
         const auto = autoOf(s)
         if (gated && fingerprint && fingerprint === auto.fingerprint) {
           auto.gateFrom = size
+          const declined =
+            !auto.stopped && !!s.reviewRounds?.at(-1)?.sent && auto.declined !== fingerprint
+          if (declined) auto.declined = fingerprint
           await persist()
+          if (declined)
+            ctx.notifyWaiting(
+              s,
+              ticketKey,
+              "Claude waits for you: it didn't change the code after the review's High finding"
+            )
           return
         }
         if ((!gated && auto.reviewed === hash) || reviewing.has(s.id)) return
@@ -723,6 +738,7 @@ export function createReviewLoop(ctx: {
             delete auto.stopped
             auto.rounds = 0
           }
+          delete auto.declined
         }
         round = {
           ...(at !== undefined && { at }),

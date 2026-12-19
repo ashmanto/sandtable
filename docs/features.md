@@ -546,8 +546,9 @@ refusal, a notification title, or a format example.
   **Stalled** with how long it has waited, on its card, in the ticket view, and in the sidebar. A
   sync marks it, a failed sync included, and the state ends when the session leaves **Needs you**.
 - A stalled card gives the reason and what you can do, with **Open session**: Claude asks you
-  something, the token cap, the review stopped after 3 rounds, the worktree's files differ from
-  the pushed commit, "Sandtable can't sync: <error>", or else "No activity for 10 minutes".
+  something, the token cap, the review stopped after 3 rounds, Claude didn't change the code after
+  the review's **High** finding, the worktree's files differ from the pushed commit, "Sandtable
+  can't sync: <error>", or else "No activity for 10 minutes".
 - Each stall notifies you one time, as "Stalled: shop#147" with the reason. A session with a
   merged pull request or a ticket in **Done** never stalls. One with a pending check, or one that
   Sandtable is about to merge, stalls only when Claude asks, it's capped, or the sync fails.
@@ -1005,6 +1006,9 @@ refusal, a notification title, or a format example.
   gets a round. After 3 rounds in a row leave **High** proposals, the push waits for you.
 - When the gate denies a pull request or a push after the 3-round cap, Sandtable notifies you, one
   time per denied turn: "The push waits for you: the review stopped after 3 rounds".
+- When a round for a denied pull request or push sends Claude **High** proposals and Claude ends
+  its turn without changing the code, Sandtable notifies you one time per set of files: "Claude
+  waits for you: it didn't change the code after the review's High finding". It isn't a round.
 - When a round that a denied push started ends clean and the pull request is open, a sync asks
   Claude to push, one time per reviewed set of files, under the same conditions as the automatic
   sends of pull request findings.

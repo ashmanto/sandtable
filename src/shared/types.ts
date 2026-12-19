@@ -312,6 +312,8 @@ export type AutoReview = {
   checkSends?: number
   prAsked?: true
   pushWanted?: string
+  /** The fingerprint of the code Claude left unchanged after a round sent it High findings. */
+  declined?: string
   /** The head commit Sandtable last tried to merge the session's pull request at. */
   mergeTried?: string
   /** The head commit that first looked ready for Sandtable to merge, and when, in ms. */

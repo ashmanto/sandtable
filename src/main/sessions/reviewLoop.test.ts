@@ -3,9 +3,11 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -1649,11 +1651,15 @@ describe('automatic review', () => {
     expect(t.saved().sessions[0].autoReview?.added).toEqual(['check:501', 'thread:T_1'])
   })
 
+  const fileWork = (): boolean =>
+    process.getActiveResourcesInfo().some((r) => r.startsWith('FS') || r === 'CloseReq')
   const syncOnce = async (t: ReturnType<typeof setup>): Promise<void> => {
     await settle()
     const reads = t.deps.pullRequests.mock.calls.length
     await t.orch.sync('p1')
     await vi.waitFor(() => expect(t.deps.pullRequests).toHaveBeenCalledTimes(reads + 1))
+    await settle()
+    await vi.waitFor(() => expect(fileWork()).toBe(false))
     await settle()
   }
   const conflicting: PullRequestState = {
@@ -2187,6 +2193,23 @@ describe('automatic review', () => {
       expect(t.orch.session('s1')!.stall?.reason).toBe(reason)
     })
 
+    it.each([
+      ['tree\n', "Claude didn't change the code after the review's High finding"],
+      ['tree2\n', 'No activity for 10 minutes']
+    ])(
+      'names a declined High finding only while the code is unchanged (%s)',
+      async (tree, reason) => {
+        const t = await ready({ autopilot: true, autoReview: true }, undefined, {
+          state: 'needsYou',
+          autoReview: { on: true, rounds: 1, fingerprint: 'tree\n', declined: 'tree\n' }
+        })
+        t.deps.fingerprint.mockResolvedValue(tree)
+        await sync(t, 0)
+        await sync(t, 600_000)
+        await vi.waitFor(() => expect(t.orch.session('s1')!.stall?.reason).toBe(reason))
+      }
+    )
+
     it('stalls on a failed sync and names its error', async () => {
       const t = await ready(autopilot, undefined, { state: 'needsYou' })
       await sync(t, 0)
@@ -2384,18 +2407,90 @@ describe('automatic review', () => {
       await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
     })
 
-    it("doesn't review again after a High round when the files didn't change", async () => {
+    const DECLINED =
+      "Claude waits for you: it didn't change the code after the review's High finding"
+    const declines = (t: ReturnType<typeof setup>): unknown[][] =>
+      t.deps.notify.mock.calls.filter(([, body]) => body === DECLINED)
+    const highRound = async (t: ReturnType<typeof setup>, rounds = 1): Promise<void> => {
+      await endTurn(t, rounds)
+      await vi.waitFor(() => expect(t.orch.session('s1')?.reviewRounds?.[rounds - 1]?.sent).toBe(1))
+    }
+    const turn = async (t: ReturnType<typeof setup>): Promise<void> => {
+      t.emit('s1', 'running')
+      t.emit('s1', 'needsYou')
+      const size = statSync(t.orch.session('s1')!.eventsFile).size
+      await vi.waitFor(async () => expect((await auto(t))?.gateFrom).toBe(size))
+      await settle()
+    }
+
+    it("doesn't review again after a High round when the files didn't change, and tells you one time", async () => {
       const { t, deny } = await gated()
       t.deps.claude.print.mockResolvedValueOnce(reply('high'))
       deny(true)
-      await endTurn(t, 1)
-      t.emit('s1', 'running')
-      t.emit('s1', 'needsYou')
-      await settle()
-      t.emit('s1', 'running')
-      t.emit('s1', 'needsYou')
-      await settle()
+      await highRound(t)
+      await turn(t)
+      await turn(t)
       expect(t.deps.claude.print).toHaveBeenCalledTimes(1)
+      expect(declines(t)).toEqual([['Review: shop#147', DECLINED, expect.anything()]])
+      expect((await auto(t))?.declined).toBe('tree\n')
+      expect((await auto(t))?.rounds).toBe(1)
+    })
+
+    it('stalls an Autopilot session with the declined High finding as the reason', async () => {
+      const { t, deny } = await gated({}, { autopilot: true })
+      t.deps.claude.print.mockResolvedValueOnce(reply('high'))
+      deny(true)
+      await highRound(t)
+      await turn(t)
+      const since = t.orch.session('s1')!.stall!.since
+      t.deps.now.mockReturnValue(new Date(Date.parse(since) + 600_000))
+      await t.orch.sync('p1').catch(() => undefined)
+      await vi.waitFor(() =>
+        expect(t.orch.session('s1')!.stall).toEqual({
+          since,
+          reason: "Claude didn't change the code after the review's High finding",
+          next: 'If you accept the code, tell Claude to go ahead. Or record your decision in the ticket, and turn Automatic review off and on to review it again.'
+        })
+      )
+      expect(t.deps.notify).toHaveBeenCalledWith(
+        'Stalled: shop#147',
+        "Claude didn't change the code after the review's High finding",
+        expect.anything()
+      )
+    })
+
+    it('tells you when Claude declines a High from a denied pull request command', async () => {
+      const { t, deny } = await gated()
+      t.deps.claude.print.mockResolvedValueOnce(reply('high'))
+      deny()
+      await highRound(t)
+      await turn(t)
+      expect(declines(t)).toHaveLength(1)
+    })
+
+    it("doesn't call it declined when the High proposals waited unsent", async () => {
+      const { t, deny } = await gated()
+      t.deps.claude.print.mockResolvedValueOnce(reply('high'))
+      t.deps.tmux.captureTmux.mockResolvedValue('────\n\x1b[39m❯ typed\n────')
+      deny(true)
+      await endTurn(t, 1)
+      expect(t.orch.session('s1')?.reviewRounds?.[0]?.sent).toBe(0)
+      await turn(t)
+      expect(declines(t)).toEqual([])
+    })
+
+    it('notifies again for a decline after a round on changed code', async () => {
+      const { t, deny } = await gated()
+      t.deps.claude.print.mockResolvedValue(reply('high'))
+      deny(true)
+      await highRound(t)
+      await turn(t)
+      t.deps.fingerprint.mockResolvedValue('tree2\n')
+      deny(true)
+      await highRound(t, 2)
+      await turn(t)
+      expect(declines(t)).toHaveLength(2)
+      expect((await auto(t))?.declined).toBe('tree2\n')
     })
 
     it("doesn't run a round on a gate event for files it already reviewed", async () => {
@@ -2407,6 +2502,7 @@ describe('automatic review', () => {
       t.emit('s1', 'needsYou')
       await settle()
       expect(t.deps.claude.print).toHaveBeenCalledTimes(1)
+      expect(declines(t)).toEqual([])
       expect(gateOf(t)).toBe('tree\n')
     })
 
@@ -2835,6 +2931,11 @@ describe('automatic review', () => {
         t.deps.mergePullRequest.mock.calls
       const at = (t: ReturnType<typeof setup>, ms: number): void =>
         void t.deps.now.mockReturnValue(new Date(Date.parse('2026-10-24T12:00:00.000Z') + ms))
+      const slowWorktree = (t: ReturnType<typeof setup>): void =>
+        void t.deps.fingerprint.mockImplementation(async () => {
+          for (let i = 0; i < 20; i++) await stat(t.dataDir)
+          return 'tree\n'
+        })
       const settled = async (t: ReturnType<typeof setup>, sync = syncOnce): Promise<void> => {
         await sync(t)
         at(t, 120_000)
@@ -2843,6 +2944,7 @@ describe('automatic review', () => {
 
       it('merges a ready pull request once per head, at a sync 2 minutes after it first looked ready', async () => {
         const t = await reviewed()
+        slowWorktree(t)
         await syncOnce(t)
         expect(merges(t)).toHaveLength(0)
         at(t, 119_000)
@@ -2951,6 +3053,7 @@ describe('automatic review', () => {
 
       it("tells you one time when a ready pull request's files stay different from the reviewed ones", async () => {
         const t = await reviewed(autopilot, [{ ...ready, tree: 'other' }])
+        slowWorktree(t)
         const told = (): unknown[][] =>
           t.deps.notify.mock.calls.filter(([, body]) => String(body).startsWith("Can't merge"))
         await syncOnce(t)
@@ -2982,6 +3085,7 @@ describe('automatic review', () => {
       it("doesn't stall on files that differed after a check is pending again", async () => {
         const other = { ...ready, tree: 'other' }
         const t = await reviewed(autopilot, [other])
+        slowWorktree(t)
         await settled(t)
         t.deps.pullRequests.mockResolvedValue([
           { ...other, stage: 'open', checks: [{ name: 'test', state: 'pending' }] }
