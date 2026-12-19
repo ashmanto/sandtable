@@ -578,6 +578,14 @@ them through Tailwind classes and never name a raw color.
   from the sides and 8 px above the shell's safe area, which already clears the home indicator.
   The terminal drawer covers the conversation above the composer, the full width, with no corners
   or shadow, sliding up from the composer's top edge, and the terminal fits its rows to it.
+- On a phone, **Details** shows the aside as one list under the title block,
+  with a 1 px `line` border, `radius` corners, and `line` rules between rows. Each row is at least
+  44 px tall, with its name in an 11 px weight 500 `fg-3` column 72 px wide: **Parent** on a
+  sub-issue, **Labels**, **Pull requests**, and **Usage**. The Usage row is one line, such as
+  "31.4M tokens · 2h · $18.87", the time only when Claude worked and the estimate only when a model
+  has a price, with a 14 px `fg-3` chevron at its end. Tapping the row opens the **Usage**
+  breakdown under it, fading in, and turns the chevron over; it starts closed when the ticket
+  opens. "No token use yet" and the read error show as text, with nothing to tap.
 - On a phone, a dialog fills the screen on `popover` with no corners or ring, padded in from the
   safe areas, and its **Close** is 44 px, 4 px in from the top and right safe areas. A row that
   can't wrap is cut off at the dialog's width, so a dialog never scrolls sideways. Every 44 px
@@ -1145,7 +1153,8 @@ them through Tailwind classes and never name a raw color.
   right. The details are a centered two-column grid, a main column up to 720 px and a 240 px aside, 48 px
   apart, with 24 px and 32 px padding. When the details area itself, not the window, is under
   832 px wide, which would leave the description column under 480 px, it becomes one column with
-  the aside before the description, its sections side by side, 32 px apart.
+  the aside before the description, its sections side by side, 32 px apart, each at least 192 px
+  wide, wrapping to the next row when they don't fit. The one column is never wider than the area.
 - The main column opens with the title block, 32 px above the description, its parts 12 px apart:
   on a sub-issue, first an 11 px `fg-3` link, "Sub-issue of <#n or key> <title>": the parent's
   `#n` (`owner/name#n` in another repo) or Linear or Jira key in monospace, then its title cut off with an ellipsis, with the full title on hover, turning

@@ -35,6 +35,48 @@ const t = ticket(147, { title: 'Fix the thing' })
 let api: SandtableApi
 const noElsewhere = { projects: [], onOpenElsewhere: () => {} }
 
+const opus: ModelUsage = {
+  model: 'claude-opus-5-5',
+  name: 'Opus 5.5',
+  input: 600,
+  output: 200_000,
+  cacheWrite: 1_100_000,
+  cacheRead: 30_100_000,
+  price: 18.87
+}
+const nightly: ModelUsage = {
+  model: 'claude-nightly-x',
+  name: null,
+  input: 1_000,
+  output: 3_000,
+  cacheWrite: 20_000,
+  cacheRead: 400_000,
+  price: null
+}
+
+const details = {
+  url: t.url,
+  body: '**Bold move** and a [link](https://example.com)\n\n<b>raw html</b>\n\n```\nnpm test\n```',
+  labels: [
+    { name: 'bug', color: 'd73a4a' },
+    { name: 'sandtable: in progress', color: 'fb8500' }
+  ],
+  comments: [
+    { author: 'ada', createdAt: '2026-10-09T15:46:00Z', body: 'First *comment*' },
+    { author: 'linus', createdAt: '2026-10-10T08:00:00Z', body: 'Second comment' }
+  ],
+  pullRequests: [
+    { number: 12, title: 'Fix it', url: 'https://github.com/a/b/pull/12', state: 'open' },
+    {
+      number: 13,
+      title: 'Fix it again',
+      url: 'https://github.com/a/b/pull/13',
+      state: 'merged'
+    },
+    { number: 14, title: 'Abandoned', url: 'https://github.com/a/b/pull/14', state: 'closed' }
+  ]
+} as const
+
 function renderView(
   view: ReturnType<typeof boardView>,
   onBack = vi.fn(),
@@ -548,29 +590,6 @@ describe('TicketView', () => {
   })
 
   describe('details', () => {
-    const details = {
-      url: t.url,
-      body: '**Bold move** and a [link](https://example.com)\n\n<b>raw html</b>\n\n```\nnpm test\n```',
-      labels: [
-        { name: 'bug', color: 'd73a4a' },
-        { name: 'sandtable: in progress', color: 'fb8500' }
-      ],
-      comments: [
-        { author: 'ada', createdAt: '2026-10-09T15:46:00Z', body: 'First *comment*' },
-        { author: 'linus', createdAt: '2026-10-10T08:00:00Z', body: 'Second comment' }
-      ],
-      pullRequests: [
-        { number: 12, title: 'Fix it', url: 'https://github.com/a/b/pull/12', state: 'open' },
-        {
-          number: 13,
-          title: 'Fix it again',
-          url: 'https://github.com/a/b/pull/13',
-          state: 'merged'
-        },
-        { number: 14, title: 'Abandoned', url: 'https://github.com/a/b/pull/14', state: 'closed' }
-      ]
-    } as const
-
     it('loads once and shows the body, labels, comments, and pull requests', async () => {
       vi.mocked(api.tickets.details).mockResolvedValue({
         ...details,
@@ -612,25 +631,16 @@ describe('TicketView', () => {
       expect(screen.getByText('No linked pull requests')).toBeInTheDocument()
     })
 
+    it("caps the details column at the area's width, and wraps the aside's sections when narrow", async () => {
+      renderView(boardView({ tickets: [t] }))
+      const aside = (await screen.findByRole('region', { name: 'Labels' })).parentElement!
+      expect(aside.tagName).toBe('ASIDE')
+      expect(aside.parentElement).toHaveClass('grid-cols-[minmax(0,1fr)]')
+      expect(aside).toHaveClass('@max-[832px]:flex-wrap', '@max-[832px]:*:flex-[1_1_12rem]')
+      expect(aside).not.toHaveClass('@max-[832px]:*:flex-1')
+    })
+
     describe('usage', () => {
-      const opus: ModelUsage = {
-        model: 'claude-opus-5-5',
-        name: 'Opus 5.5',
-        input: 600,
-        output: 200_000,
-        cacheWrite: 1_100_000,
-        cacheRead: 30_100_000,
-        price: 18.87
-      }
-      const nightly: ModelUsage = {
-        model: 'claude-nightly-x',
-        name: null,
-        input: 1_000,
-        output: 3_000,
-        cacheWrite: 20_000,
-        cacheRead: 400_000,
-        price: null
-      }
       const usage = async (): Promise<HTMLElement> =>
         (await screen.findByRole('heading', { name: 'Usage' })).parentElement!
 
@@ -2037,6 +2047,105 @@ describe('TicketView on a phone', () => {
 
   const header = (): HTMLElement =>
     screen.getByRole('button', { name: 'Back to board' }).closest('header')!
+
+  const child = ticket(9, {
+    title: 'Part 9',
+    parent: {
+      key: t.key,
+      number: 147,
+      title: 'Fix the thing',
+      repo: t.repo,
+      url: t.url,
+      column: 'todo'
+    }
+  })
+
+  it('folds the aside into one Summary list above the description', async () => {
+    vi.mocked(api.tickets.details).mockResolvedValue({
+      ...details,
+      labels: [...details.labels],
+      comments: [...details.comments],
+      pullRequests: [...details.pullRequests]
+    })
+    renderView(boardView({ tickets: [t, child] }), vi.fn(), child.key, 767)
+    const list = (await screen.findByRole('region', { name: 'Labels' })).parentElement!
+    expect(list.tagName).not.toBe('ASIDE')
+    expect(list).toHaveClass('divide-y', 'rounded-md', 'border')
+    expect(
+      within(list)
+        .getAllByRole('heading')
+        .map((h) => h.textContent)
+    ).toEqual(['Parent', 'Labels', 'Pull requests', 'Usage'])
+    expect(
+      within(within(list).getByRole('region', { name: 'Parent' })).getByRole('list')
+    ).toHaveClass('-mx-3', '-my-1.5')
+    expect(within(list).getByRole('region', { name: 'Labels' })).toHaveClass(
+      'grid-cols-[72px_minmax(0,1fr)]',
+      'min-h-11'
+    )
+    expect(
+      within(list)
+        .getAllByRole('link', { name: /#1[234]/ })
+        .map((a) => a.textContent)
+    ).toEqual(['#12Fix itOpen', '#13Fix it againMerged', '#14AbandonedClosed'])
+    expect(list.compareDocumentPosition(screen.getByRole('region', { name: 'Description' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    )
+  })
+
+  it('shows Usage as one line that opens its breakdown in place', async () => {
+    vi.mocked(api.tickets.usage).mockResolvedValue({ usage: [opus], workMs: 7_200_000 })
+    renderView(boardView({ tickets: [t], sessions: [session(t.key)] }), vi.fn(), t.key, 767)
+    const row = await screen.findByRole('button', { name: /^Usage/ })
+    expect(row).toHaveTextContent(/^Usage31\.4M tokens · 2h2 hours · \$18\.87 API estimate$/)
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('By model')).toBeNull()
+    await userEvent.click(row)
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+    const breakdown = document.getElementById(row.getAttribute('aria-controls')!)!
+    expect(within(breakdown).getByText('By model')).toBeInTheDocument()
+    await userEvent.click(row)
+    expect(screen.queryByText('By model')).toBeNull()
+  })
+
+  it('leaves the price out of the Usage line when no model has one', async () => {
+    vi.mocked(api.tickets.usage).mockResolvedValue({ usage: [nightly], workMs: 0 })
+    renderView(boardView({ tickets: [t] }), vi.fn(), t.key, 767)
+    expect(await screen.findByRole('button', { name: /^Usage/ })).toHaveTextContent(
+      /^Usage424K tokens$/
+    )
+  })
+
+  it('shows no token use and a read error on the Summary list as text, not a button', async () => {
+    const { unmount } = renderView(boardView({ tickets: [t] }), vi.fn(), t.key, 767)
+    expect(
+      within(await screen.findByRole('region', { name: 'Usage' })).getByText('No token use yet')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Usage/ })).toBeNull()
+    unmount()
+    vi.mocked(api.tickets.usage).mockRejectedValue(
+      new Error("Error invoking remote method 'tickets.usage': Error: bad transcript")
+    )
+    renderView(boardView({ tickets: [t] }), vi.fn(), t.key, 767)
+    expect(
+      within(await screen.findByRole('region', { name: 'Usage' })).getByText(
+        "Couldn't read token use: bad transcript"
+      )
+    ).toHaveClass('text-danger')
+    expect(screen.queryByRole('button', { name: /^Usage/ })).toBeNull()
+  })
+
+  it('says when there is no label or pull request on the Summary list', async () => {
+    renderView(boardView({ tickets: [t] }), vi.fn(), t.key, 767)
+    const labels = within(await screen.findByRole('region', { name: 'Labels' }))
+    expect(labels.getByText('No labels')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: 'Pull requests' })).getByText(
+        'No linked pull requests'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Parent' })).toBeNull()
+  })
   const blocked = ticket(147, {
     title: 'Fix the thing',
     prStage: 'checksFailing',

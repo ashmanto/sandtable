@@ -48,7 +48,7 @@ import { useRun } from '@/hooks/useRun'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
 import { usePhone } from '@/hooks/usePhone'
 import { useUsage } from '@/hooks/useUsage'
-import { totalTokens } from '@/lib/usage'
+import { compact, hasPrice, totalTokens } from '@/lib/usage'
 import { cn, fullTime, plural, shortDate } from '@/lib/utils'
 import type { BoardView } from '../../../shared/api'
 import { areaOf, blockedByText } from '../../../shared/areas'
@@ -58,6 +58,7 @@ import { canStart, findRepo, serviceOf, ticketLabel } from '../../../shared/repo
 import { shortTime } from '../../../shared/time'
 import {
   TICKET_TABS,
+  type ModelUsage,
   type Project,
   type Ticket,
   type TicketDetails,
@@ -89,7 +90,7 @@ import { SessionElsewhere } from './SessionElsewhere'
 import { useAfterMenu } from '@/hooks/useAfterMenu'
 import { StartFlow } from './StartFlow'
 import { LoadError, Loading, Md } from './TabContent'
-import { Usage } from './Usage'
+import { Estimate, Usage, Worked } from './Usage'
 import { SessionConversation } from './SessionConversation'
 import { MoreActions, ViewHeader } from './ViewHeader'
 import { hasDraft } from '@/lib/ticketDrafts'
@@ -109,6 +110,75 @@ function Section({
         {title}
       </h2>
       {children}
+    </section>
+  )
+}
+
+const factRow = 'grid min-h-11 grid-cols-[72px_minmax(0,1fr)] items-start gap-2 px-3 py-2.5'
+const factLabel = 'text-xs leading-6 font-medium text-fg-3'
+
+function Fact({
+  title,
+  children
+}: {
+  title: React.ReactNode
+  children: React.ReactNode
+}): React.JSX.Element {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className={factRow}>
+      <h2 id={id} className={factLabel}>
+        {title}
+      </h2>
+      <div className="flex min-w-0 flex-col gap-2">{children}</div>
+    </section>
+  )
+}
+
+function UsageFact({ usage, workMs }: { usage: ModelUsage[]; workMs: number }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const label = useId()
+  const body = useId()
+  return (
+    <section aria-labelledby={label}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={body}
+        className={cn(factRow, 'highlight w-full grid-cols-[72px_minmax(0,1fr)_auto] text-left')}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span id={label} className={factLabel}>
+          Usage
+        </span>
+        <span className="truncate leading-6 tabular-nums">
+          {compact(totalTokens(usage))} tokens
+          {workMs > 0 && (
+            <>
+              {' · '}
+              <Worked ms={workMs} />
+            </>
+          )}
+          {hasPrice(usage) && (
+            <>
+              {' · '}
+              <Estimate usage={usage} />
+            </>
+          )}
+        </span>
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            'mt-1 size-3.5 text-fg-3 transition-transform duration-180 ease-(--ease-out-cubic) motion-reduce:transition-none',
+            open && 'rotate-180'
+          )}
+        />
+      </button>
+      {open && (
+        <div id={body} className={cn(fadeIn, 'flex flex-col gap-2 px-3 pb-3')}>
+          <Usage usage={usage} workMs={workMs} />
+        </div>
+      )}
     </section>
   )
 }
@@ -199,7 +269,7 @@ function Details({
   return (
     <div
       className={cn(
-        'mx-auto grid justify-center gap-x-12 gap-y-8 px-8 py-6 @min-[832px]:grid-cols-[minmax(0,720px)_240px] @min-[832px]:grid-rows-[auto_1fr]',
+        'mx-auto grid grid-cols-[minmax(0,1fr)] justify-center gap-x-12 gap-y-8 px-8 py-6 @min-[832px]:grid-cols-[minmax(0,720px)_240px] @min-[832px]:grid-rows-[auto_1fr]',
         phone && 'px-4'
       )}
     >
@@ -224,8 +294,77 @@ function Sections({
   refs: Refs
   usage: ReturnType<typeof useUsage>
 }): React.JSX.Element {
+  const phone = usePhone()
+  const Row = phone ? Fact : Section
+  const facts = (
+    <>
+      {ticket?.parent && (
+        <Row title="Parent">
+          <ul className={cn('overflow-hidden', phone ? '-mx-3 -my-1.5' : 'rounded-md border')}>
+            <RefRow issue={ticket.parent} refs={refs} />
+          </ul>
+        </Row>
+      )}
+      <Row title="Labels">
+        {details.labels.length === 0 ? (
+          empty('No labels')
+        ) : (
+          <ul className="flex flex-wrap gap-1.5">
+            {details.labels.map((l) => (
+              <LabelChip key={l.name} label={l} />
+            ))}
+          </ul>
+        )}
+      </Row>
+      <Row title={phone ? 'Pull requests' : 'Linked pull requests'}>
+        {details.pullRequests.length === 0 ? (
+          empty('No linked pull requests')
+        ) : (
+          <ul className="flex flex-col">
+            {details.pullRequests.map((pr) => {
+              const look = prLook[pr.state]
+              const Icon = look.icon
+              return (
+                <li key={pr.number}>
+                  <a
+                    href={pr.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="highlight -mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-surface-3"
+                  >
+                    <Icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />
+                    <span className="font-mono text-fg-2">#{pr.number}</span>
+                    <span className="min-w-0 flex-1 truncate">{pr.title}</span>
+                    <Badge className={look.className}>{look.label}</Badge>
+                  </a>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Row>
+      {phone && !usage.error && usage.usage && totalTokens(usage.usage) > 0 ? (
+        <UsageFact usage={usage.usage} workMs={usage.workMs} />
+      ) : (
+        (usage.usage || usage.error) && (
+          <Row title="Usage">
+            {usage.error ? (
+              <p className="text-danger">{`Couldn't read token use: ${usage.error}`}</p>
+            ) : usage.usage && totalTokens(usage.usage) > 0 ? (
+              <Usage usage={usage.usage} workMs={usage.workMs} />
+            ) : (
+              empty('No token use yet')
+            )}
+          </Row>
+        )
+      )}
+    </>
+  )
   return (
     <>
+      {phone && (
+        <div className={cn(fadeIn, 'flex flex-col divide-y rounded-md border')}>{facts}</div>
+      )}
       <div className={cn(fadeIn, 'order-last flex min-w-0 flex-col gap-8')}>
         {ticket && <SubIssues ticket={ticket} refs={refs} />}
         <Section title="Description">
@@ -254,69 +393,16 @@ function Sections({
               ))}
         </Section>
       </div>
-      <aside
-        className={cn(
-          fadeIn,
-          'flex gap-8 @max-[832px]:*:flex-1 @min-[832px]:col-start-2 @min-[832px]:row-span-2 @min-[832px]:row-start-1 @min-[832px]:flex-col'
-        )}
-      >
-        {ticket?.parent && (
-          <Section title="Parent">
-            <ul className="overflow-hidden rounded-md border">
-              <RefRow issue={ticket.parent} refs={refs} />
-            </ul>
-          </Section>
-        )}
-        <Section title="Labels">
-          {details.labels.length === 0 ? (
-            empty('No labels')
-          ) : (
-            <ul className="flex flex-wrap gap-1.5">
-              {details.labels.map((l) => (
-                <LabelChip key={l.name} label={l} />
-              ))}
-            </ul>
+      {!phone && (
+        <aside
+          className={cn(
+            fadeIn,
+            'flex gap-8 @max-[832px]:flex-wrap @max-[832px]:*:flex-[1_1_12rem] @min-[832px]:col-start-2 @min-[832px]:row-span-2 @min-[832px]:row-start-1 @min-[832px]:flex-col'
           )}
-        </Section>
-        <Section title="Linked pull requests">
-          {details.pullRequests.length === 0 ? (
-            empty('No linked pull requests')
-          ) : (
-            <ul className="flex flex-col">
-              {details.pullRequests.map((pr) => {
-                const look = prLook[pr.state]
-                const Icon = look.icon
-                return (
-                  <li key={pr.number}>
-                    <a
-                      href={pr.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="highlight -mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-surface-3"
-                    >
-                      <Icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />
-                      <span className="font-mono text-fg-2">#{pr.number}</span>
-                      <span className="min-w-0 flex-1 truncate">{pr.title}</span>
-                      <Badge className={look.className}>{look.label}</Badge>
-                    </a>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </Section>
-        {(usage.usage || usage.error) && (
-          <Section title="Usage">
-            {usage.error ? (
-              <p className="text-danger">{`Couldn't read token use: ${usage.error}`}</p>
-            ) : usage.usage && totalTokens(usage.usage) > 0 ? (
-              <Usage usage={usage.usage} workMs={usage.workMs} />
-            ) : (
-              empty('No token use yet')
-            )}
-          </Section>
-        )}
-      </aside>
+        >
+          {facts}
+        </aside>
+      )}
     </>
   )
 }
