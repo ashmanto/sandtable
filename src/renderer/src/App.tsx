@@ -134,9 +134,11 @@ function App(): React.JSX.Element | null {
       fn(...args)
     }
 
-  const checkTools = (live = (): boolean => true): Promise<ToolCheck | { error: string }> =>
-    window.sandtable.app
-      .tools()
+  const checkTools = (
+    live = (): boolean => true,
+    call = window.sandtable.app.tools
+  ): Promise<ToolCheck | { error: string }> =>
+    call()
       .catch((err) => ({ error: errorMessage(err) }))
       .then((check) => {
         if (live()) setTools(check)
@@ -152,9 +154,10 @@ function App(): React.JSX.Element | null {
           ? { entries: entries.slice(1), index: h.index - 1 }
           : { ...h, entries }
       })
-    void checkTools(() => live).then(
-      (check) => live && ('error' in check || !check.ok) && setGuide(true)
-    )
+    void checkTools(
+      () => live,
+      isWeb() ? window.sandtable.app.lastTools : window.sandtable.app.tools
+    ).then((check) => live && ('error' in check || !check.ok) && setGuide(true))
     void Promise.all([
       window.sandtable.projects.list(),
       window.sandtable.app.lastView(),

@@ -733,6 +733,13 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Add project' })).toBeInTheDocument()
   })
 
+  it('runs a full tool check when the window starts', async () => {
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Sync' })).toBeInTheDocument()
+    expect(api.app.tools).toHaveBeenCalledTimes(1)
+    expect(api.app.lastTools).not.toHaveBeenCalled()
+  })
+
   it('opens the setup guide at a missing tool instead of the app', async () => {
     vi.mocked(api.app.tools).mockResolvedValue({
       ok: false,
@@ -1179,6 +1186,25 @@ describe('App on a phone', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Show sidebar' }))
     return screen.findByRole('dialog', { name: 'Sidebar' })
   }
+
+  it("opens on the Mac's last tool check instead of running a new one", async () => {
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Show sidebar' })).toBeInTheDocument()
+    expect(api.app.lastTools).toHaveBeenCalledTimes(1)
+    expect(api.app.tools).not.toHaveBeenCalled()
+  })
+
+  it("runs a full check on Check again after the Mac's last check failed", async () => {
+    vi.mocked(api.app.lastTools).mockResolvedValue({
+      ...(await api.app.tools()),
+      ok: false,
+      missing: ['tmux']
+    })
+    vi.mocked(api.app.tools).mockClear()
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Check again' }))
+    expect(api.app.tools).toHaveBeenCalledTimes(1)
+  })
 
   it('keeps the sidebar out of the layout and starts the header with a 44 px Show sidebar', async () => {
     render(<App />)
