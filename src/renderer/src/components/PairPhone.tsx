@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { PhoneScreen } from './PhoneScreen'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
@@ -28,13 +29,13 @@ export function PairPhone({ onPaired }: { onPaired: () => void }): React.JSX.Ele
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-window p-6">
+    <PhoneScreen>
       <form
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
         }}
-        className="flex w-full max-w-xs flex-col gap-3"
+        className="flex flex-col gap-3"
       >
         <h1 className="text-lg/6 font-medium">Pair this phone</h1>
         <p className="text-fg-2">Enter the code shown in Sandtable&apos;s Settings on your Mac.</p>
@@ -59,6 +60,6 @@ export function PairPhone({ onPaired }: { onPaired: () => void }): React.JSX.Ele
           Pair
         </Button>
       </form>
-    </main>
+    </PhoneScreen>
   )
 }

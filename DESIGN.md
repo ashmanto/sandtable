@@ -2620,6 +2620,14 @@ them through Tailwind classes and never name a raw color.
   Mac." in `danger` as an alert, and a failed request "Couldn't reach your Mac. Check the
   connection and try again."; a paired phone reloads into the app.
 
+## Can't reach your Mac
+
+- On a phone whose first call fails, gets no answer in 5 seconds, or gets a 502, 503, or 504 before the Mac has answered, the
+  app is replaced by a centered column up to 320 px wide on `window`, 24 px from the edges:
+  "Can't reach your Mac" at 18 px medium, "Check that it's awake and on Tailscale." in `fg-2`,
+  and a large primary **Try again**, disabled while a check runs. It checks again every 5 seconds
+  and when the phone returns to Sandtable, and reloads into the app when the Mac answers.
+
 ## Setup guide
 
 - Every start holds the window on "Checking setup…" with a spinner, centered in `fg-2`, until
