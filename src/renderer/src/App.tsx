@@ -16,6 +16,7 @@ import { HeaderFrame, panelWidth } from '@/lib/headerFrame'
 import { push, reachable, replace, same, walk, type History, type Route } from '@/lib/history'
 import { cn, errorMessage } from '@/lib/utils'
 import { applyDraft } from '@/lib/composerDrafts'
+import { savedBoard } from '@/lib/savedBoard'
 import { isWeb } from '@/lib/webTransport'
 import { useBoard } from './hooks/useBoard'
 import { usePhone } from './hooks/usePhone'
@@ -166,7 +167,8 @@ function App(): React.JSX.Element | null {
       .then(async ([list, saved, groupList]) => {
         const view =
           (saved?.ticketKey || saved?.sessionId) && list.some((p) => p.id === saved.projectId)
-            ? await window.sandtable.board.get(saved.projectId).catch(() => none)
+            ? (savedBoard(saved.projectId) ??
+              (await window.sandtable.board.get(saved.projectId).catch(() => none)))
             : none
         setProjects(list)
         setGroups(groupList)

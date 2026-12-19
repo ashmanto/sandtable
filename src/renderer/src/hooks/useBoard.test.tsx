@@ -1,12 +1,20 @@
 import { renderHook } from '@testing-library/react'
-import { beforeEach, expect, it, vi } from 'vitest'
-import { boardView, fakeSandtable } from '../test/fixtures'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BoardView } from '../../../shared/api'
+import { boardView, fakeSandtable, ticket } from '../test/fixtures'
 import { useStartFailure } from './startFlow'
 import { useBoard } from './useBoard'
+
+const web = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/webTransport', async (load) => ({
+  ...(await load<typeof import('@/lib/webTransport')>()),
+  isWeb: () => web.on
+}))
 
 let state: DocumentVisibilityState
 beforeEach(() => {
   window.sandtable = fakeSandtable()
+  localStorage.clear()
   state = 'visible'
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state)
 })
@@ -38,4 +46,62 @@ it("hands the project's saved start failures to the cards", async () => {
   renderHook(() => useBoard('p1'))
   const { result } = renderHook(() => useStartFailure('p1', 'octo/shop#1'))
   await vi.waitFor(() => expect(result.current).toEqual({ reason: 'tmux broke', repo: null }))
+})
+
+describe('on a phone', () => {
+  const stored = boardView({ tickets: [ticket(1)] })
+  const fresh = boardView({ tickets: [ticket(2)] })
+  let answer = (_: BoardView): void => {}
+  beforeEach(() => {
+    web.on = true
+    vi.mocked(window.sandtable.board.get).mockReturnValue(new Promise((r) => (answer = r)))
+  })
+  afterEach(() => {
+    web.on = false
+  })
+
+  it('shows the last board it loaded until the new one arrives', async () => {
+    localStorage.setItem('board:p1', JSON.stringify(stored))
+    const { result } = renderHook(() => useBoard('p1'))
+    expect(result.current.view).toEqual(stored)
+    answer(fresh)
+    await vi.waitFor(() => expect(result.current.view).toEqual(fresh))
+    expect(JSON.parse(localStorage.getItem('board:p1') ?? '')).toEqual(fresh)
+  })
+
+  it("doesn't show one project's board for another", () => {
+    localStorage.setItem('board:p1', JSON.stringify(stored))
+    const { result, rerender } = renderHook(({ id }) => useBoard(id), {
+      initialProps: { id: 'p1' }
+    })
+    rerender({ id: 'p2' })
+    expect(result.current.view).toBeNull()
+  })
+
+  it('ignores a stored board it cannot read', async () => {
+    localStorage.setItem('board:p1', '{not json')
+    const { result } = renderHook(() => useBoard('p1'))
+    expect(result.current.view).toBeNull()
+    answer(fresh)
+    await vi.waitFor(() => expect(result.current.view).toEqual(fresh))
+  })
+
+  it('still shows the new board when storage is full', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    const { result } = renderHook(() => useBoard('p1'))
+    answer(fresh)
+    await vi.waitFor(() => expect(result.current.view).toEqual(fresh))
+    vi.mocked(Storage.prototype.setItem).mockRestore()
+  })
+})
+
+it("doesn't store boards in the window", async () => {
+  vi.mocked(window.sandtable.board.get).mockResolvedValue(boardView())
+  localStorage.setItem('board:p1', JSON.stringify(boardView({ tickets: [ticket(1)] })))
+  const { result } = renderHook(() => useBoard('p1'))
+  expect(result.current.view).toBeNull()
+  await vi.waitFor(() => expect(result.current.view).toEqual(boardView()))
+  expect(JSON.parse(localStorage.getItem('board:p1') ?? '').tickets).toHaveLength(1)
 })

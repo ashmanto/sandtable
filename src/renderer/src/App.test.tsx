@@ -1187,6 +1187,15 @@ describe('App on a phone', () => {
     return screen.findByRole('dialog', { name: 'Sidebar' })
   }
 
+  it('restores a saved ticket from the stored board before the Mac answers', async () => {
+    const t = ticket(1)
+    vi.mocked(api.app.lastView).mockResolvedValue({ projectId: project.id, ticketKey: t.key })
+    localStorage.setItem('board:p1', JSON.stringify(boardView({ tickets: [t] })))
+    vi.mocked(api.board.get).mockReturnValue(new Promise(() => {}))
+    render(<App />)
+    expect((await screen.findAllByRole('heading', { name: t.title }))[0]).toBeInTheDocument()
+  })
+
   it("opens on the Mac's last tool check instead of running a new one", async () => {
     render(<App />)
     expect(await screen.findByRole('button', { name: 'Show sidebar' })).toBeInTheDocument()

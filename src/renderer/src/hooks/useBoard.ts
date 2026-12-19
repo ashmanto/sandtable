@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { BoardView } from '../../../shared/api'
+import { saveBoard, savedBoard } from '@/lib/savedBoard'
 import { setStartFailures } from './startFlow'
 
-/** The board of a project, reloaded whenever the main process reports a change. */
+/** The board of a project, reloaded whenever the main process reports a change; a phone shows its stored board until the first load. */
 export function useBoard(projectId: string | null): {
   view: BoardView | null
   sync: () => Promise<void>
@@ -17,6 +18,7 @@ export function useBoard(projectId: string | null): {
         if (!current) return
         setStartFailures(projectId, view.couldntStart[projectId] ?? [])
         setLoaded({ projectId, view })
+        saveBoard(projectId, view)
       })
     }
     load()
@@ -35,10 +37,12 @@ export function useBoard(projectId: string | null): {
     return () => document.removeEventListener('visibilitychange', watch)
   }, [projectId])
 
+  const saved = useMemo(() => (projectId ? savedBoard(projectId) : null), [projectId])
+
   const sync = useCallback(
     () => (projectId ? window.sandtable.board.sync(projectId) : Promise.resolve()),
     [projectId]
   )
 
-  return { view: loaded?.projectId === projectId ? loaded.view : null, sync }
+  return { view: loaded?.projectId === projectId ? loaded.view : saved, sync }
 }
