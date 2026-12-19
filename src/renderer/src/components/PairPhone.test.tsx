@@ -15,11 +15,13 @@ it('shows the pairing screen in place of the app once a call comes back unpaired
   let unauthorized = (): void => {}
   vi.resetModules()
   vi.doMock('../lib/webTransport', () => ({
+    reachesMac: async () => false,
     webTransport: () => ({
       invoke: async () => undefined,
       send: () => {},
       listen: () => () => {},
-      onUnauthorized: (cb: () => void) => void (unauthorized = cb)
+      onUnauthorized: (cb: () => void) => void (unauthorized = cb),
+      onUnreachable: () => {}
     })
   }))
   vi.doMock('../App', () => ({ default: () => <p>The board</p> }))
@@ -30,6 +32,28 @@ it('shows the pairing screen in place of the app once a call comes back unpaired
   await act(async () => unauthorized())
   expect(screen.getByText(COPY)).toBeInTheDocument()
   expect(screen.queryByText('The board')).not.toBeInTheDocument()
+  document.body.innerHTML = ''
+})
+
+it('shows the retry screen in place of the app once the Mac is unreachable', async () => {
+  let unreachable = (): void => {}
+  vi.resetModules()
+  vi.doMock('../lib/webTransport', () => ({
+    reachesMac: async () => false,
+    webTransport: () => ({
+      invoke: async () => undefined,
+      send: () => {},
+      listen: () => () => {},
+      onUnauthorized: () => {},
+      onUnreachable: (cb: () => void) => void (unreachable = cb)
+    })
+  }))
+  vi.doMock('../App', () => ({ default: () => <p>The board</p> }))
+  vi.stubGlobal('sandtable', undefined)
+  document.body.innerHTML = '<div id="root"></div>'
+  await act(() => import('../main'))
+  await act(async () => unreachable())
+  expect(screen.getByText("Can't reach your Mac")).toBeInTheDocument()
   document.body.innerHTML = ''
 })
 

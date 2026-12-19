@@ -65,7 +65,6 @@ async function subscribeHere(phone: SandtableApi['phone']): Promise<void> {
     throw new Error('Notifications need iOS 16.4 or later.')
   if ((await Notification.requestPermission()) !== 'granted')
     throw new Error('Allow notifications for Sandtable in Settings > Notifications on this phone.')
-  await navigator.serviceWorker.register('/sw.js')
   const { pushManager } = await navigator.serviceWorker.ready
   const sub = await pushManager.subscribe({
     userVisibleOnly: true,

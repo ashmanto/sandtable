@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { webTransport } from './webTransport'
+import { reachesMac, webTransport } from './webTransport'
 
 const reply = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -305,5 +305,66 @@ describe('webTransport', () => {
     worker.dispatchEvent(new MessageEvent('message', { data: { open: first } }))
     expect(open).toHaveBeenCalledTimes(2)
     Reflect.deleteProperty(navigator, 'serviceWorker')
+  })
+
+  it('reports an unreachable Mac when a call fails before any answer', async () => {
+    const unreachable = vi.fn()
+    const t = webTransport(vi.fn().mockRejectedValue(new TypeError('Load failed')) as typeof fetch)
+    t.onUnreachable(unreachable)
+    await expect(t.invoke('board.get', [])).rejects.toThrow('Load failed')
+    expect(unreachable).toHaveBeenCalledTimes(1)
+  })
+
+  it('treats a gateway error as an unreachable Mac', async () => {
+    const unreachable = vi.fn()
+    const t = webTransport(vi.fn(async () => new Response('', { status: 502 })) as typeof fetch)
+    t.onUnreachable(unreachable)
+    await expect(t.invoke('board.get', [])).rejects.toThrow('Request failed: 502')
+    expect(unreachable).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops reporting once the Mac has answered', async () => {
+    const unreachable = vi.fn()
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(reply(200, { value: 1 }))
+      .mockRejectedValueOnce(new TypeError('Load failed'))
+    const t = webTransport(fetchFn as typeof fetch)
+    t.onUnreachable(unreachable)
+    await t.invoke('board.get', [])
+    await expect(t.invoke('board.get', [])).rejects.toThrow()
+    expect(unreachable).not.toHaveBeenCalled()
+  })
+
+  it("doesn't treat Sandtable's own answers as unreachable", async () => {
+    const unreachable = vi.fn()
+    const unauthorized = vi.fn()
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(reply(400, { error: 'bad' }))
+      .mockResolvedValueOnce(reply(401, { error: 'no' }))
+    const t = webTransport(fetchFn as typeof fetch)
+    t.onUnreachable(unreachable)
+    t.onUnauthorized(unauthorized)
+    await expect(t.invoke('board.get', [])).rejects.toThrow('bad')
+    await expect(t.invoke('board.get', [])).rejects.toThrow('no')
+    expect(unreachable).not.toHaveBeenCalled()
+    expect(unauthorized).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('reachesMac', () => {
+  it('is true for any answer but a gateway error', async () => {
+    expect(await reachesMac(vi.fn(async () => reply(200, {})) as typeof fetch)).toBe(true)
+    expect(await reachesMac(vi.fn(async () => reply(401, {})) as typeof fetch)).toBe(true)
+  })
+
+  it('is false for a rejection and a gateway timeout', async () => {
+    expect(await reachesMac(vi.fn().mockRejectedValue(new TypeError('x')) as typeof fetch)).toBe(
+      false
+    )
+    expect(
+      await reachesMac(vi.fn(async () => new Response('', { status: 504 })) as typeof fetch)
+    ).toBe(false)
   })
 })

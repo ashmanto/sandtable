@@ -9,14 +9,29 @@ const VIEW = 'lastView'
 /** Whether the app runs in a browser over the web transport, not in Sandtable's window. */
 export const isWeb = (): boolean => web
 
+const isGateway = (status: number): boolean => status >= 502 && status <= 504
+
+/** Whether the Mac answers: false when the call fails or a gateway error comes back. */
+export const reachesMac = (fetchFn: typeof fetch = fetch): Promise<boolean> =>
+  fetchFn('/api/app.frame', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{"args":[]}'
+  }).then(
+    (res) => !isGateway(res.status),
+    () => false
+  )
+
 /** A transport that posts each call to `/api/<channel>` and reads pushes from one event stream. */
 export function webTransport(
   fetchFn: typeof fetch = fetch,
   events: () => EventSource = () => new EventSource('/api/events'),
   reload: () => void = () => location.reload()
-): Transport & { onUnauthorized(cb: () => void): void } {
+): Transport & { onUnauthorized(cb: () => void): void; onUnreachable(cb: () => void): void } {
   web = true
   let unauthorized = (): void => {}
+  let unreachable = (): void => {}
+  let answered = false
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
   let stream: EventSource | undefined
   let client: string | undefined
@@ -67,7 +82,13 @@ export function webTransport(
         ...(client ? { 'x-sandtable-client': client } : {})
       },
       body: JSON.stringify(missing.length ? { args, missing } : { args })
+    }).catch((err: unknown) => {
+      if (!answered) unreachable()
+      throw err
     })
+    if (isGateway(res.status)) {
+      if (!answered) unreachable()
+    } else answered = true
     const body = (await res.json().catch(() => ({}))) as { value?: unknown; error?: string }
     if (res.status === 401) unauthorized()
     if (!res.ok) throw new Error(body.error ?? `Request failed: ${res.status}`)
@@ -92,6 +113,9 @@ export function webTransport(
     },
     onUnauthorized: (cb) => {
       unauthorized = cb
+    },
+    onUnreachable: (cb) => {
+      unreachable = cb
     }
   }
 }
