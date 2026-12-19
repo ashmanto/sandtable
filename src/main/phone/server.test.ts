@@ -152,6 +152,15 @@ describe('createPhoneServer', () => {
     expect((await fetch(`${base}/assets/missing.js`)).status).toBe(404)
   })
 
+  it('lets the phone keep the hashed files and check the rest on each load', async () => {
+    const { base } = await start()
+    const cache = async (path: string): Promise<string | null> =>
+      (await fetch(`${base}${path}`)).headers.get('cache-control')
+    expect(await cache('/assets/x.js')).toBe('public, max-age=31536000, immutable')
+    expect(await cache('/')).toBe('no-cache')
+    expect(await cache('/manifest.webmanifest')).toBe('no-cache')
+  })
+
   it('answers a call through the handlers', async () => {
     const get = vi.fn(async () => ({ tickets: [] }))
     const { call } = await start({
