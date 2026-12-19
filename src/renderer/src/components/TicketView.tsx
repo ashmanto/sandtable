@@ -300,7 +300,7 @@ function Sections({
     <>
       {ticket?.parent && (
         <Row title="Parent">
-          <ul className={cn('overflow-hidden', !phone && 'rounded-md border')}>
+          <ul className={cn('overflow-hidden', phone ? '-mx-3 -my-1.5' : 'rounded-md border')}>
             <RefRow issue={ticket.parent} refs={refs} />
           </ul>
         </Row>

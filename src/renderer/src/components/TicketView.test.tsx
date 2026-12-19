@@ -2076,6 +2076,9 @@ describe('TicketView on a phone', () => {
         .getAllByRole('heading')
         .map((h) => h.textContent)
     ).toEqual(['Parent', 'Labels', 'Pull requests', 'Usage'])
+    expect(
+      within(within(list).getByRole('region', { name: 'Parent' })).getByRole('list')
+    ).toHaveClass('-mx-3', '-my-1.5')
     expect(within(list).getByRole('region', { name: 'Labels' })).toHaveClass(
       'grid-cols-[72px_minmax(0,1fr)]',
       'min-h-11'
