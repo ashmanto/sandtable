@@ -199,7 +199,7 @@ function Details({
   return (
     <div
       className={cn(
-        'mx-auto grid justify-center gap-x-12 gap-y-8 px-8 py-6 @min-[832px]:grid-cols-[minmax(0,720px)_240px] @min-[832px]:grid-rows-[auto_1fr]',
+        'mx-auto grid grid-cols-[minmax(0,1fr)] justify-center gap-x-12 gap-y-8 px-8 py-6 @min-[832px]:grid-cols-[minmax(0,720px)_240px] @min-[832px]:grid-rows-[auto_1fr]',
         phone && 'px-4'
       )}
     >
@@ -257,7 +257,7 @@ function Sections({
       <aside
         className={cn(
           fadeIn,
-          'flex gap-8 @max-[832px]:*:flex-1 @min-[832px]:col-start-2 @min-[832px]:row-span-2 @min-[832px]:row-start-1 @min-[832px]:flex-col'
+          'flex gap-8 @max-[832px]:flex-wrap @max-[832px]:*:flex-[1_1_12rem] @min-[832px]:col-start-2 @min-[832px]:row-span-2 @min-[832px]:row-start-1 @min-[832px]:flex-col'
         )}
       >
         {ticket?.parent && (

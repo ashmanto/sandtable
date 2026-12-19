@@ -1145,7 +1145,8 @@ them through Tailwind classes and never name a raw color.
   right. The details are a centered two-column grid, a main column up to 720 px and a 240 px aside, 48 px
   apart, with 24 px and 32 px padding. When the details area itself, not the window, is under
   832 px wide, which would leave the description column under 480 px, it becomes one column with
-  the aside before the description, its sections side by side, 32 px apart.
+  the aside before the description, its sections side by side, 32 px apart, each at least 192 px
+  wide, wrapping to the next row when they don't fit. The one column is never wider than the area.
 - The main column opens with the title block, 32 px above the description, its parts 12 px apart:
   on a sub-issue, first an 11 px `fg-3` link, "Sub-issue of <#n or key> <title>": the parent's
   `#n` (`owner/name#n` in another repo) or Linear or Jira key in monospace, then its title cut off with an ellipsis, with the full title on hover, turning

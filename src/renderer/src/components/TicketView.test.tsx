@@ -612,6 +612,15 @@ describe('TicketView', () => {
       expect(screen.getByText('No linked pull requests')).toBeInTheDocument()
     })
 
+    it("caps the details column at the area's width, and wraps the aside's sections when narrow", async () => {
+      renderView(boardView({ tickets: [t] }))
+      const aside = (await screen.findByRole('region', { name: 'Labels' })).parentElement!
+      expect(aside.tagName).toBe('ASIDE')
+      expect(aside.parentElement).toHaveClass('grid-cols-[minmax(0,1fr)]')
+      expect(aside).toHaveClass('@max-[832px]:flex-wrap', '@max-[832px]:*:flex-[1_1_12rem]')
+      expect(aside).not.toHaveClass('@max-[832px]:*:flex-1')
+    })
+
     describe('usage', () => {
       const opus: ModelUsage = {
         model: 'claude-opus-5-5',
