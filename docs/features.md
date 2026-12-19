@@ -1688,8 +1688,9 @@ refusal, a notification title, or a format example.
 - A phone opening Sandtable reuses the Mac's last setup check, or waits for the one running,
   instead of starting a new one, and shows the setup guide only on first run or when that check
   failed. It shows the board it last loaded until the new one arrives, and draws Sandtable from
-  the files it keeps without waiting on the Mac. A new build takes over on the next open.
-- When a phone can't reach the Mac as it opens, it shows "Can't reach your Mac" and checks again
+  the files it keeps without waiting on the Mac.
+- A new build takes over as soon as the phone has downloaded it, and Sandtable reloads once.
+- When a phone can't reach the Mac as it opens, or it doesn't answer in 5 seconds, it shows "Can't reach your Mac" and checks again
   every 5 seconds and when you return to it, then loads Sandtable once the Mac answers.
 - While a phone shows a session's terminal, tmux fits the session to the screen used last, so the
   Mac's terminal for it can reflow to the phone's width until you use it again.

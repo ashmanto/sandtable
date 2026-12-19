@@ -2622,7 +2622,7 @@ them through Tailwind classes and never name a raw color.
 
 ## Can't reach your Mac
 
-- On a phone whose first call fails, or gets a 502, 503, or 504 before the Mac has answered, the
+- On a phone whose first call fails, gets no answer in 5 seconds, or gets a 502, 503, or 504 before the Mac has answered, the
   app is replaced by a centered column up to 320 px wide on `window`, 24 px from the edges:
   "Can't reach your Mac" at 18 px medium, "Check that it's awake and on Tailscale." in `fg-2`,
   and a large primary **Try again**, disabled while a check runs. It checks again every 5 seconds

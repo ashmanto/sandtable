@@ -130,6 +130,7 @@ test('opens Edit project on a phone and reaches Save on the Review step', async 
 test("keeps Sandtable's files on the phone", async () => {
   const { app, phone } = await launchPaired()
   try {
+    await expect(phone.getByRole('group', { name: 'Pages' })).toBeVisible()
     await phone.evaluate(() => navigator.serviceWorker.ready)
     await expect
       .poll(() =>
