@@ -51,7 +51,7 @@ it("hands the project's saved start failures to the cards", async () => {
 describe('on a phone', () => {
   const stored = boardView({ tickets: [ticket(1)] })
   const fresh = boardView({ tickets: [ticket(2)] })
-  let answer = (_: BoardView): void => {}
+  let answer: (view: BoardView) => void = () => {}
   beforeEach(() => {
     web.on = true
     vi.mocked(window.sandtable.board.get).mockReturnValue(new Promise((r) => (answer = r)))

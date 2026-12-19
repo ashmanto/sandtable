@@ -595,7 +595,7 @@ describe('sharedToolCheck', () => {
 
   it('waits for the check that is running instead of starting another', async () => {
     const { check, reset } = setup()
-    let finish = (_: ToolCheck): void => {}
+    let finish: (check: ToolCheck) => void = () => {}
     check.mockReturnValueOnce(new Promise((r) => (finish = r)))
     const tools = sharedToolCheck(check, reset)
     const running = tools.fresh()

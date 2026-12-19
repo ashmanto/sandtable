@@ -100,6 +100,7 @@ const keys = {
     'onOpen',
     'pendingOpen',
     'tools',
+    'lastTools',
     'theme',
     'setTheme',
     'keepAwake',
