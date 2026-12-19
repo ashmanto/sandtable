@@ -7,6 +7,7 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -1650,11 +1651,15 @@ describe('automatic review', () => {
     expect(t.saved().sessions[0].autoReview?.added).toEqual(['check:501', 'thread:T_1'])
   })
 
+  const fileWork = (): boolean =>
+    process.getActiveResourcesInfo().some((r) => r.startsWith('FS') || r === 'CloseReq')
   const syncOnce = async (t: ReturnType<typeof setup>): Promise<void> => {
     await settle()
     const reads = t.deps.pullRequests.mock.calls.length
     await t.orch.sync('p1')
     await vi.waitFor(() => expect(t.deps.pullRequests).toHaveBeenCalledTimes(reads + 1))
+    await settle()
+    await vi.waitFor(() => expect(fileWork()).toBe(false))
     await settle()
   }
   const conflicting: PullRequestState = {
@@ -2927,21 +2932,10 @@ describe('automatic review', () => {
       const at = (t: ReturnType<typeof setup>, ms: number): void =>
         void t.deps.now.mockReturnValue(new Date(Date.parse('2026-10-24T12:00:00.000Z') + ms))
       const slowWorktree = (t: ReturnType<typeof setup>): void =>
-        void t.deps.fingerprint.mockImplementation(async (_, __, tracked) => {
-          if (tracked) await new Promise((r) => setTimeout(r, 50))
+        void t.deps.fingerprint.mockImplementation(async () => {
+          for (let i = 0; i < 20; i++) await stat(t.dataDir)
           return 'tree\n'
         })
-      const syncChecked = async (t: ReturnType<typeof setup>): Promise<void> => {
-        const from = t.deps.fingerprint.mock.calls.length
-        await syncOnce(t)
-        await vi.waitFor(() =>
-          expect(t.deps.fingerprint.mock.calls.slice(from).some(([, , tracked]) => tracked)).toBe(
-            true
-          )
-        )
-        await Promise.all(t.deps.fingerprint.mock.results.slice(from).map((r) => r.value))
-        await settle()
-      }
       const settled = async (t: ReturnType<typeof setup>, sync = syncOnce): Promise<void> => {
         await sync(t)
         at(t, 120_000)
@@ -2950,6 +2944,7 @@ describe('automatic review', () => {
 
       it('merges a ready pull request once per head, at a sync 2 minutes after it first looked ready', async () => {
         const t = await reviewed()
+        slowWorktree(t)
         await syncOnce(t)
         expect(merges(t)).toHaveLength(0)
         at(t, 119_000)
@@ -3061,12 +3056,12 @@ describe('automatic review', () => {
         slowWorktree(t)
         const told = (): unknown[][] =>
           t.deps.notify.mock.calls.filter(([, body]) => String(body).startsWith("Can't merge"))
-        await syncChecked(t)
+        await syncOnce(t)
         expect(told()).toHaveLength(0)
         at(t, 120_000)
-        await syncChecked(t)
+        await syncOnce(t)
         at(t, 600_000)
-        await syncChecked(t)
+        await syncOnce(t)
         expect(told()).toEqual([
           [
             'Review: shop#147',
@@ -3091,7 +3086,7 @@ describe('automatic review', () => {
         const other = { ...ready, tree: 'other' }
         const t = await reviewed(autopilot, [other])
         slowWorktree(t)
-        await settled(t, syncChecked)
+        await settled(t)
         t.deps.pullRequests.mockResolvedValue([
           { ...other, stage: 'open', checks: [{ name: 'test', state: 'pending' }] }
         ])
