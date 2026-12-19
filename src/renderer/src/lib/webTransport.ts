@@ -5,6 +5,7 @@ import { parseJson } from '../../../shared/json'
 let web = false
 const CLOSED = 2
 const VIEW = 'lastView'
+const REACH_MS = 5000
 
 /** Whether the app runs in a browser over the web transport, not in Sandtable's window. */
 export const isWeb = (): boolean => web
@@ -16,7 +17,8 @@ export const reachesMac = (fetchFn: typeof fetch = fetch): Promise<boolean> =>
   fetchFn('/api/app.frame', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: '{"args":[]}'
+    body: '{"args":[]}',
+    signal: AbortSignal.timeout(REACH_MS)
   }).then(
     (res) => !isGateway(res.status),
     () => false
@@ -81,7 +83,8 @@ export function webTransport(
         'content-type': 'application/json',
         ...(client ? { 'x-sandtable-client': client } : {})
       },
-      body: JSON.stringify(missing.length ? { args, missing } : { args })
+      body: JSON.stringify(missing.length ? { args, missing } : { args }),
+      ...(!answered && channel === 'app.frame' ? { signal: AbortSignal.timeout(REACH_MS) } : {})
     }).catch((err: unknown) => {
       if (!answered) unreachable()
       throw err

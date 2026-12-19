@@ -13,7 +13,10 @@ const origin = 'https://mac.ts.net:8443'
 
 interface FakeCaches {
   stores: Map<string, Map<string, unknown>>
-  open(name: string): Promise<{ addAll(paths: string[]): Promise<void> }>
+  open(name: string): Promise<{
+    addAll(paths: string[]): Promise<void>
+    match(path: string): Promise<unknown>
+  }>
   keys(): Promise<string[]>
   delete(name: string): Promise<boolean>
   match(path: string): Promise<unknown>
@@ -27,7 +30,8 @@ const fakeCaches = (initial: string[]): FakeCaches => {
       const store = stores.get(name) ?? new Map<string, unknown>()
       stores.set(name, store)
       return {
-        addAll: async (paths: string[]) => paths.forEach((p) => store.set(p, `cached ${p}`))
+        addAll: async (paths: string[]) => paths.forEach((p) => store.set(p, `cached ${p}`)),
+        match: async (path: string) => store.get(path)
       }
     },
     keys: async () => [...stores.keys()],
@@ -149,6 +153,13 @@ describe('the service worker', () => {
     expect(await respond(sw, get('/'))).toBe('cached /index.html')
     expect(await respond(sw, get('/assets/x.js'))).toBe('cached /assets/x.js')
     expect(sw.fetch).not.toHaveBeenCalled()
+  })
+
+  it("serves its own build's files, not an old cache's", async () => {
+    const sw = worker([], 'v1', ['shell-v0'])
+    sw.caches.stores.get('shell-v0')!.set('/index.html', 'old /index.html')
+    await sw.fire('install', {})
+    expect(await respond(sw, get('/'))).toBe('cached /index.html')
   })
 
   it("fetches a file it doesn't hold", async () => {

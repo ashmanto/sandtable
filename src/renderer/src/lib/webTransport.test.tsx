@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reachesMac, webTransport } from './webTransport'
 
 const reply = (status: number, body: unknown): Response =>
@@ -11,6 +11,24 @@ class FakeEvents {
   emit(data: unknown): void {
     this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(data) }))
   }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+const hanging = (): {
+  fetchFn: ReturnType<typeof vi.fn>
+  timeout: ReturnType<typeof vi.spyOn>
+  expire(): void
+} => {
+  const timer = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timer.signal)
+  const fetchFn = vi.fn(
+    (_url: unknown, init?: RequestInit) =>
+      new Promise<Response>((_, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(new TypeError('Load failed')))
+      )
+  )
+  return { fetchFn, timeout, expire: () => timer.abort() }
 }
 
 describe('webTransport', () => {
@@ -336,6 +354,39 @@ describe('webTransport', () => {
     expect(unreachable).not.toHaveBeenCalled()
   })
 
+  it('reports an unreachable Mac when the first app.frame hangs for 5 seconds', async () => {
+    const { fetchFn, timeout, expire } = hanging()
+    const unreachable = vi.fn()
+    const t = webTransport(fetchFn as unknown as typeof fetch)
+    t.onUnreachable(unreachable)
+    const call = t.invoke('app.frame', []).catch(() => {})
+    expect(timeout).toHaveBeenCalledWith(5000)
+    expect(unreachable).not.toHaveBeenCalled()
+    expire()
+    await call
+    expect(unreachable).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives no other call a timeout before an answer', async () => {
+    const { fetchFn, timeout } = hanging()
+    const t = webTransport(fetchFn as unknown as typeof fetch)
+    void t.invoke('projects.list', []).catch(() => {})
+    await Promise.resolve()
+    expect(timeout).not.toHaveBeenCalled()
+    expect(fetchFn.mock.calls[0][1]?.signal).toBeUndefined()
+  })
+
+  it('gives app.frame no timeout once the Mac has answered', async () => {
+    const { fetchFn, timeout } = hanging()
+    fetchFn.mockResolvedValueOnce(reply(200, { value: 1 }))
+    const t = webTransport(fetchFn as unknown as typeof fetch)
+    await t.invoke('board.get', [])
+    void t.invoke('app.frame', []).catch(() => {})
+    await Promise.resolve()
+    expect(timeout).not.toHaveBeenCalled()
+    expect(fetchFn.mock.calls[1][1]?.signal).toBeUndefined()
+  })
+
   it("doesn't treat Sandtable's own answers as unreachable", async () => {
     const unreachable = vi.fn()
     const unauthorized = vi.fn()
@@ -366,5 +417,13 @@ describe('reachesMac', () => {
     expect(
       await reachesMac(vi.fn(async () => new Response('', { status: 504 })) as typeof fetch)
     ).toBe(false)
+  })
+
+  it('is false when the Mac stays silent for 5 seconds', async () => {
+    const { fetchFn, timeout, expire } = hanging()
+    const result = reachesMac(fetchFn as unknown as typeof fetch)
+    expect(timeout).toHaveBeenCalledWith(5000)
+    expire()
+    expect(await result).toBe(false)
   })
 })

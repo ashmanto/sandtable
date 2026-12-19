@@ -51,5 +51,10 @@ self.addEventListener('fetch', (e) => {
     path === '/pair'
   )
     return
-  e.respondWith(caches.match(path).then((hit) => hit ?? fetch(e.request)))
+  e.respondWith(
+    caches
+      .open(CACHE)
+      .then((c) => c.match(path))
+      .then((hit) => hit ?? fetch(e.request))
+  )
 })
