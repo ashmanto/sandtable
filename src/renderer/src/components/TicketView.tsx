@@ -113,6 +113,27 @@ function Section({
   )
 }
 
+function Fact({
+  title,
+  children
+}: {
+  title: React.ReactNode
+  children: React.ReactNode
+}): React.JSX.Element {
+  const id = useId()
+  return (
+    <section
+      aria-labelledby={id}
+      className="grid min-h-11 grid-cols-[72px_minmax(0,1fr)] items-start gap-2 px-3 py-2.5"
+    >
+      <h2 id={id} className="text-xs leading-6 font-medium text-fg-3">
+        {title}
+      </h2>
+      <div className="flex min-w-0 flex-col gap-2">{children}</div>
+    </section>
+  )
+}
+
 type Tab = TicketTab | 'chat'
 
 const tabs = (hasSession: boolean, hasWorktree: boolean, phone: boolean): Tab[] =>
@@ -224,8 +245,73 @@ function Sections({
   refs: Refs
   usage: ReturnType<typeof useUsage>
 }): React.JSX.Element {
+  const phone = usePhone()
+  const Row = phone ? Fact : Section
+  const facts = (
+    <>
+      {ticket?.parent && (
+        <Row title="Parent">
+          <ul className={cn('overflow-hidden', !phone && 'rounded-md border')}>
+            <RefRow issue={ticket.parent} refs={refs} />
+          </ul>
+        </Row>
+      )}
+      <Row title="Labels">
+        {details.labels.length === 0 ? (
+          empty('No labels')
+        ) : (
+          <ul className="flex flex-wrap gap-1.5">
+            {details.labels.map((l) => (
+              <LabelChip key={l.name} label={l} />
+            ))}
+          </ul>
+        )}
+      </Row>
+      <Row title={phone ? 'Pull requests' : 'Linked pull requests'}>
+        {details.pullRequests.length === 0 ? (
+          empty('No linked pull requests')
+        ) : (
+          <ul className="flex flex-col">
+            {details.pullRequests.map((pr) => {
+              const look = prLook[pr.state]
+              const Icon = look.icon
+              return (
+                <li key={pr.number}>
+                  <a
+                    href={pr.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="highlight -mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-surface-3"
+                  >
+                    <Icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />
+                    <span className="font-mono text-fg-2">#{pr.number}</span>
+                    <span className="min-w-0 flex-1 truncate">{pr.title}</span>
+                    <Badge className={look.className}>{look.label}</Badge>
+                  </a>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Row>
+      {(usage.usage || usage.error) && (
+        <Row title="Usage">
+          {usage.error ? (
+            <p className="text-danger">{`Couldn't read token use: ${usage.error}`}</p>
+          ) : usage.usage && totalTokens(usage.usage) > 0 ? (
+            <Usage usage={usage.usage} workMs={usage.workMs} />
+          ) : (
+            empty('No token use yet')
+          )}
+        </Row>
+      )}
+    </>
+  )
   return (
     <>
+      {phone && (
+        <div className={cn(fadeIn, 'flex flex-col divide-y rounded-md border')}>{facts}</div>
+      )}
       <div className={cn(fadeIn, 'order-last flex min-w-0 flex-col gap-8')}>
         {ticket && <SubIssues ticket={ticket} refs={refs} />}
         <Section title="Description">
@@ -254,69 +340,16 @@ function Sections({
               ))}
         </Section>
       </div>
-      <aside
-        className={cn(
-          fadeIn,
-          'flex gap-8 @max-[832px]:flex-wrap @max-[832px]:*:flex-[1_1_12rem] @min-[832px]:col-start-2 @min-[832px]:row-span-2 @min-[832px]:row-start-1 @min-[832px]:flex-col'
-        )}
-      >
-        {ticket?.parent && (
-          <Section title="Parent">
-            <ul className="overflow-hidden rounded-md border">
-              <RefRow issue={ticket.parent} refs={refs} />
-            </ul>
-          </Section>
-        )}
-        <Section title="Labels">
-          {details.labels.length === 0 ? (
-            empty('No labels')
-          ) : (
-            <ul className="flex flex-wrap gap-1.5">
-              {details.labels.map((l) => (
-                <LabelChip key={l.name} label={l} />
-              ))}
-            </ul>
+      {!phone && (
+        <aside
+          className={cn(
+            fadeIn,
+            'flex gap-8 @max-[832px]:flex-wrap @max-[832px]:*:flex-[1_1_12rem] @min-[832px]:col-start-2 @min-[832px]:row-span-2 @min-[832px]:row-start-1 @min-[832px]:flex-col'
           )}
-        </Section>
-        <Section title="Linked pull requests">
-          {details.pullRequests.length === 0 ? (
-            empty('No linked pull requests')
-          ) : (
-            <ul className="flex flex-col">
-              {details.pullRequests.map((pr) => {
-                const look = prLook[pr.state]
-                const Icon = look.icon
-                return (
-                  <li key={pr.number}>
-                    <a
-                      href={pr.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="highlight -mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-surface-3"
-                    >
-                      <Icon aria-hidden className="size-3.5 shrink-0 text-fg-3" />
-                      <span className="font-mono text-fg-2">#{pr.number}</span>
-                      <span className="min-w-0 flex-1 truncate">{pr.title}</span>
-                      <Badge className={look.className}>{look.label}</Badge>
-                    </a>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </Section>
-        {(usage.usage || usage.error) && (
-          <Section title="Usage">
-            {usage.error ? (
-              <p className="text-danger">{`Couldn't read token use: ${usage.error}`}</p>
-            ) : usage.usage && totalTokens(usage.usage) > 0 ? (
-              <Usage usage={usage.usage} workMs={usage.workMs} />
-            ) : (
-              empty('No token use yet')
-            )}
-          </Section>
-        )}
-      </aside>
+        >
+          {facts}
+        </aside>
+      )}
     </>
   )
 }

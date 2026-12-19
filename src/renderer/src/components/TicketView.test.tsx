@@ -35,6 +35,29 @@ const t = ticket(147, { title: 'Fix the thing' })
 let api: SandtableApi
 const noElsewhere = { projects: [], onOpenElsewhere: () => {} }
 
+const details = {
+  url: t.url,
+  body: '**Bold move** and a [link](https://example.com)\n\n<b>raw html</b>\n\n```\nnpm test\n```',
+  labels: [
+    { name: 'bug', color: 'd73a4a' },
+    { name: 'sandtable: in progress', color: 'fb8500' }
+  ],
+  comments: [
+    { author: 'ada', createdAt: '2026-10-09T15:46:00Z', body: 'First *comment*' },
+    { author: 'linus', createdAt: '2026-10-10T08:00:00Z', body: 'Second comment' }
+  ],
+  pullRequests: [
+    { number: 12, title: 'Fix it', url: 'https://github.com/a/b/pull/12', state: 'open' },
+    {
+      number: 13,
+      title: 'Fix it again',
+      url: 'https://github.com/a/b/pull/13',
+      state: 'merged'
+    },
+    { number: 14, title: 'Abandoned', url: 'https://github.com/a/b/pull/14', state: 'closed' }
+  ]
+} as const
+
 function renderView(
   view: ReturnType<typeof boardView>,
   onBack = vi.fn(),
@@ -548,29 +571,6 @@ describe('TicketView', () => {
   })
 
   describe('details', () => {
-    const details = {
-      url: t.url,
-      body: '**Bold move** and a [link](https://example.com)\n\n<b>raw html</b>\n\n```\nnpm test\n```',
-      labels: [
-        { name: 'bug', color: 'd73a4a' },
-        { name: 'sandtable: in progress', color: 'fb8500' }
-      ],
-      comments: [
-        { author: 'ada', createdAt: '2026-10-09T15:46:00Z', body: 'First *comment*' },
-        { author: 'linus', createdAt: '2026-10-10T08:00:00Z', body: 'Second comment' }
-      ],
-      pullRequests: [
-        { number: 12, title: 'Fix it', url: 'https://github.com/a/b/pull/12', state: 'open' },
-        {
-          number: 13,
-          title: 'Fix it again',
-          url: 'https://github.com/a/b/pull/13',
-          state: 'merged'
-        },
-        { number: 14, title: 'Abandoned', url: 'https://github.com/a/b/pull/14', state: 'closed' }
-      ]
-    } as const
-
     it('loads once and shows the body, labels, comments, and pull requests', async () => {
       vi.mocked(api.tickets.details).mockResolvedValue({
         ...details,
@@ -2046,6 +2046,60 @@ describe('TicketView on a phone', () => {
 
   const header = (): HTMLElement =>
     screen.getByRole('button', { name: 'Back to board' }).closest('header')!
+
+  const child = ticket(9, {
+    title: 'Part 9',
+    parent: {
+      key: t.key,
+      number: 147,
+      title: 'Fix the thing',
+      repo: t.repo,
+      url: t.url,
+      column: 'todo'
+    }
+  })
+
+  it('folds the aside into one Summary list above the description', async () => {
+    vi.mocked(api.tickets.details).mockResolvedValue({
+      ...details,
+      labels: [...details.labels],
+      comments: [...details.comments],
+      pullRequests: [...details.pullRequests]
+    })
+    renderView(boardView({ tickets: [t, child] }), vi.fn(), child.key, 767)
+    const list = (await screen.findByRole('region', { name: 'Labels' })).parentElement!
+    expect(list.tagName).not.toBe('ASIDE')
+    expect(list).toHaveClass('divide-y', 'rounded-md', 'border')
+    expect(
+      within(list)
+        .getAllByRole('heading')
+        .map((h) => h.textContent)
+    ).toEqual(['Parent', 'Labels', 'Pull requests', 'Usage'])
+    expect(within(list).getByRole('region', { name: 'Labels' })).toHaveClass(
+      'grid-cols-[72px_minmax(0,1fr)]',
+      'min-h-11'
+    )
+    expect(
+      within(list)
+        .getAllByRole('link', { name: /#1[234]/ })
+        .map((a) => a.textContent)
+    ).toEqual(['#12Fix itOpen', '#13Fix it againMerged', '#14AbandonedClosed'])
+    expect(list.compareDocumentPosition(screen.getByRole('region', { name: 'Description' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    )
+  })
+
+  it('says when there is no label or pull request on the Summary list', async () => {
+    renderView(boardView({ tickets: [t] }), vi.fn(), t.key, 767)
+    const labels = within(await screen.findByRole('region', { name: 'Labels' }))
+    expect(labels.getByText('No labels')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: 'Pull requests' })).getByText(
+        'No linked pull requests'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Parent' })).toBeNull()
+  })
   const blocked = ticket(147, {
     title: 'Fix the thing',
     prStage: 'checksFailing',
