@@ -770,7 +770,7 @@ refusal, a notification title, or a format example.
 - Sandtable reads the commands from Claude Code once per session, and again after a failed read.
   Commands that only open a panel in the terminal, such as `/model` or `/usage`, aren't listed.
 - While the session is idle and the composer is empty, Claude Code's suggested next message shows
-  as the placeholder, and Tab or Right fills it in.
+  as the placeholder, and Tab or Right fills it in, or **Use** on a phone or an iPad.
 - Sandtable reads the suggestion from the terminal every 3 s while you look at the conversation,
   and never types it for you.
 - A message you send waits in a tray over the composer, marked **Queued** while Claude works, until
@@ -1699,8 +1699,9 @@ refusal, a notification title, or a format example.
   opens the same view. **Don't notify while Sandtable is in front** quiets the phone only while
   you're also active at the Mac. A removed phone stops getting them.
 - In a browser, the sidebar leaves the layout: **Show sidebar** at the start of every view's
-  header opens it as a drawer, next to the total that needs you. On a phone, a swipe right from
-  the screen's left edge opens it too.
+  header opens it as a drawer, next to the total that needs you. On a phone or an iPad, a swipe
+  right from the screen's left edge opens it too, and **Go back** and **Go forward** stay in the
+  drawer.
 - On a phone, the board's columns are pages you swipe between, under a bar of the columns with
   their counts; tap one to go to it. A long press picks a card up, and a drop on the bar moves it
   to that column. The board opens on **In progress**.
