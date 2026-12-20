@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useRun } from '@/hooks/useRun'
 import { useSessionStatus } from '@/hooks/useSessionStatus'
 import { compact } from '@/lib/usage'
@@ -177,37 +178,46 @@ function Gauge({
   ring?: boolean
 }): React.JSX.Element {
   const n = Math.round(pct)
+  const lines = [`${label} ${n}%`, tip].filter(Boolean).join('\n')
   return (
-    <Tip
-      label={[`${label} ${n}%`, tip].filter(Boolean).join('\n')}
-      aria-label={`${label} ${n}% used${warning ? `, ${warning}` : ''}`}
-    >
-      <button
-        type="button"
-        className={cn(
-          chip,
-          warning && 'bg-amber-soft text-amber hover:bg-amber-soft hover:text-amber'
-        )}
+    <Popover>
+      <Tip label={lines} aria-label={`${label} ${n}% used${warning ? `, ${warning}` : ''}`}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className={cn(
+              chip,
+              warning && 'bg-amber-soft text-amber hover:bg-amber-soft hover:text-amber'
+            )}
+          >
+            {ring && (
+              <span
+                aria-hidden
+                className="size-3 shrink-0 rounded-full"
+                style={{
+                  background: `conic-gradient(currentColor ${Math.min(100, n)}%, var(--line-2) 0)`
+                }}
+              />
+            )}
+            {short && <span>{short}</span>}
+            {n}%
+            {said && warning && (
+              <>
+                <span aria-hidden>·</span>
+                {warning}
+              </>
+            )}
+          </button>
+        </PopoverTrigger>
+      </Tip>
+      <PopoverContent
+        aria-label={label}
+        align="start"
+        className="w-auto px-3 py-2 text-xs whitespace-pre-line"
       >
-        {ring && (
-          <span
-            aria-hidden
-            className="size-3 shrink-0 rounded-full"
-            style={{
-              background: `conic-gradient(currentColor ${Math.min(100, n)}%, var(--line-2) 0)`
-            }}
-          />
-        )}
-        {short && <span>{short}</span>}
-        {n}%
-        {said && warning && (
-          <>
-            <span aria-hidden>·</span>
-            {warning}
-          </>
-        )}
-      </button>
-    </Tip>
+        {lines}
+      </PopoverContent>
+    </Popover>
   )
 }
 

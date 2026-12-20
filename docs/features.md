@@ -787,8 +787,8 @@ refusal, a notification title, or a format example.
   "Opus 5.5 · High", without the effort on a phone. Its menu lists the four models and five
   efforts, with the current ones checked and the permission mode under them.
 - Once Claude Code reports them, a ring with the context window's percentage follows, and on a
-  subscription "5h 31%" for the 5-hour limit. Their tips add the tokens used, the reset time, and
-  the 7-day limit.
+  subscription "5h 31%" for the 5-hour limit. Their tips, and a popover when you tap or click
+  them, add the tokens used, the reset time, and the 7-day limit.
 - The context chip warns from 80%, and screen readers hear "nearly full". The limit chip warns
   from 90% of the 5-hour or the 7-day limit, and reads "near limit" or "7-day near limit".
 - From 80% context, "Context nearly full." above the composer offers **Prepare to compact**, which
