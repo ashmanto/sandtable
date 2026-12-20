@@ -297,8 +297,9 @@ them through Tailwind classes and never name a raw color.
   - **When a header's controls don't fit:** a session or ticket header folds sooner, in the
     same order, whatever its width: first a session's outline actions go into **More actions**,
     then **Clear Needs you**, **Raise cap**, and the Blocked by chips change as they do under
-    768 px. It measures itself before it draws, so nothing shows past the edge, and each step
-    comes back once the header is as wide as that step needed. This covers the controls the
+    768 px. It measures itself after every change and whenever it or a control in it changes
+    size, so nothing stays past the edge, and each step comes back once the header is as wide as
+    that step needed. This covers the controls the
     breakpoints don't count, such as **Show sidebar** and the Needs you count on an iPad or with
     the sidebar hidden.
   - The session's state chip keeps its word at every width in the views (the sidebar's narrower

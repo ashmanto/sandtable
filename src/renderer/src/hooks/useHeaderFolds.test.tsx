@@ -4,19 +4,23 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useHeaderFolds } from './useHeaderFolds'
 
 let resize: () => void
+let observed: Element[]
+let disconnect: ReturnType<typeof vi.fn>
 let room: number
 let content: number[]
 
 beforeEach(() => {
   content = [1100, 1000, 900]
+  observed = []
+  disconnect = vi.fn()
   vi.stubGlobal(
     'ResizeObserver',
     class {
       constructor(cb: () => void) {
         resize = () => act(cb)
       }
-      observe = vi.fn()
-      disconnect = vi.fn()
+      observe = (el: Element): number => observed.push(el)
+      disconnect = disconnect
     }
   )
 })
@@ -37,7 +41,7 @@ function Header({ steps = 2 }: { steps?: number }): React.JSX.Element {
         })
       }}
     >
-      {folds}
+      <span>{folds}</span>
     </header>
   )
 }
@@ -81,4 +85,28 @@ it('folds again when the content grows', () => {
   content = [1100, 1000, 900]
   rerender(<Header />)
   expect(screen.getByRole('banner')).toHaveTextContent('1')
+})
+
+it('folds when the header narrows without a render', () => {
+  room = 1200
+  render(<Header />)
+  room = 1050
+  resize()
+  expect(screen.getByRole('banner')).toHaveTextContent('1')
+})
+
+it('watches the controls in the header, so one that grows on its own folds it', () => {
+  room = 1050
+  content = [1000, 1000, 900]
+  render(<Header />)
+  expect(observed).toContain(screen.getByText('0'))
+  content[0] = 1100
+  resize()
+  expect(screen.getByRole('banner')).toHaveTextContent('1')
+})
+
+it('stops watching when it unmounts', () => {
+  room = 1200
+  render(<Header />).unmount()
+  expect(disconnect).toHaveBeenCalled()
 })
