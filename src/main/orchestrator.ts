@@ -806,26 +806,33 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
   }
 
   const checkingBehind = new Set<string>()
+  const nextCheck = new Map<string, { at: number; wait: number }>()
   const clearCaughtUp = async (p: Project): Promise<void> => {
     if (checkingBehind.has(p.id)) return
     checkingBehind.add(p.id)
     let cleared = false
+    const repoPaths = p.repos.map((r) => r.path)
     try {
       for (const s of sessions.filter((x) => x.projectId === p.id && x.behind)) {
         const left: NonNullable<SessionRecord['behind']> = []
         for (const b of s.behind!) {
-          if (!isLive(s) || !s.startWarning?.includes(b.warning)) continue
-          if (
-            !(await deps.git
-              .hasDefault(
-                b.worktree,
-                p.repos.map((r) => r.path)
-              )
-              .catch(() => false))
-          ) {
+          if (!isLive(s) || !s.startWarning?.includes(b.warning)) {
+            nextCheck.delete(b.worktree)
+            continue
+          }
+          const due = nextCheck.get(b.worktree)
+          if (due && now().getTime() < due.at) {
             left.push(b)
             continue
           }
+          const caught = await deps.git.hasDefault(b.worktree, repoPaths).catch(() => false)
+          if (!caught) {
+            const wait = Math.min((due?.wait ?? 60_000) * 2, 16 * 60_000)
+            nextCheck.set(b.worktree, { at: now().getTime() + wait, wait })
+            left.push(b)
+            continue
+          }
+          nextCheck.delete(b.worktree)
           const rest = s.startWarning
             ?.split(b.warning)
             .map((part) => part.trim())

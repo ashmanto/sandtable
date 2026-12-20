@@ -289,6 +289,25 @@ describe('start', () => {
       expect(t.saved().sessions.map((x) => x.behind)).toEqual([undefined, undefined])
     })
 
+    it('waits longer before checking again after each miss', async () => {
+      const t = await started(['/repos/shop-web'])
+      const at = (minutes: number): Date => new Date(Date.UTC(2026, 9, 24, 12, minutes))
+      t.deps.now.mockReturnValue(at(0))
+      await resync(t)
+      t.deps.now.mockReturnValue(at(1))
+      await resync(t)
+      expect(t.deps.git.hasDefault).toHaveBeenCalledTimes(1)
+      t.deps.now.mockReturnValue(at(2))
+      await resync(t)
+      expect(t.deps.git.hasDefault).toHaveBeenCalledTimes(2)
+      t.deps.now.mockReturnValue(at(5))
+      await resync(t)
+      expect(t.deps.git.hasDefault).toHaveBeenCalledTimes(2)
+      t.deps.now.mockReturnValue(at(6))
+      await resync(t)
+      expect(t.deps.git.hasDefault).toHaveBeenCalledTimes(3)
+    })
+
     it('runs one check at a time per project', async () => {
       const t = await started(['/repos/shop-web'])
       let release: (v: boolean) => void = () => undefined
@@ -1652,6 +1671,7 @@ describe('sync', () => {
         await minute()
         t.deps.board.tickets.mockClear()
         t.deps.git.hasDefault.mockClear()
+        t.deps.now.mockReturnValue(new Date('2026-10-24T12:03:00.000Z'))
         await minute()
         expect(synced(t)).toEqual([])
         expect(t.deps.git.hasDefault).toHaveBeenCalled()
