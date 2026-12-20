@@ -37,7 +37,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useLeftovers } from '@/hooks/useLeftovers'
 import { useDragSensors } from '@/hooks/useDragSensors'
-import { usePhone } from '@/hooks/usePhone'
+import { usePhone, useTouch } from '@/hooks/usePhone'
 import { useTicketDrag } from '@/hooks/useTicketDrag'
 import { loadBoardDisplay, saveBoardDisplay, sortTickets } from '@/lib/boardDisplay'
 import { loadBoardLayout, saveBoardLayout } from '@/lib/boardLayout'
@@ -289,6 +289,7 @@ export function Board({
   const laneIds = lanes.map((l) => l.id)
   const nextCell = list ? nextLaneGroupId(laneIds, layout.lanes) : nextCellId(laneIds)
   const phone = usePhone()
+  const touch = useTouch()
   if (!phone && (viewing || searching)) {
     setViewing(false)
     setSearching(false)
@@ -779,7 +780,7 @@ export function Board({
             <Tip label="Sync">
               <Button
                 variant="outline"
-                size="icon-sm"
+                size={touch ? 'icon-lg' : 'icon-sm'}
                 onClick={() => void sync()}
                 disabled={syncing}
               >

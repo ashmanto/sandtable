@@ -1700,8 +1700,8 @@ refusal, a notification title, or a format example.
   you're also active at the Mac. A removed phone stops getting them.
 - In a browser, the sidebar leaves the layout: **Show sidebar** at the start of every view's
   header opens it as a drawer, next to the total that needs you. On a phone or an iPad, a swipe
-  right from the screen's left edge opens it too, and **Go back** and **Go forward** stay in the
-  drawer.
+  right from the screen's left edge opens it too, and **Go back** and **Go forward** leave the
+  header for the drawer.
 - On a phone, the board's columns are pages you swipe between, under a bar of the columns with
   their counts; tap one to go to it. A long press picks a card up, and a drop on the bar moves it
   to that column. The board opens on **In progress**.

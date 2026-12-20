@@ -409,6 +409,11 @@ describe('SessionView on an iPad', () => {
     await userEvent.click(more)
     expect(await screen.findByRole('menu')).toHaveClass('[&_[role^=menuitem]]:min-h-11')
   })
+
+  it('gives Rename session 44 px', () => {
+    renderView(adhoc(worktree))
+    expect(screen.getByRole('button', { name: 'Rename session' })).toHaveClass('size-11')
+  })
 })
 
 describe('SessionView on a phone', () => {

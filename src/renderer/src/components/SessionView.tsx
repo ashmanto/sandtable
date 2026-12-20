@@ -102,8 +102,8 @@ export function SessionView({
                 <Tip label="Rename session">
                   <Button
                     variant="ghost"
-                    size="icon-xs"
-                    className="size-7"
+                    size={touch ? 'icon-lg' : 'icon-xs'}
+                    className={cn(!touch && 'size-7')}
                     disabled={pending}
                     onClick={() => setDraft(session.name ?? '')}
                   >

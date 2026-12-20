@@ -7,7 +7,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/Tip'
-import { usePhone, useTouch } from '@/hooks/usePhone'
+import { usePhone } from '@/hooks/usePhone'
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -41,7 +41,6 @@ function DialogContent({
   showCloseButton?: boolean
 }) {
   const phone = usePhone()
-  const touch = useTouch()
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -69,7 +68,7 @@ function DialogContent({
             <DialogPrimitive.Close data-slot="dialog-close" asChild>
               <Button
                 variant="ghost"
-                size={touch ? 'icon-lg' : 'icon-xs'}
+                size={phone ? 'icon-lg' : 'icon-xs'}
                 className={cn(
                   'absolute top-3 right-3 text-fg-3',
                   phone &&

@@ -63,11 +63,11 @@ describe('DialogContent', () => {
       "[&_svg:not([class*='size-'])]:size-5"
     )
   })
-  it('gives the close button 44 px on an iPad, at its desk place in a desk-size dialog', () => {
+  it('keeps the desk close button on an iPad, clear of the controls a desk dialog puts beside it', () => {
     onTablet()
     web.on = true
     open()
     expect(screen.getByRole('dialog')).not.toHaveClass('inset-0')
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('top-3 right-3 size-11')
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('top-3 right-3 size-6')
   })
 })

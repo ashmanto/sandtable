@@ -281,7 +281,7 @@ them through Tailwind classes and never name a raw color.
   scroll; the board's columns and the **Sessions** strip scroll sideways inside the panel. Views
   collapse by the panel's width, not the window's, at three breakpoints, in this order:
   - **Under 1152 px:** a live worktree session's **End session** and **End session and remove
-    worktree** fold into a ghost 28 px **More actions** button (`Ellipsis`) with a menu aligned to
+    worktree** fold into a ghost 28 px **More actions** button (`Ellipsis`; 44 px on a touch screen) with a menu aligned to
     its right edge. The view of a session without a ticket shows **More actions** at every width
     while the session isn't removed, for **Save as routine**, and folded actions go above it in
     the same menu.
@@ -404,7 +404,7 @@ them through Tailwind classes and never name a raw color.
   (`neutral-soft`, `fg-2`) when the project has Autopilot on, the last sync time, **To clean up** while any
   session in any project is left over (see **Leftover sessions** under Settings), **Plan queue**, an outline 28 px button with
   `ListOrdered` and the words, when the project has Autopilot on, an outline 28 px
-  icon button labeled **Sync** (`RefreshCw`, turning while it syncs). **Edit project** is in the project's **More** menu in the sidebar. The toolbar
+  icon button labeled **Sync** (44 px on a touch screen) (`RefreshCw`, turning while it syncs). **Edit project** is in the project's **More** menu in the sidebar. The toolbar
   under the **Sessions** strip is a bar 12 px in from the panel's sides, with a 1 px `line` border,
   `radius-card` corners, and 6 px of padding, and holds the view switcher, **Display**, **Filters**, and **Assignees**, 6 px apart. The
   switcher is a `neutral-soft` pill track with a `line` inset ring and 2 px padding around two 24 px
@@ -502,7 +502,7 @@ them through Tailwind classes and never name a raw color.
 - On a touch screen, a phone's or an iPad's, every view's header is 56 px tall with 16 px text,
   and a menu's rows are at least 44 px tall.
 - The sidebar leaves the layout. On a touch screen, every view's header starts with a ghost 44 px
-  **Show sidebar** button with a 20 px `Menu` icon, 4 px from the screen's edge, its tooltip
+  **Show sidebar** button with a 20 px `Menu` icon, 4 px from the panel's edge, its tooltip
   without a shortcut, then the total "3 need you" (or "1 needs you") in `amber` on `amber-soft` after its
   `CircleAlert` icon when any session needs you, then the `line` rule. **Go back** and **Go forward** stay in the
   sidebar's strip.
@@ -523,7 +523,8 @@ them through Tailwind classes and never name a raw color.
   the desk sidebar keeps its sizes.
 - In a browser, the sidebar is this drawer at every width, since the Mac's window keeps its own
   sidebar setting, and the window pads in from the safe areas at every width. Above 559 px the
-  rest stays the desk layout: the panel keeps its 8 px margin on `window`, and **Show sidebar** keeps its 28 px `PanelLeft` button followed by **Go back** and **Go
+  rest stays the desk layout: the panel keeps its 8 px margin on `window`, and, with a mouse or
+  trackpad, **Show sidebar** keeps its 28 px `PanelLeft` button followed by **Go back** and **Go
   forward**.
 - On a phone, the board's columns are pages, each the full width, that you swipe between, one
   page per swipe. Above them, 8 px under the header, or the search field while it shows, and 12 px
@@ -587,10 +588,9 @@ them through Tailwind classes and never name a raw color.
   breakdown under it, fading in, and turns the chevron over; it starts closed when the ticket
   opens. "No token use yet" and the read error show as text, with nothing to tap.
 - On a phone, a dialog fills the screen on `popover` with no corners or ring, padded in from the
-  safe areas, and its **Close** is 4 px in from the top and right safe areas. A row that
+  safe areas, and its **Close** is 44 px, 4 px in from the top and right safe areas. A row that
   can't wrap is cut off at the dialog's width, so a dialog never scrolls sideways. On a touch
-  screen, a dialog's **Close** is 44 px, and every 44 px icon button, in a header or a dialog,
-  shows a 20 px icon. In the New
+  screen, every 44 px icon button, in a header or a dialog, shows a 20 px icon. In the New
   session dialog and the routine editor, **Model** and **Effort** scroll sideways when they're
   wider than the screen, and the routine editor stacks its form above **Build with Claude**, each
   the full width.
@@ -1095,7 +1095,7 @@ them through Tailwind classes and never name a raw color.
 ## Ticket view
 
 - The ticket view keeps the sidebar. Its header has **Back to board** (a ghost 28 px icon button
-  with a back arrow), the monospace `#number` in `fg-2`, the title (truncated), a **Blocked by #n** chip for
+  with a back arrow, 44 px on a touch screen), the monospace `#number` in `fg-2`, the title (truncated), a **Blocked by #n** chip for
   each open blocker (the card's chip, with the blocker's title on hover; one count chip under
   768 px, see **Narrow widths**), **Merged** on a ticket in
   **Done** that a merged pull request closed, a Linear issue with one attached, or a Jira issue whose key one names (the pull request **Merged** chip with a 12 px merge
@@ -1929,7 +1929,7 @@ them through Tailwind classes and never name a raw color.
   nothing once it's removed. Last comes, for a session without a ticket that isn't removed, **More
   actions** with **Save as routine**, which opens the
   [routine editor](#routine-editor) with the session's repo, place, first message, model, and effort; at narrow
-  widths the outline actions fold into the same menu (see **Narrow widths**). Buttons are 28 px, **Rename session** included, except the 20 px
+  widths the outline actions fold into the same menu (see **Narrow widths**). Buttons are 28 px, **Rename session** included (44 px on a touch screen), except the 20 px
   **Clear Needs you** and **Raise cap**. While one
   of them works, all of them are disabled.
 - The conversation's find bar opens on ⌘F whenever the session view shows the **Conversation** view (see
