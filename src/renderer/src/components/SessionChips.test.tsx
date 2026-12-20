@@ -87,6 +87,43 @@ describe('SessionChips', () => {
     expect(tip).toHaveTextContent('7-day limit 61%')
   })
 
+  it('opens a chip’s lines in a popover on a click, and closes it on Esc or a click outside', async () => {
+    await chips(status())
+    await userEvent.click(screen.getByRole('button', { name: /Context window/ }))
+    const ctx = await screen.findByRole('dialog', { name: 'Context window' })
+    expect(ctx).toHaveTextContent('Context window 42%')
+    expect(ctx).toHaveTextContent('84K of 200K')
+    expect(ctx).toHaveAccessibleDescription(/84K of 200K/)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: /5-hour limit/ }))
+    const five = await screen.findByRole('dialog', { name: '5-hour limit' })
+    expect(five).toHaveTextContent(resetsText(at('15:20'), NOW))
+    expect(five).toHaveTextContent('7-day limit 61%')
+    await userEvent.click(document.body)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('opens and closes the popover on a tap', async () => {
+    await chips(status())
+    const pill = screen.getByRole('button', { name: /5-hour limit/ })
+    await userEvent.pointer({ keys: '[TouchA]', target: pill })
+    expect(await screen.findByRole('dialog', { name: '5-hour limit' })).toHaveTextContent(
+      '7-day limit 61%'
+    )
+    await userEvent.pointer({ keys: '[TouchA]', target: document.body })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows only the percentage in the context popover when the size isn’t reported', async () => {
+    await chips(status({ contextSize: null, contextUsed: null }))
+    await userEvent.click(screen.getByRole('button', { name: /Context window/ }))
+    expect(await screen.findByRole('dialog', { name: 'Context window' })).toHaveTextContent(
+      /^Context window 42%$/
+    )
+  })
+
   it('shows only the model chip before Claude’s first reply', async () => {
     await chips(status({ contextPct: null, fiveHour: null, sevenDay: null }))
     expect(screen.getByRole('button', { name: /Opus 5\.5/ })).toBeVisible()
