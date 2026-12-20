@@ -19,7 +19,7 @@ import { applyDraft } from '@/lib/composerDrafts'
 import { savedBoard } from '@/lib/savedBoard'
 import { isWeb } from '@/lib/webTransport'
 import { useBoard } from './hooks/useBoard'
-import { usePhone } from './hooks/usePhone'
+import { usePhone, useTouch } from './hooks/usePhone'
 import { useEdgeSwipe } from './hooks/useEdgeSwipe'
 import { SIDEBAR_WIDTH, type BoardView, type WindowFrame } from '../../shared/api'
 import {
@@ -122,12 +122,13 @@ function App(): React.JSX.Element | null {
     fullScreen: false
   })
   const phone = usePhone()
+  const touch = useTouch()
   const drawerOnly = phone || isWeb()
   const shellClass = cn(shell, drawerOnly && 'safe-areas', phone && 'bg-panel')
   const [drawer, setDrawer] = useState<boolean | 'away'>(false)
   const opener = useRef<HTMLElement | null>(null)
   const leave = (): void => setDrawer(away)
-  useEdgeSwipe(phone && drawer !== true, () => setDrawer(true))
+  useEdgeSwipe(touch && drawer !== true, () => setDrawer(true))
   const closing =
     <A extends unknown[]>(fn: (...args: A) => void) =>
     (...args: A): void => {
@@ -385,7 +386,7 @@ function App(): React.JSX.Element | null {
         needsYou,
         width,
         phone,
-        nav: phone ? undefined : nav
+        nav: touch ? undefined : nav
       }
     : {
         inset: hidden && !frame.fullScreen,

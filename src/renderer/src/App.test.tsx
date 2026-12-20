@@ -7,7 +7,16 @@ import type { LastView, ToolCheck } from '../../shared/types'
 import App from './App'
 import { composerDrafts } from './lib/composerDrafts'
 import { saveBoard } from './lib/savedBoard'
-import { adhoc, boardView, fakeSandtable, onPhone, project, session, ticket } from './test/fixtures'
+import {
+  adhoc,
+  boardView,
+  fakeSandtable,
+  onPhone,
+  onTablet,
+  project,
+  session,
+  ticket
+} from './test/fixtures'
 
 vi.mock('./components/Terminal', () => ({ Terminal: () => <div data-testid="terminal" /> }))
 
@@ -1323,6 +1332,37 @@ describe('App on a phone', () => {
   })
 })
 
+describe('App on an iPad', () => {
+  beforeEach(() => {
+    onTablet()
+    web.on = true
+  })
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
+
+  it('starts the header with a 44 px Show sidebar and no Go back or Go forward', async () => {
+    render(<App />)
+    const header = await screen.findByRole('banner')
+    const show = await within(header).findByRole('button', { name: 'Show sidebar' })
+    expect(within(header).getAllByRole('button')[0]).toBe(show)
+    expect(show).toHaveClass('size-11')
+    expect(header).toHaveClass('h-14', 'text-base')
+    expect(within(header).queryByRole('button', { name: 'Go back' })).toBeNull()
+    expect(within(header).queryByRole('button', { name: 'Go forward' })).toBeNull()
+  })
+
+  it('opens the drawer on a swipe from the left edge', async () => {
+    render(<App />)
+    await screen.findByRole('button', { name: 'Show sidebar' })
+    fireEvent.touchStart(document, { touches: [{ clientX: 8, clientY: 300 }] })
+    fireEvent.touchMove(document, { touches: [{ clientX: 90, clientY: 310 }] })
+    fireEvent.touchEnd(document, { changedTouches: [{ clientX: 90, clientY: 310 }] })
+    expect(await screen.findByRole('dialog', { name: 'Sidebar' })).toBeInTheDocument()
+  })
+})
+
 describe('App on the web at a wide viewport', () => {
   beforeEach(() => {
     web.on = true
@@ -1343,6 +1383,16 @@ describe('App on the web at a wide viewport', () => {
     expect(within(drawer).getByRole('navigation')).toBeInTheDocument()
     expect(api.app.setSidebarHidden).not.toHaveBeenCalled()
     expect(container.firstChild).toHaveClass('safe-areas', 'bg-window')
+  })
+
+  it('keeps Go back and Go forward and a 28 px Show sidebar in the header', async () => {
+    render(<App />)
+    const header = await screen.findByRole('banner')
+    expect(await within(header).findByRole('button', { name: 'Show sidebar' })).toHaveClass(
+      'size-7'
+    )
+    expect(within(header).getByRole('button', { name: 'Go back' })).toBeInTheDocument()
+    expect(within(header).getByRole('button', { name: 'Go forward' })).toBeInTheDocument()
   })
 
   it('returns focus to Show sidebar when Escape or Close sidebar closes the drawer', async () => {

@@ -6,7 +6,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { usePhone } from '@/hooks/usePhone'
+import { usePhone, useTouch } from '@/hooks/usePhone'
 import { HeaderFrame, type Nav } from '@/lib/headerFrame'
 import { cn } from '@/lib/utils'
 import { SessionCount } from './SessionBadge'
@@ -21,26 +21,27 @@ export function ViewHeader({
   children: React.ReactNode
 }): React.JSX.Element {
   const { inset, showSidebar, nav, needsYou, phone } = useContext(HeaderFrame)
+  const touch = useTouch()
   const narrow = phone && tight
   return (
     <header
       className={cn(
         'drag flex shrink-0 items-center gap-3 px-4 whitespace-nowrap',
-        phone ? 'h-14 text-base' : 'h-11',
+        touch ? 'h-14 text-base' : 'h-11',
         inset && 'pl-22',
         narrow && 'gap-2'
       )}
     >
       {showSidebar && (
         <>
-          <Tip label="Show sidebar" shortcut={phone ? undefined : '⌃⌘S'}>
+          <Tip label="Show sidebar" shortcut={touch ? undefined : '⌃⌘S'}>
             <Button
               variant="ghost"
-              size={phone ? 'icon-lg' : 'icon-sm'}
-              className={cn(phone && '-ml-3')}
+              size={touch ? 'icon-lg' : 'icon-sm'}
+              className={cn(touch && '-ml-3')}
               onClick={showSidebar}
             >
-              {phone ? <Menu /> : <PanelLeft />}
+              {touch ? <Menu /> : <PanelLeft />}
             </Button>
           </Tip>
           {nav && <NavButtons {...nav} />}
