@@ -1,7 +1,7 @@
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SheetClose, SheetTitle } from '@/components/ui/sheet'
-import { usePhone } from '@/hooks/usePhone'
+import { useTouch } from '@/hooks/usePhone'
 import { cn } from '@/lib/utils'
 import { Tip } from './Tip'
 
@@ -15,16 +15,16 @@ export function SheetBar({
   closeDisabled?: boolean
   children?: React.ReactNode
 }): React.JSX.Element {
-  const phone = usePhone()
+  const touch = useTouch()
   return (
     <div
-      className={cn('flex h-11 shrink-0 items-center gap-2 border-b pl-4', phone ? 'pr-1' : 'pr-2')}
+      className={cn('flex h-11 shrink-0 items-center gap-2 border-b pl-4', touch ? 'pr-1' : 'pr-2')}
     >
       <SheetTitle className="min-w-0 flex-1 truncate">{title}</SheetTitle>
       {children}
       <SheetClose asChild>
         <Tip label="Close">
-          <Button variant="ghost" size={phone ? 'icon-lg' : 'icon-sm'} disabled={closeDisabled}>
+          <Button variant="ghost" size={touch ? 'icon-lg' : 'icon-sm'} disabled={closeDisabled}>
             <X />
           </Button>
         </Tip>

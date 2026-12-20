@@ -6,7 +6,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { usePhone, useTouch } from '@/hooks/usePhone'
+import { useTouch } from '@/hooks/usePhone'
 import { HeaderFrame, type Nav } from '@/lib/headerFrame'
 import { cn } from '@/lib/utils'
 import { SessionCount } from './SessionBadge'
@@ -99,15 +99,15 @@ export function BackView({
   onBack: () => void
   children: React.ReactNode
 }): React.JSX.Element {
-  const phone = usePhone()
+  const touch = useTouch()
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col">
       <ViewHeader>
         <Tip label="Back">
           <Button
             variant="ghost"
-            size={phone ? 'icon-lg' : 'icon-sm'}
-            className={cn(phone && '-ml-2')}
+            size={touch ? 'icon-lg' : 'icon-sm'}
+            className={cn(touch && '-ml-2')}
             onClick={onBack}
           >
             <ArrowLeft />
@@ -137,7 +137,7 @@ export function NeedsYouCount({
   )
 }
 
-/** A header's More actions button, 44 px against the screen's edge on a phone, and its menu of `children`. */
+/** A header's More actions button, 44 px against the screen's edge on a touch screen, and its menu of `children`. */
 export function MoreActions({
   disabled,
   buttonRef,
@@ -149,7 +149,7 @@ export function MoreActions({
   onCloseAutoFocus?: (e: Event) => void
   children: React.ReactNode
 }): React.JSX.Element {
-  const phone = usePhone()
+  const touch = useTouch()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -157,8 +157,8 @@ export function MoreActions({
           <Button
             ref={buttonRef}
             variant="ghost"
-            size={phone ? 'icon-lg' : 'icon-sm'}
-            className={cn(phone && '-mr-3')}
+            size={touch ? 'icon-lg' : 'icon-sm'}
+            className={cn(touch && '-mr-3')}
             disabled={disabled}
           >
             <Ellipsis />

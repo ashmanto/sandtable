@@ -10,6 +10,7 @@ import {
   linearProject,
   linearTicket,
   onPhone,
+  onTablet,
   project,
   session,
   ticket
@@ -2032,6 +2033,22 @@ describe('TicketView sub-issues', () => {
     })
     expect(await screen.findByText('No description')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add sub-issue' })).toBeNull()
+  })
+})
+
+describe('TicketView on an iPad', () => {
+  beforeEach(() => {
+    onTablet()
+    web.on = true
+  })
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
+
+  it('gives Back 44 px', () => {
+    renderView(boardView({ tickets: [t] }), vi.fn(), t.key, 767)
+    expect(screen.getByRole('button', { name: 'Back to board' })).toHaveClass('size-11')
   })
 })
 
