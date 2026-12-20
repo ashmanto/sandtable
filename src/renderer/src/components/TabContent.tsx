@@ -1,5 +1,6 @@
 import { Check, Copy } from 'lucide-react'
 import { createContext, useContext } from 'react'
+import type { ElementContent } from 'hast'
 import Markdown, { type Components, type ExtraProps } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Button } from '@/components/ui/button'
@@ -9,10 +10,17 @@ import { Tip } from './Tip'
 
 type Node = ExtraProps['node']
 
+const textOf = (node: Node | ElementContent): string =>
+  node?.type === 'text'
+    ? node.value
+    : node && 'children' in node
+      ? node.children.map(textOf).join('')
+      : ''
+
 const codeOf = (pre: Node): { code: string; language: string | undefined } => {
   const code = pre?.children[0]
   if (code?.type !== 'element') return { code: '', language: undefined }
-  const text = code.children.map((c) => (c.type === 'text' ? c.value : '')).join('')
+  const text = textOf(code)
   const language = [code.properties.className ?? []]
     .flat()
     .map(String)
@@ -76,16 +84,24 @@ function CopyBlock({
   )
 }
 
+function Cell({ node, children }: { node: Node; children: React.ReactNode }): React.JSX.Element {
+  return (
+    <div className={textOf(node).length > 20 ? 'min-w-[10em]' : 'whitespace-nowrap'}>
+      {children}
+    </div>
+  )
+}
+
 const PLAIN: Components = {
   a: ({ node: _, ...p }) => <a {...p} title={p.href} target="_blank" rel="noreferrer" />,
-  th: ({ node: _, children, ...p }) => (
+  th: ({ node, children, ...p }) => (
     <th {...p}>
-      <div>{children}</div>
+      <Cell node={node}>{children}</Cell>
     </th>
   ),
-  td: ({ node: _, children, ...p }) => (
+  td: ({ node, children, ...p }) => (
     <td {...p}>
-      <div>{children}</div>
+      <Cell node={node}>{children}</Cell>
     </td>
   )
 }
