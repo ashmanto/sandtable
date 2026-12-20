@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
 import type { SessionRecord } from '../../../shared/types'
 import { HeaderFrame } from '@/lib/headerFrame'
@@ -343,6 +343,42 @@ describe('SessionView', () => {
     expect(screen.getByText('Needs you')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Clear Needs you for Oct 24, 10:00' }))
     expect(api.sessions.clearNeedsYou).toHaveBeenCalledWith('a1')
+  })
+
+  it("folds the actions, then the needs-you controls, when the web header's controls leave no room", async () => {
+    const has = (el: HTMLElement, name: string): boolean =>
+      within(el).queryByRole('button', { name }) !== null
+    const header = (el: HTMLElement): boolean => el.tagName === 'HEADER'
+    onTestFinished(() => void vi.restoreAllMocks())
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return header(this) ? 820 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (!header(this)) return 0
+      return 820 + (has(this, 'End session') ? 300 : 0) + (has(this, 'Clear Needs you') ? 80 : 0)
+    })
+    render(
+      <HeaderFrame value={{ inset: false, needsYou: 3, width: Infinity, showSidebar: vi.fn() }}>
+        <SessionView
+          session={adhoc({ ...worktree, state: 'needsYou' })}
+          project={project}
+          onBack={vi.fn()}
+          onRoutine={vi.fn()}
+          onProjectSaved={vi.fn()}
+        />
+      </HeaderFrame>
+    )
+    expect(screen.queryByRole('button', { name: 'End session' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear Needs you for Oct 24, 10:00' })).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitem', { name: 'End session' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('menuitem', { name: 'End session and remove worktree' })
+    ).toBeInTheDocument()
   })
 
   it('shows the live tokens in the side panel, not the header, and raises the cap', async () => {

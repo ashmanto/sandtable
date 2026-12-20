@@ -294,6 +294,14 @@ them through Tailwind classes and never name a raw color.
     becomes a `ChevronsUp` icon button, "Raise cap for <name>" or "Raise cap"; the ticket's Blocked by chips become one chip, "2 blockers", whose tooltip lists
     them; and the tab row's "⌘\
     to switch" hint hides.
+  - **When a header's controls don't fit:** a session or ticket header folds sooner, in the
+    same order, whatever its width: first a session's outline actions go into **More actions**,
+    then **Clear Needs you**, **Raise cap**, and the Blocked by chips change as they do under
+    768 px. It measures itself after every change and whenever it or a control in it changes
+    size, so nothing stays past the edge, and each step comes back once the header is as wide as
+    that step needed. This covers the controls the
+    breakpoints don't count, such as **Show sidebar** and the Needs you count on an iPad or with
+    the sidebar hidden.
   - The session's state chip keeps its word at every width in the views (the sidebar's narrower
     rows show its icon, see the sidebar's session list), and the board header's project name
     keeps at least 64 px with its icon.

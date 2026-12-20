@@ -114,8 +114,9 @@ refusal, a notification title, or a format example.
   the window's edges, and you drag the window by the sidebar's top strip and the view's header.
 - The window is at least 760 px wide, and every view works down to that width. The sidebar
   narrows to keep the view at least 560 px wide.
-- In a narrow view, headers fold actions into a **More actions** menu, show secondary controls as
-  icons with tooltips, and count blockers instead of listing them.
+- In a narrow view, or when a header's controls don't fit, headers fold actions into a **More
+  actions** menu, show secondary controls as icons with tooltips, and count blockers instead of
+  listing them.
 - Only one copy of Sandtable runs at a time; opening it again brings the window forward.
 - If the window's page crashes, Sandtable reloads it, at most once every 10 seconds. Sessions keep
   running in tmux.

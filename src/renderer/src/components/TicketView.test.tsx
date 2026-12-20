@@ -2,7 +2,7 @@ import type { IssueRef, ModelUsage, Overlap, Project, SetupProgress } from '../.
 import { SETUP_FAILED } from '../../../shared/worktreeSetup'
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
 import {
   boardView,
@@ -335,6 +335,59 @@ describe('TicketView', () => {
     expect(screen.queryByText('⌘\\ to switch')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Clear Needs you' }))
     expect(api.sessions.clearNeedsYou).toHaveBeenCalledWith(s.id)
+  })
+
+  it("shows the needs-you controls as icons and counts blockers when the header's controls leave no room", async () => {
+    onTestFinished(() => void vi.restoreAllMocks())
+    const header = (el: HTMLElement): boolean => el.tagName === 'HEADER'
+    const words = (el: HTMLElement): boolean =>
+      within(el)
+        .queryAllByRole('button')
+        .some((b) => b.textContent === 'Clear Needs you')
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return header(this) ? 820 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return header(this) ? 820 + (words(this) ? 80 : 0) : 0
+    })
+    const blocked = ticket(147, {
+      blockedBy: [
+        { key: `${t.repo}#38`, number: 38, title: 'Add a settings screen', repo: t.repo },
+        { key: 'o/other#5', number: 5, title: 'Fix it', repo: 'o/other' }
+      ]
+    })
+    const s = session(t.key, { state: 'needsYou' })
+    render(
+      <TicketView
+        project={project}
+        ticketKey={t.key}
+        view={boardView({ tickets: [blocked], sessions: [s] })}
+        onBack={vi.fn()}
+        onOpenTicket={vi.fn()}
+        projects={[]}
+        onOpenElsewhere={vi.fn()}
+        onProjectSaved={vi.fn()}
+      />,
+      {
+        wrapper: ({ children }) => (
+          <TooltipProvider>
+            <HeaderFrame
+              value={{ inset: false, needsYou: 3, width: Infinity, showSidebar: vi.fn() }}
+            >
+              {children}
+            </HeaderFrame>
+          </TooltipProvider>
+        )
+      }
+    )
+    expect(screen.getByText('2 blockers')).toBeInTheDocument()
+    const clear = screen.getByRole('button', { name: 'Clear Needs you' })
+    expect(clear).not.toHaveTextContent('Clear Needs you')
+    expect(screen.getByText('⌘\\ to switch')).toBeInTheDocument()
   })
 
   it('links a Done ticket to its merged pull request in the header', () => {

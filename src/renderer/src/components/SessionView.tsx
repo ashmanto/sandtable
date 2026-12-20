@@ -6,6 +6,7 @@ import { FOLD_WIDTH, GAUGES_WIDTH, HeaderFrame, NARROW_WIDTH, headerTitle } from
 import { Tip } from './Tip'
 import { Input } from '@/components/ui/input'
 import { useAfterMenu } from '@/hooks/useAfterMenu'
+import { useHeaderFolds } from '@/hooks/useHeaderFolds'
 import { usePhone, useTouch } from '@/hooks/usePhone'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
 import { useRun } from '@/hooks/useRun'
@@ -47,7 +48,9 @@ export function SessionView({
   const touch = useTouch()
   const [details, setDetails] = useState(false)
   const more = useRef<HTMLButtonElement>(null)
-  const narrow = width < NARROW_WIDTH
+  const header = useRef<HTMLElement>(null)
+  const folds = useHeaderFolds(header, 2)
+  const narrow = width < NARROW_WIDTH || folds > 1
   const folded = width < GAUGES_WIDTH
   const conversation = useLiveConversation(removed ? '' : id)
   const gauges = {
@@ -61,7 +64,7 @@ export function SessionView({
     ? [['End session', () => window.sandtable.sessions.end(id)]]
     : [[worktree ? 'Remove worktree' : 'Remove from list', () => cleanUp(id, false, worktree)]]
   if (live && worktree) actions.push(['End session and remove worktree', () => cleanUp(id, true)])
-  const fold = phone || width < (actions.length > 1 ? FOLD_WIDTH : NARROW_WIDTH)
+  const fold = phone || width < (actions.length > 1 ? FOLD_WIDTH : NARROW_WIDTH) || folds > 0
   const saveable = !session.ticketKey
   const { later, afterMenu } = useAfterMenu()
   const saveAsRoutine = (): Promise<boolean> =>
@@ -83,7 +86,7 @@ export function SessionView({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <ViewHeader tight>
+      <ViewHeader tight ref={header}>
         <div className={cn('flex flex-1 items-center gap-3', phone && 'gap-2')}>
           <Tip label="Back to board">
             <Button
