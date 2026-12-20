@@ -338,7 +338,7 @@ describe('TicketView', () => {
   })
 
   it("shows the needs-you controls as icons and counts blockers when the header's controls leave no room", async () => {
-    onTestFinished(() => vi.restoreAllMocks())
+    onTestFinished(() => void vi.restoreAllMocks())
     const header = (el: HTMLElement): boolean => el.tagName === 'HEADER'
     const words = (el: HTMLElement): boolean =>
       within(el)

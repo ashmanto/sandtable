@@ -349,7 +349,7 @@ describe('SessionView', () => {
     const has = (el: HTMLElement, name: string): boolean =>
       within(el).queryByRole('button', { name }) !== null
     const header = (el: HTMLElement): boolean => el.tagName === 'HEADER'
-    onTestFinished(() => vi.restoreAllMocks())
+    onTestFinished(() => void vi.restoreAllMocks())
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
       this: HTMLElement
     ) {

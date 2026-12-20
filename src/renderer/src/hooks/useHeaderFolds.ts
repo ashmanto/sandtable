@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 export function useHeaderFolds(ref: React.RefObject<HTMLElement | null>, steps: number): number {
   const [folds, setFolds] = useState(0)
   const needs = useRef<number[]>([])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- every render, as new controls can overflow; it stops at steps
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || folds >= steps || el.scrollWidth <= el.clientWidth) return
