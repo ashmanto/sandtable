@@ -10,7 +10,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTrigger
+} from '@/components/ui/popover'
 import { useRun } from '@/hooks/useRun'
 import { useSessionStatus } from '@/hooks/useSessionStatus'
 import { compact } from '@/lib/usage'
@@ -215,7 +220,7 @@ function Gauge({
         align="start"
         className="w-auto px-3 py-2 text-xs whitespace-pre-line"
       >
-        {lines}
+        <PopoverDescription>{lines}</PopoverDescription>
       </PopoverContent>
     </Popover>
   )

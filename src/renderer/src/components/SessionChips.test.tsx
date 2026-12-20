@@ -93,6 +93,7 @@ describe('SessionChips', () => {
     const ctx = await screen.findByRole('dialog', { name: 'Context window' })
     expect(ctx).toHaveTextContent('Context window 42%')
     expect(ctx).toHaveTextContent('84K of 200K')
+    expect(ctx).toHaveAccessibleDescription(/84K of 200K/)
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).toBeNull()
 
@@ -101,6 +102,17 @@ describe('SessionChips', () => {
     expect(five).toHaveTextContent(resetsText(at('15:20'), NOW))
     expect(five).toHaveTextContent('7-day limit 61%')
     await userEvent.click(document.body)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('opens and closes the popover on a tap', async () => {
+    await chips(status())
+    const pill = screen.getByRole('button', { name: /5-hour limit/ })
+    await userEvent.pointer({ keys: '[TouchA]', target: pill })
+    expect(await screen.findByRole('dialog', { name: '5-hour limit' })).toHaveTextContent(
+      '7-day limit 61%'
+    )
+    await userEvent.pointer({ keys: '[TouchA]', target: document.body })
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 

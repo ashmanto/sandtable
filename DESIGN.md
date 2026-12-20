@@ -1411,7 +1411,7 @@ them through Tailwind classes and never name a raw color.
     "5-hour limit 31%" over "Resets 15:20" and, when reported, "7-day limit 61%". A tap or click on
     either chip opens the same lines in a popover named for the chip, such as "Context window",
     aligned to its start, in 11 px text with 12 px by 8 px padding; a tap outside it or Esc closes
-    it. From 80% context
+    it, and screen readers hear its lines as its description. From 80% context
     the context chip turns `amber-soft` with `amber` text and its accessible name, such as
     "Context window 86% used", adds ", nearly full"; the "Context nearly full." line above says it
     in words. From 90% of the 5-hour or the 7-day limit, the limit chip turns `amber-soft` with

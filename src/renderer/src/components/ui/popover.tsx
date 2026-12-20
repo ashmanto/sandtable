@@ -32,4 +32,10 @@ function PopoverContent({
   )
 }
 
-export { Popover, PopoverTrigger, PopoverContent }
+function PopoverDescription({
+  ...props
+}: React.ComponentProps<typeof PopoverPrimitive.Description>) {
+  return <PopoverPrimitive.Description data-slot="popover-description" {...props} />
+}
+
+export { Popover, PopoverTrigger, PopoverContent, PopoverDescription }
