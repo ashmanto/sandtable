@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { onPhone } from '../../test/fixtures'
+import { onPhone, onTablet } from '../../test/fixtures'
 import { Dialog, DialogContent, DialogTitle } from './dialog'
 
 const web = vi.hoisted(() => ({ on: false }))
@@ -62,5 +62,12 @@ describe('DialogContent', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toHaveClass(
       "[&_svg:not([class*='size-'])]:size-5"
     )
+  })
+  it('keeps the desk close button on an iPad, clear of the controls a desk dialog puts beside it', () => {
+    onTablet()
+    web.on = true
+    open()
+    expect(screen.getByRole('dialog')).not.toHaveClass('inset-0')
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('top-3 right-3 size-6')
   })
 })

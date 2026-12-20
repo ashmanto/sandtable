@@ -6,7 +6,7 @@ import { useActivity } from '@/hooks/useActivity'
 import { useFind } from '@/hooks/useFind'
 import { useFollowEnd } from '@/hooks/useFollowEnd'
 import { useLoad } from '@/hooks/useLoad'
-import { usePhone } from '@/hooks/usePhone'
+import { usePhone, useTouch } from '@/hooks/usePhone'
 import type { useLiveConversation } from '@/hooks/useLiveConversation'
 import { useRun } from '@/hooks/useRun'
 import { runOf, spoken } from '@/lib/activity'
@@ -338,6 +338,7 @@ export function SessionConversation({
   const live = isLive(session)
   const [view] = useSessionView()
   const phone = usePhone()
+  const touch = useTouch()
   const talking = live && view === 'conversation'
   const [queued, setQueued] = useState<Queued[]>([])
   const shown = !live ? [] : entries ? waiting(queued, entries, start) : queued
@@ -423,14 +424,14 @@ export function SessionConversation({
   }, [open])
 
   useEffect(() => {
-    if (!phone && active && (sheet.current?.hasAttribute('inert') ?? true)) box.current?.focus()
-  }, [active, phone])
+    if (!touch && active && (sheet.current?.hasAttribute('inert') ?? true)) box.current?.focus()
+  }, [active, touch])
 
   const carded = !!prompt
   useEffect(() => {
-    if (!phone && !carded && active && document.activeElement === document.body)
+    if (!touch && !carded && active && document.activeElement === document.body)
       box.current?.focus()
-  }, [carded, active, phone])
+  }, [carded, active, touch])
 
   useEffect(() => {
     if (open && drawer.typing) hide.current?.focus()
@@ -840,7 +841,7 @@ export function SessionConversation({
                   onKey={onKey}
                   box={{
                     role: 'combobox',
-                    className: cn(phone && suggestion && 'pr-20'),
+                    className: cn(touch && suggestion && 'pr-20'),
                     'aria-describedby': suggestion ? hintId : undefined,
                     'aria-expanded': palette && !!matches?.length,
                     'aria-autocomplete': 'list',
@@ -860,7 +861,7 @@ export function SessionConversation({
                         onPick={fill}
                       />
                     ) : (
-                      phone &&
+                      touch &&
                       suggestion && (
                         <Button
                           variant="outline"
@@ -923,7 +924,7 @@ export function SessionConversation({
                     permissionMode={conversation.facts.permissionMode}
                     phone={phone}
                   />
-                  {suggestion && !phone && (
+                  {suggestion && !touch && (
                     <span
                       aria-hidden
                       className="inline-flex h-4.5 items-center rounded-full bg-neutral-soft px-1.75 text-xs text-fg-3"
@@ -933,7 +934,7 @@ export function SessionConversation({
                   )}
                   <p id={hintId} aria-live="polite" className="sr-only">
                     {suggestion &&
-                      `Suggestion: ${suggestion}.${phone ? '' : ' Press Tab to use it.'}`}
+                      `Suggestion: ${suggestion}.${touch ? '' : ' Press Tab to use it.'}`}
                   </p>
                 </Composer>
               ) : (

@@ -281,7 +281,7 @@ them through Tailwind classes and never name a raw color.
   scroll; the board's columns and the **Sessions** strip scroll sideways inside the panel. Views
   collapse by the panel's width, not the window's, at three breakpoints, in this order:
   - **Under 1152 px:** a live worktree session's **End session** and **End session and remove
-    worktree** fold into a ghost 28 px **More actions** button (`Ellipsis`) with a menu aligned to
+    worktree** fold into a ghost 28 px **More actions** button (`Ellipsis`; 44 px on a touch screen) with a menu aligned to
     its right edge. The view of a session without a ticket shows **More actions** at every width
     while the session isn't removed, for **Save as routine**, and folded actions go above it in
     the same menu.
@@ -404,7 +404,7 @@ them through Tailwind classes and never name a raw color.
   (`neutral-soft`, `fg-2`) when the project has Autopilot on, the last sync time, **To clean up** while any
   session in any project is left over (see **Leftover sessions** under Settings), **Plan queue**, an outline 28 px button with
   `ListOrdered` and the words, when the project has Autopilot on, an outline 28 px
-  icon button labeled **Sync** (`RefreshCw`, turning while it syncs). **Edit project** is in the project's **More** menu in the sidebar. The toolbar
+  icon button labeled **Sync** (44 px on a touch screen) (`RefreshCw`, turning while it syncs). **Edit project** is in the project's **More** menu in the sidebar. The toolbar
   under the **Sessions** strip is a bar 12 px in from the panel's sides, with a 1 px `line` border,
   `radius-card` corners, and 6 px of padding, and holds the view switcher, **Display**, **Filters**, and **Assignees**, 6 px apart. The
   switcher is a `neutral-soft` pill track with a `line` inset ring and 2 px padding around two 24 px
@@ -499,14 +499,14 @@ them through Tailwind classes and never name a raw color.
   layout at any width and zoom. The panel fills the screen on `panel` with no margin,
   border, or rounded corners, padded in from the safe areas on every side, and no header leaves
   room for window controls.
-- On a phone, every view's header is 56 px tall with 16 px text, and a menu's rows are at least
-  44 px tall.
-- The sidebar leaves the layout. Every view's header starts with a ghost 44 px **Show sidebar**
-  button with a 20 px `Menu` icon, 4 px from the screen's edge, its tooltip without a shortcut,
-  then the total "3 need you" (or "1 needs you") in `amber` on `amber-soft` after its
+- On a touch screen, a phone's or an iPad's, every view's header is 56 px tall with 16 px text,
+  and a menu's rows are at least 44 px tall.
+- The sidebar leaves the layout. On a touch screen, every view's header starts with a ghost 44 px
+  **Show sidebar** button with a 20 px `Menu` icon, 4 px from the panel's edge, its tooltip
+  without a shortcut, then the total "3 need you" (or "1 needs you") in `amber` on `amber-soft` after its
   `CircleAlert` icon when any session needs you, then the `line` rule. **Go back** and **Go forward** stay in the
   sidebar's strip.
-- On a phone, one finger that starts within 24 px of the screen's left edge and moves 40 px right,
+- On a touch screen, one finger that starts within 24 px of the screen's left edge and moves 40 px right,
   more across than down, also opens the drawer, and the page under it doesn't scroll.
 - **Show sidebar** opens the sidebar as a 300 px drawer from the left edge, on `window` with
   `shadow-lg`, over the `scrim`. It slides in over 350 ms on `ease-drawer` and out over 150 ms,
@@ -523,7 +523,8 @@ them through Tailwind classes and never name a raw color.
   the desk sidebar keeps its sizes.
 - In a browser, the sidebar is this drawer at every width, since the Mac's window keeps its own
   sidebar setting, and the window pads in from the safe areas at every width. Above 559 px the
-  rest stays the desk layout: the panel keeps its 8 px margin on `window`, and **Show sidebar** keeps its 28 px `PanelLeft` button followed by **Go back** and **Go
+  rest stays the desk layout: the panel keeps its 8 px margin on `window`, and, with a mouse or
+  trackpad, **Show sidebar** keeps its 28 px `PanelLeft` button followed by **Go back** and **Go
   forward**.
 - On a phone, the board's columns are pages, each the full width, that you swipe between, one
   page per swipe. Above them, 8 px under the header, or the search field while it shows, and 12 px
@@ -555,7 +556,7 @@ them through Tailwind classes and never name a raw color.
   Then "<n> hidden by filter", **Plan queue** as the same row on an Autopilot project, and, over a
   `line` rule, the sync time in 11 px `fg-3` with a ghost 44 px **Sync**. Closing the sheet
   returns focus to **View**, unless **Plan queue** opened its dialog. A sheet's **Close** is 44 px
-  on a phone.
+  on a touch screen.
 - On a phone, a 250 ms press picks a card up, so a swipe still scrolls. A column's bar button
   takes a drop, but **Sessions** doesn't, and gains the 1 px inset `line-2` ring while a card is
   over it; the card moves to that column in its own lane, by the same move as a drop on the column.
@@ -588,8 +589,8 @@ them through Tailwind classes and never name a raw color.
   opens. "No token use yet" and the read error show as text, with nothing to tap.
 - On a phone, a dialog fills the screen on `popover` with no corners or ring, padded in from the
   safe areas, and its **Close** is 44 px, 4 px in from the top and right safe areas. A row that
-  can't wrap is cut off at the dialog's width, so a dialog never scrolls sideways. Every 44 px
-  icon button on a phone, in a header or a dialog, shows a 20 px icon. In the New
+  can't wrap is cut off at the dialog's width, so a dialog never scrolls sideways. On a touch
+  screen, every 44 px icon button, in a header or a dialog, shows a 20 px icon. In the New
   session dialog and the routine editor, **Model** and **Effort** scroll sideways when they're
   wider than the screen, and the routine editor stacks its form above **Build with Claude**, each
   the full width.
@@ -601,8 +602,8 @@ them through Tailwind classes and never name a raw color.
   **Add from a folder…**, where typing owner/name still adds a repo, **Choose editor**, and the
   Gauges panel's **Open in**. **Choose folder…** stays, as nothing takes its place, and shows
   "This works only on your Mac."
-- Text fields, text areas, and selects are 16 px on the phone so iOS doesn't zoom into them, and a
-  tap shows no highlight flash; the desk keeps its sizes.
+- Text fields, text areas, and selects are 16 px on a touch screen so iOS doesn't zoom into them,
+  and a tap shows no highlight flash; the desk keeps its sizes.
 
 ## Cards
 
@@ -1095,7 +1096,7 @@ them through Tailwind classes and never name a raw color.
 ## Ticket view
 
 - The ticket view keeps the sidebar. Its header has **Back to board** (a ghost 28 px icon button
-  with a back arrow), the monospace `#number` in `fg-2`, the title (truncated), a **Blocked by #n** chip for
+  with a back arrow, 44 px on a touch screen), the monospace `#number` in `fg-2`, the title (truncated), a **Blocked by #n** chip for
   each open blocker (the card's chip, with the blocker's title on hover; one count chip under
   768 px, see **Narrow widths**), **Merged** on a ticket in
   **Done** that a merged pull request closed, a Linear issue with one attached, or a Jira issue whose key one names (the pull request **Merged** chip with a 12 px merge
@@ -1144,8 +1145,8 @@ them through Tailwind classes and never name a raw color.
   **Conversation**, **Details**, or **Changes**, or on the default tab when that tab isn't there,
   as **Conversation** with no session or **Changes** with no worktree. **Start** and **Resume**
   switch to **Conversation**. Selecting **Conversation** focuses the composer, the terminal
-  while the drawer is open, or the terminal in the **Terminal** view. On a phone it leaves the
-  composer unfocused, so the keyboard stays down until you tap the composer.
+  while the drawer is open, or the terminal in the **Terminal** view. On a touch screen, a phone
+  or an iPad, it leaves the composer unfocused, so the keyboard stays down until you tap the composer.
 - Every tab stays mounted behind the others, so the session's terminal keeps its scrollback while
   another tab is showing. While another tab is selected and the session needs you, the
   **Conversation** tab shows the **Needs you** chip, or **Reviewing** while an automatic review
@@ -1473,7 +1474,7 @@ them through Tailwind classes and never name a raw color.
     readers hear "Suggestion: <text>. Press Tab to use it." as the field's description and, when it
     arrives, as a polite announcement. Tab or
     Right fills the field with it, with the caret at the end, and Shift+Tab moves the focus; Sandtable never types it into the
-    session. On a phone, the pill gives way to an outline 36 px **Use** button, named "Use
+    session. On a touch screen, the pill gives way to an outline 36 px **Use** button, named "Use
     suggestion", 6 px inside the box's top-right corner, with the field's text kept 80 px clear of
     it; a tap fills the field the same way, and the row with **Send** never changes. The
     description leaves out "Press Tab to use it." It goes as soon as Claude works or asks or you send, isn't read while a message you sent is
@@ -1933,7 +1934,7 @@ them through Tailwind classes and never name a raw color.
   nothing once it's removed. Last comes, for a session without a ticket that isn't removed, **More
   actions** with **Save as routine**, which opens the
   [routine editor](#routine-editor) with the session's repo, place, first message, model, and effort; at narrow
-  widths the outline actions fold into the same menu (see **Narrow widths**). Buttons are 28 px, **Rename session** included, except the 20 px
+  widths the outline actions fold into the same menu (see **Narrow widths**). Buttons are 28 px, **Rename session** included (44 px on a touch screen), except the 20 px
   **Clear Needs you** and **Raise cap**. While one
   of them works, all of them are disabled.
 - The conversation's find bar opens on ⌘F whenever the session view shows the **Conversation** view (see
@@ -2168,7 +2169,7 @@ them through Tailwind classes and never name a raw color.
   ticket, session, or add-project flow), with the sidebar beside it. Over the setup guide it takes
   the guide's place in the panel. The view behind it stays as you left it, and it isn't saved as the last view, so a
   restart opens where you were before it.
-- The header has a ghost 28 px icon button labeled **Back** (44 px on a phone), with an arrow icon, then **Settings** as the title. **Back**
+- The header has a ghost 28 px icon button labeled **Back** (44 px on a touch screen), with an arrow icon, then **Settings** as the title. **Back**
   returns to the previous view; choosing anything else in the sidebar or clicking a notification also
   leaves it.
 - Under the header, the body scrolls. Each group of settings is a section up to 520 px wide with
@@ -2298,7 +2299,7 @@ them through Tailwind classes and never name a raw color.
 - **Usage** in the sidebar footer opens Usage in place of the main view, with the sidebar beside
   it, the way Settings opens; the view behind it stays as you left it. Choosing anything else in
   the sidebar, opening Settings, or clicking a notification leaves it.
-- The header has a ghost 28 px icon button labeled **Back** (44 px on a phone), with an arrow icon, then **Usage** as
+- The header has a ghost 28 px icon button labeled **Back** (44 px on a touch screen), with an arrow icon, then **Usage** as
   the title. **Back** returns to the previous view.
 - While it reads the transcripts: the spinner and "Reading transcripts…" in `fg-2`. When reading
   fails, "Couldn't read token use: <message>" in `danger`. With no use in any project, "No token

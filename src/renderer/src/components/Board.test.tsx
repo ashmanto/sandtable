@@ -10,7 +10,8 @@ import {
   linearTicket,
   project,
   session,
-  ticket
+  ticket,
+  onTablet
 } from '../test/fixtures'
 import { folderError } from '../../../shared/repo'
 import { Board } from './Board'
@@ -862,6 +863,18 @@ describe('Board', () => {
       />
     )
     expect(screen.getByText('Rate limited')).toBeInTheDocument()
+  })
+
+  it('gives Sync 44 px on an iPad', () => {
+    onTablet()
+    web.on = true
+    try {
+      renderBoard(boardView({}))
+      expect(screen.getByRole('button', { name: 'Sync' })).toHaveClass('size-11')
+    } finally {
+      web.on = false
+      vi.unstubAllGlobals()
+    }
   })
 
   it('has Sync and the last sync time in the header', async () => {

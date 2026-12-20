@@ -46,7 +46,7 @@ import { useTicketStart } from '@/hooks/useTicketStart'
 import { useLoad } from '@/hooks/useLoad'
 import { useRun } from '@/hooks/useRun'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
-import { usePhone } from '@/hooks/usePhone'
+import { usePhone, useTouch } from '@/hooks/usePhone'
 import { useUsage } from '@/hooks/useUsage'
 import { compact, hasPrice, totalTokens } from '@/lib/usage'
 import { cn, fullTime, plural, shortDate } from '@/lib/utils'
@@ -487,6 +487,7 @@ export function TicketView({
   const failure = useStartFailure(project.id, ticketKey)
   const blocked = failure?.repo
   const { width } = useContext(HeaderFrame)
+  const touch = useTouch()
   const phone = usePhone()
   const narrow = width < NARROW_WIDTH
   const folded = width < GAUGES_WIDTH
@@ -971,8 +972,8 @@ export function TicketView({
           <Tip label="Back to board">
             <Button
               variant="ghost"
-              size={phone ? 'icon-lg' : 'icon-sm'}
-              className={cn(phone && '-mx-2')}
+              size={touch ? 'icon-lg' : 'icon-sm'}
+              className={cn(touch && '-mx-2')}
               onClick={onBack}
             >
               <ArrowLeft />

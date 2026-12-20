@@ -8,7 +8,7 @@ import type {
   SessionCommand,
   SessionRecord
 } from '../../../shared/types'
-import { fakeSandtable, onPhone, session, status } from '../test/fixtures'
+import { fakeSandtable, onPhone, onTablet, session, status } from '../test/fixtures'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
 import { rowsOf, workSummary } from '@/lib/replies'
 import { useSessionView } from '@/lib/sessionView'
@@ -1318,6 +1318,20 @@ describe('SessionConversation', () => {
     expect(box()).toHaveFocus()
   })
 
+  it('leaves the composer unfocused on an iPad when it becomes active, so the keyboard stays down', () => {
+    onTablet()
+    web.on = true
+    try {
+      const { rerender } = render(<Live session={idle} active={false} />)
+      rerender(<Live session={idle} active />)
+      expect(box()).not.toHaveFocus()
+      expect(document.activeElement).toBe(document.body)
+    } finally {
+      web.on = false
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('leaves the composer unfocused on a phone when it becomes active, so the keyboard stays down', () => {
     onPhone()
     web.on = true
@@ -1891,6 +1905,22 @@ describe('SessionConversation commands and suggestion', () => {
       expect(box()).toHaveValue('run the tests')
       expect(screen.queryByRole('button', { name: 'Use suggestion' })).toBeNull()
       expect(box()).not.toHaveClass('pr-20')
+    } finally {
+      web.on = false
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('offers Use in the box on an iPad instead of the pill', async () => {
+    onTablet()
+    web.on = true
+    try {
+      vi.mocked(api.sessions.suggestion).mockResolvedValue('run the tests')
+      show(idle)
+      await screen.findByRole('button', { name: 'Use suggestion' })
+      expect(screen.queryByText('Suggested · Tab')).toBeNull()
+      expect(box()).toHaveAccessibleDescription('Suggestion: run the tests.')
+      expect(box()).toHaveClass('pr-20')
     } finally {
       web.on = false
       vi.unstubAllGlobals()

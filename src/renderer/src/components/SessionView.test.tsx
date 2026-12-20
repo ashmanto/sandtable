@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
 import type { SessionRecord } from '../../../shared/types'
 import { HeaderFrame } from '@/lib/headerFrame'
-import { adhoc, fakeSandtable, onPhone, project } from '../test/fixtures'
+import { adhoc, fakeSandtable, onPhone, onTablet, project } from '../test/fixtures'
 import { SessionView } from './SessionView'
 
 const web = vi.hoisted(() => ({ on: false }))
@@ -387,6 +387,32 @@ describe('SessionView', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Raise cap for Oct 24, 10:00' }))
     expect(api.sessions.raiseCap).toHaveBeenCalledWith('a1')
     expect(screen.queryByText(/8\.4M/)).toBeNull()
+  })
+})
+
+describe('SessionView on an iPad', () => {
+  beforeEach(() => {
+    onTablet()
+    web.on = true
+  })
+  afterEach(() => {
+    web.on = false
+    vi.unstubAllGlobals()
+  })
+
+  it('gives Back and More actions 44 px and their menu 44 px rows', async () => {
+    renderView(adhoc(worktree), vi.fn(), 767)
+    const head = within(screen.getByRole('button', { name: 'Back to board' }).closest('header')!)
+    expect(head.getByRole('button', { name: 'Back to board' })).toHaveClass('size-11')
+    const more = head.getByRole('button', { name: 'More actions' })
+    expect(more).toHaveClass('size-11')
+    await userEvent.click(more)
+    expect(await screen.findByRole('menu')).toHaveClass('[&_[role^=menuitem]]:min-h-11')
+  })
+
+  it('gives Rename session 44 px', () => {
+    renderView(adhoc(worktree))
+    expect(screen.getByRole('button', { name: 'Rename session' })).toHaveClass('size-11')
   })
 })
 

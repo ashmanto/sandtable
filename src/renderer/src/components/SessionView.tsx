@@ -6,7 +6,7 @@ import { FOLD_WIDTH, GAUGES_WIDTH, HeaderFrame, NARROW_WIDTH, headerTitle } from
 import { Tip } from './Tip'
 import { Input } from '@/components/ui/input'
 import { useAfterMenu } from '@/hooks/useAfterMenu'
-import { usePhone } from '@/hooks/usePhone'
+import { usePhone, useTouch } from '@/hooks/usePhone'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
 import { useRun } from '@/hooks/useRun'
 import { cleanUp } from '@/lib/cleanUp'
@@ -44,6 +44,7 @@ export function SessionView({
   const danger = error ?? session.startWarning
   const { width } = useContext(HeaderFrame)
   const phone = usePhone()
+  const touch = useTouch()
   const [details, setDetails] = useState(false)
   const more = useRef<HTMLButtonElement>(null)
   const narrow = width < NARROW_WIDTH
@@ -87,8 +88,8 @@ export function SessionView({
           <Tip label="Back to board">
             <Button
               variant="ghost"
-              size={phone ? 'icon-lg' : 'icon-sm'}
-              className={cn(phone && '-mx-2')}
+              size={touch ? 'icon-lg' : 'icon-sm'}
+              className={cn(touch && '-mx-2')}
               onClick={onBack}
             >
               <ArrowLeft />
@@ -101,8 +102,8 @@ export function SessionView({
                 <Tip label="Rename session">
                   <Button
                     variant="ghost"
-                    size="icon-xs"
-                    className="size-7"
+                    size={touch ? 'icon-lg' : 'icon-xs'}
+                    className={cn(!touch && 'size-7')}
                     disabled={pending}
                     onClick={() => setDraft(session.name ?? '')}
                   >

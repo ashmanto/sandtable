@@ -64,7 +64,7 @@
   -webkit-app-region: no-drag;
 }
 
-@media (max-width: 559px) {
+@media (pointer: coarse) {
   html[data-web] {
     -webkit-tap-highlight-color: transparent;
   }
