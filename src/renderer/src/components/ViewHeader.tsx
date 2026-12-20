@@ -15,9 +15,11 @@ import { Tip } from './Tip'
 /** The top row of a view, which also drags the window. */
 export function ViewHeader({
   tight = false,
+  ref,
   children
 }: {
   tight?: boolean
+  ref?: React.Ref<HTMLElement>
   children: React.ReactNode
 }): React.JSX.Element {
   const { inset, showSidebar, nav, needsYou, phone } = useContext(HeaderFrame)
@@ -25,6 +27,7 @@ export function ViewHeader({
   const narrow = phone && tight
   return (
     <header
+      ref={ref}
       className={cn(
         'drag flex shrink-0 items-center gap-3 px-4 whitespace-nowrap',
         touch ? 'h-14 text-base' : 'h-11',
