@@ -178,6 +178,149 @@ describe('start', () => {
     )
   })
 
+  describe('fetch warning', () => {
+    const offline = 'fatal: Could not resolve host: github.com'
+    const W = (repo: string): string =>
+      `Couldn't update ${repo} from GitHub, so this branch starts from your local copy: ${offline}`
+    const failing = (t: ReturnType<typeof setup>, repos: string[]): void => {
+      t.deps.git.ensureWorktree.mockImplementation(async (repo, branch) => ({
+        path: `${repo}-wt.noindex/${branch}`,
+        created: true,
+        ...(repos.includes(repo) && { fetchError: offline })
+      }))
+    }
+    const started = async (repos: string[]): Promise<ReturnType<typeof setup>> => {
+      const t = setup()
+      failing(t, repos)
+      await t.orch.reconnect()
+      await t.orch.sync('p1')
+      await t.orch.start('p1', 'octo/shop#147', ['octo/shop-web'])
+      return t
+    }
+    const first = async (t: ReturnType<typeof setup>): Promise<SessionRecord> =>
+      (await t.orch.getBoard('p1')).sessions[0] as SessionRecord
+    const resync = async (t: ReturnType<typeof setup>): Promise<void> => {
+      await t.orch.sync('p1')
+      await settle()
+    }
+
+    it('records which worktree a failed fetch belongs to', async () => {
+      const s = await first(await started(['/repos/shop-web']))
+      expect(s.behind).toEqual([
+        { worktree: `/repos/shop-web-wt.noindex/${s.branch}`, warning: W('octo/shop-web') }
+      ])
+    })
+
+    it('clears the fetch warning at sync once the branch contains the default branch', async () => {
+      const t = await started(['/repos/shop-web'])
+      t.deps.git.hasDefault.mockResolvedValue(true)
+      await resync(t)
+      const s = await first(t)
+      expect(s.startWarning).toBeUndefined()
+      expect(s.behind).toBeUndefined()
+      expect(t.deps.git.hasDefault).toHaveBeenCalledWith(
+        `/repos/shop-web-wt.noindex/${s.branch}`,
+        expect.arrayContaining(['/repos/shop-web'])
+      )
+    })
+
+    it('keeps the fetch warning while the branch is still behind', async () => {
+      const t = await started(['/repos/shop-web'])
+      await resync(t)
+      const s = await first(t)
+      expect(t.deps.git.hasDefault).toHaveBeenCalled()
+      expect(s.startWarning).toBe(W('octo/shop-web'))
+      expect(s.behind).toHaveLength(1)
+    })
+
+    it('keeps the warning when the check throws', async () => {
+      const t = await started(['/repos/shop-web'])
+      t.deps.git.hasDefault.mockRejectedValue(new Error('x'))
+      await resync(t)
+      const s = await first(t)
+      expect(s.startWarning).toBe(W('octo/shop-web'))
+      expect(s.behind).toHaveLength(1)
+    })
+
+    it('drops only the sentence of the repo that caught up', async () => {
+      const t = await started(['/repos/shop', '/repos/shop-web'])
+      expect((await first(t)).startWarning).toBe(`${W('octo/shop')} ${W('octo/shop-web')}`)
+      t.deps.git.hasDefault.mockImplementation(async (wt) => wt.startsWith('/repos/shop-wt'))
+      await resync(t)
+      const s = await first(t)
+      expect(s.startWarning).toBe(W('octo/shop-web'))
+      expect(s.behind).toEqual([
+        { worktree: `/repos/shop-web-wt.noindex/${s.branch}`, warning: W('octo/shop-web') }
+      ])
+    })
+
+    it('keeps the rest of the warning when the fetch sentence goes', async () => {
+      const s = session({
+        startWarning: `${W('octo/shop')} Later text.`,
+        behind: [{ worktree: '/repos/shop-wt.noindex/b', warning: W('octo/shop') }]
+      })
+      const t = setup({ sessions: [s] })
+      t.live.add(s.tmuxName)
+      t.deps.git.hasDefault.mockResolvedValue(true)
+      await t.orch.reconnect()
+      await resync(t)
+      expect((await first(t)).startWarning).toBe('Later text.')
+    })
+
+    it('drops entries whose sentence is gone without fetching', async () => {
+      const behind = [{ worktree: '/repos/shop-wt.noindex/b', warning: W('octo/shop') }]
+      const t = setup({
+        sessions: [
+          session({ behind }),
+          session({
+            id: 's2',
+            ticketKey: 'octo/shop#148',
+            tmuxName: 'st-p1-octo-shop-148',
+            state: 'finished',
+            startWarning: W('octo/shop'),
+            behind
+          })
+        ]
+      })
+      t.live.add('st-p1-octo-shop-147')
+      await t.orch.reconnect()
+      await resync(t)
+      expect(t.deps.git.hasDefault).not.toHaveBeenCalled()
+      expect(t.saved().sessions.map((x) => x.behind)).toEqual([undefined, undefined])
+    })
+
+    it('waits longer before checking again after each miss', async () => {
+      const t = await started(['/repos/shop-web'])
+      const at = (minutes: number): Date => new Date(Date.UTC(2026, 9, 24, 12, minutes))
+      t.deps.now.mockReturnValue(at(0))
+      await resync(t)
+      t.deps.now.mockReturnValue(at(1))
+      await resync(t)
+      expect(t.deps.git.hasDefault).toHaveBeenCalledTimes(1)
+      t.deps.now.mockReturnValue(at(2))
+      await resync(t)
+      expect(t.deps.git.hasDefault).toHaveBeenCalledTimes(2)
+      t.deps.now.mockReturnValue(at(5))
+      await resync(t)
+      expect(t.deps.git.hasDefault).toHaveBeenCalledTimes(2)
+      t.deps.now.mockReturnValue(at(6))
+      await resync(t)
+      expect(t.deps.git.hasDefault).toHaveBeenCalledTimes(3)
+    })
+
+    it('runs one check at a time per project', async () => {
+      const t = await started(['/repos/shop-web'])
+      let release: (v: boolean) => void = () => undefined
+      t.deps.git.hasDefault.mockImplementation(() => new Promise<boolean>((r) => (release = r)))
+      await resync(t)
+      await resync(t)
+      expect(t.deps.git.hasDefault).toHaveBeenCalledTimes(1)
+      release(true)
+      await settle()
+      expect((await first(t)).startWarning).toBeUndefined()
+    })
+  })
+
   it('records no warning when every fetch succeeds', async () => {
     const t = setup()
     await t.orch.reconnect()
@@ -1510,6 +1653,28 @@ describe('sync', () => {
           three[0].board!.source,
           project.repos.map((r) => r.github)
         )
+        t.orch.stop()
+      })
+
+      it('checks fetch warnings when a timed sync is skipped', async () => {
+        const warning =
+          "Couldn't update octo/shop from GitHub, so this branch starts from your local copy: x"
+        const s = session({
+          startWarning: warning,
+          behind: [{ worktree: '/repos/shop-wt.noindex/b', warning }]
+        })
+        const t = setup({ projects: three, sessions: [s] })
+        t.live.add(s.tmuxName)
+        await t.orch.reconnect()
+        t.orch.watch('p1', true)
+        await settle()
+        await minute()
+        t.deps.board.tickets.mockClear()
+        t.deps.git.hasDefault.mockClear()
+        t.deps.now.mockReturnValue(new Date('2026-10-24T12:03:00.000Z'))
+        await minute()
+        expect(synced(t)).toEqual([])
+        expect(t.deps.git.hasDefault).toHaveBeenCalled()
         t.orch.stop()
       })
 

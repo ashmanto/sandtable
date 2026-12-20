@@ -288,7 +288,8 @@ export function setup(
         removable: true,
         repoPath: '/repos/shop'
       })),
-      changes: vi.fn<OrchestratorDeps['git']['changes']>()
+      changes: vi.fn<OrchestratorDeps['git']['changes']>(),
+      hasDefault: vi.fn<OrchestratorDeps['git']['hasDefault']>(async () => false)
     },
     setup: {
       problem: vi.fn<OrchestratorDeps['setup']['problem']>(async () => null),

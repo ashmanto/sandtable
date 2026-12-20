@@ -129,6 +129,15 @@ export async function ensureWorktree(
   return { path: target, created: true, fetchError }
 }
 
+/** Says whether a worktree's HEAD contains its repo's default branch as fetched from GitHub. */
+export async function hasDefault(wtPath: string, repoPaths: string[]): Promise<boolean> {
+  const repoPath = await ownRepo(wtPath, repoPaths)
+  if (!repoPath) return false
+  const { base, why } = await defaultBranch(repoPath)
+  if (why || (await fetchDefault(repoPath, base))) return false
+  return (await git(wtPath, 'merge-base', '--is-ancestor', base, 'HEAD')).code === 0
+}
+
 /** Says why Sandtable won't run git in a worktree whose `.git` points outside its repo. */
 export const FOREIGN_GIT_DIR =
   "the worktree's .git points outside the project's repo, so Sandtable didn't run git in it"

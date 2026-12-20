@@ -610,6 +610,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
         { model: opts.model, effort: opts.effort },
         !opts.routineId
       ).finally(() => creating.delete(tmux))
+      const warning = fetchWarning(repo.github, made?.fetchError)
       ctx.sessions().push({
         id,
         projectId: project.id,
@@ -619,7 +620,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
         ...launched,
         startedAt,
         ...(opts.prompt === undefined ? { state: 'idle', unprompted: true } : { state: 'running' }),
-        startWarning: fetchWarning(repo.github, made?.fetchError),
+        ...(warning && { startWarning: warning, behind: [{ worktree: made!.path, warning }] }),
         ...(opts.routineId && { routineId: opts.routineId }),
         ...(opts.scheduled && { scheduled: true as const }),
         ...(opts.trigger && { trigger: opts.trigger })
@@ -821,10 +822,10 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
         const name = tmuxName(projectId, ticketKey)
         try {
           project = projectById(projectId)
-          const warning = made
-            .map((m, i) => fetchWarning(repos[i].github, m.fetchError))
-            .filter(Boolean)
-            .join(' ')
+          const behind = made.flatMap((m, i) => {
+            const warning = fetchWarning(repos[i].github, m.fetchError)
+            return warning ? [{ worktree: m.path, warning }] : []
+          })
           const fields = await launchNew(
             project,
             id,
@@ -861,7 +862,10 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
             ...fields,
             startedAt: now().toISOString(),
             state: 'running',
-            startWarning: warning || undefined,
+            ...(behind.length && {
+              startWarning: behind.map((b) => b.warning).join(' '),
+              behind
+            }),
             ...(note?.trim() && { note: fitBytes(note.trim(), MAX_NOTE_BYTES) }),
             ...(startedBy && { startedBy })
           })

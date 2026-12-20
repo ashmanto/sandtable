@@ -214,6 +214,7 @@ export type OrchestratorDeps = {
       repoPaths: string[]
     ): Promise<{ removable: true; repoPath: string } | { removed: false; reason: string }>
     changes(worktree: string, repoPaths: string[]): Promise<Omit<RepoChanges, 'worktree'>>
+    hasDefault(wtPath: string, repoPaths: string[]): Promise<boolean>
   }
   setup: {
     problem: typeof ignoredProblem
@@ -804,6 +805,54 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     return cleared
   }
 
+  const checkingBehind = new Set<string>()
+  const nextCheck = new Map<string, { at: number; wait: number }>()
+  const clearCaughtUp = async (p: Project): Promise<void> => {
+    if (checkingBehind.has(p.id)) return
+    checkingBehind.add(p.id)
+    let cleared = false
+    const repoPaths = p.repos.map((r) => r.path)
+    try {
+      for (const s of sessions.filter((x) => x.projectId === p.id && x.behind)) {
+        const left: NonNullable<SessionRecord['behind']> = []
+        for (const b of s.behind!) {
+          if (!isLive(s) || !s.startWarning?.includes(b.warning)) {
+            nextCheck.delete(b.worktree)
+            continue
+          }
+          const due = nextCheck.get(b.worktree)
+          if (due && now().getTime() < due.at) {
+            left.push(b)
+            continue
+          }
+          const caught = await deps.git.hasDefault(b.worktree, repoPaths).catch(() => false)
+          if (!caught) {
+            const wait = Math.min((due?.wait ?? 60_000) * 2, 16 * 60_000)
+            nextCheck.set(b.worktree, { at: now().getTime() + wait, wait })
+            left.push(b)
+            continue
+          }
+          nextCheck.delete(b.worktree)
+          const rest = s.startWarning
+            ?.split(b.warning)
+            .map((part) => part.trim())
+            .filter(Boolean)
+            .join(' ')
+          if (rest) s.startWarning = rest
+          else delete s.startWarning
+        }
+        if (left.length < s.behind!.length) cleared = true
+        if (left.length) s.behind = left
+        else delete s.behind
+      }
+    } finally {
+      checkingBehind.delete(p.id)
+    }
+    if (!cleared) return
+    void persist().catch(() => undefined)
+    changed(p.id)
+  }
+
   const checkFolders = async (repos: ProjectRepo[]): Promise<void> => {
     for (const r of repos)
       if (!(await deps.githubReposOf(r.path)).some((g) => sameRepo(g, r.github)))
@@ -1000,6 +1049,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     persistCache,
     changed,
     clearFixedFolders,
+    clearCaughtUp,
     ticketId,
     syncedTicket,
     onSync: (...a) => onSync(...a),

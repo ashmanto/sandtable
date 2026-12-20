@@ -771,7 +771,8 @@ them through Tailwind classes and never name a raw color.
   remove the worktree, "Autopilot couldn't remove the worktree: <reason>" shows in `danger` in the
   same line on the card, the ticket view, and the session view of the finished session.
 - While a session is live, a fetch that failed at **Start** shows as "Couldn't update <repo> from
-  GitHub, so this branch starts from your local copy: <reason>" in `danger` in the same line. A
+  GitHub, so this branch starts from your local copy: <reason>" in `danger` in the same line. It
+  clears when a board sync finds that the branch contains the default branch on GitHub. A
   session whose `claude` exited within 10 s of its launch shows "Claude exited right after it
   started. Run claude in the session's folder to see why." there in `danger` until it's resumed or its
   worktree is removed. A session with no `SessionStart` 30 s after its launch shows "Claude Code
@@ -1116,7 +1117,8 @@ them through Tailwind classes and never name a raw color.
   worktree removed", "Session ended. Kept the worktree: <reason>", or "Couldn't remove the
   worktree: <reason>". While the session is live, it also shows "Couldn't update <repo> from
   GitHub, so this branch starts from your local copy: <reason>" in `danger` on `danger-soft` when
-  the fetch at **Start** failed, and, once finished, "Claude exited right after it started. Run
+  the fetch at **Start** failed, until a board sync finds that the branch contains the default
+  branch on GitHub, and, once finished, "Claude exited right after it started. Run
   claude in the session's folder to see why." when `claude` exited within 10 s of its launch. After a
   removal the session buttons go. **Start** runs the [Start check](#start-check-dialog) first,
   skips the Start dialog when the project has one repo and the ticket has a repo, and shows the
