@@ -70,3 +70,26 @@ describe('Md with copy', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })
+
+describe('table cells', () => {
+  const cellOf = (text: string): HTMLElement => screen.getByText(text).closest('div')!
+
+  it('keeps short cells on one line and gives long cells a minimum width', () => {
+    render(
+      <Md>
+        {[
+          '| Status | 12345678901234567890 |',
+          '| --- | --- |',
+          '| [a](https://example.com/a/very/long/path) | 123456789012345678901 |',
+          '| `src/renderer/src/components/TabContent.tsx` | **bold** `code` and more words |'
+        ].join('\n')}
+      </Md>
+    )
+    expect(cellOf('Status')).toHaveClass('whitespace-nowrap')
+    expect(cellOf('12345678901234567890')).toHaveClass('whitespace-nowrap')
+    expect(cellOf('a')).toHaveClass('whitespace-nowrap')
+    expect(cellOf('123456789012345678901')).toHaveClass('min-w-[10em]')
+    expect(cellOf('src/renderer/src/components/TabContent.tsx')).toHaveClass('min-w-[10em]')
+    expect(cellOf('bold')).toHaveClass('min-w-[10em]')
+  })
+})

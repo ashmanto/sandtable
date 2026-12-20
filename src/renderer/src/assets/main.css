@@ -140,10 +140,6 @@
     padding: 4px 8px;
     text-align: left;
   }
-  /* Chrome ignores min-width on cells; this keeps short words whole while long paths still wrap. */
-  & :where(th, td) > :where(div) {
-    min-width: calc-size(max-content, min(size, 10em));
-  }
   & :where(hr) {
     border-color: var(--line);
   }
