@@ -450,6 +450,7 @@ export function createSync(ctx: SyncContext): SyncApi {
     const last = stamps.get(project.id)
     if (stamp !== null && last?.stamp === stamp && now().getTime() - last.at < STALE_MS) {
       void autoFindings(project.id)
+      void clearCaughtUp(project).catch(() => undefined)
       ctx.autopilot(project.id)
       return null
     }

@@ -1637,6 +1637,27 @@ describe('sync', () => {
         t.orch.stop()
       })
 
+      it('checks fetch warnings when a timed sync is skipped', async () => {
+        const warning =
+          "Couldn't update octo/shop from GitHub, so this branch starts from your local copy: x"
+        const s = session({
+          startWarning: warning,
+          behind: [{ worktree: '/repos/shop-wt.noindex/b', warning }]
+        })
+        const t = setup({ projects: three, sessions: [s] })
+        t.live.add(s.tmuxName)
+        await t.orch.reconnect()
+        t.orch.watch('p1', true)
+        await settle()
+        await minute()
+        t.deps.board.tickets.mockClear()
+        t.deps.git.hasDefault.mockClear()
+        await minute()
+        expect(synced(t)).toEqual([])
+        expect(t.deps.git.hasDefault).toHaveBeenCalled()
+        t.orch.stop()
+      })
+
       it('runs a timed sync when the stamp changes', async () => {
         const t = await afterTimedSync()
         t.deps.githubStamp.mockResolvedValue('moved')

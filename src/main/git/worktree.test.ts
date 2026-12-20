@@ -285,6 +285,19 @@ describe('hasDefault', () => {
     expect(await hasDefault(wt, [repo])).toBe(false)
   })
 
+  it('is false while a missing origin/HEAD cannot be recovered', async () => {
+    const { path: wt } = await ensureWorktree(repo, '9-x')
+    git(repo, 'symbolic-ref', '--delete', 'refs/remotes/origin/HEAD')
+    git(repo, 'remote', 'set-url', 'origin', path.join(root, 'missing.git'))
+    expect(await hasDefault(wt, [repo])).toBe(false)
+  })
+
+  it('is true once a missing origin/HEAD is recovered and the branch has the default branch', async () => {
+    const { path: wt } = await ensureWorktree(repo, '9-x')
+    git(repo, 'symbolic-ref', '--delete', 'refs/remotes/origin/HEAD')
+    expect(await hasDefault(wt, [repo])).toBe(true)
+  })
+
   it('is false for a worktree outside the given repos', async () => {
     const { path: wt } = await ensureWorktree(repo, '9-x')
     expect(await hasDefault(wt, [])).toBe(false)
