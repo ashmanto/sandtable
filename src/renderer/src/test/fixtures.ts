@@ -3,13 +3,14 @@ import type { BoardView, SandtableApi } from '../../../shared/api'
 import type { SessionStatus } from '../../../shared/sessionStatus'
 import type { Project, SessionRecord, Ticket, ToolCheck } from '../../../shared/types'
 
-const matching = (...queries: string[]): void =>
+const matching = (...queries: string[]): void => {
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: queries.includes(query),
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {}
   }))
+}
 
 /** Makes `usePhone()` and `useTouch()` true, as on an iPhone; `vi.unstubAllGlobals()` undoes it. */
 export const onPhone = (): void => matching('(max-width: 559px)', '(pointer: coarse)')
