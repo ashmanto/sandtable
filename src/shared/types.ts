@@ -255,6 +255,8 @@ export type SessionRecord = {
   afterMerge?: { from?: number }
   noMerge?: true
   startWarning?: string
+  /** Fetch warnings in startWarning that clear once the worktree contains the default branch on GitHub. */
+  behind?: { worktree: string; warning: string }[]
   unprompted?: true
   remoteControl?: boolean
   claudeDir?: string

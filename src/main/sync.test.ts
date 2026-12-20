@@ -50,6 +50,7 @@ const build = (
     persistCache: () => undefined,
     changed: () => undefined,
     clearFixedFolders: async () => false,
+    clearCaughtUp: async () => undefined,
     ticketId: (projectId, ticketKey) => `${projectId} ${ticketKey}`,
     syncedTicket: (projectId, ticketKey) =>
       synced.get(projectId)!.tickets.find((t) => t.key === ticketKey)!,

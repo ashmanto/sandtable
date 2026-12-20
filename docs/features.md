@@ -455,7 +455,8 @@ refusal, a notification title, or a format example.
   starts from the latest code. If another fetch of the same repo updates the default branch at the
   same moment, Sandtable tries once more before it warns.
 - If the fetch fails, for example when you're offline, the branch starts from your local copy, and
-  the card and the ticket view say why while the session runs.
+  the card and the ticket view say why until a board sync finds that the branch contains the
+  default branch on GitHub.
 - If the repo has no `origin/HEAD` that `git remote set-head origin --auto` can recover, the
   branch starts from the checked-out branch, and the warning names that branch.
 - A branch that already exists is reused as it is, without a fetch.

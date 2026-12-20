@@ -33,7 +33,7 @@ import {
 } from './env/tools'
 import { githubReposOf } from './git/remote'
 import { worktreeChanges } from './git/diff'
-import { checkRemovable, ensureWorktree, removeWorktree } from './git/worktree'
+import { checkRemovable, ensureWorktree, hasDefault, removeWorktree } from './git/worktree'
 import { copyPaths, ignoredProblem, runSetup, suggestSetup } from './env/worktreeSetup'
 import { createAreasClient } from './github/areas'
 import { createBoardClient } from './github/board'
@@ -419,7 +419,7 @@ async function start(): Promise<void> {
     mergePullRequest: (repo, number, method, head) =>
       mergePullRequest(run, tools.paths.gh ?? 'gh', repo, number, method, head),
     openFolder: (folder, app) => (app ? openInEditor(app, folder) : shell.openPath(folder)),
-    git: { ensureWorktree, removeWorktree, checkRemovable, changes: worktreeChanges },
+    git: { ensureWorktree, removeWorktree, checkRemovable, changes: worktreeChanges, hasDefault },
     setup: { problem: ignoredProblem, copy: copyPaths, run: runSetup, suggest: suggestSetup },
     tmux: {
       startTmux,

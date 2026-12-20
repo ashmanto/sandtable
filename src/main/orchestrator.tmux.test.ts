@@ -103,7 +103,8 @@ it('marks a needsYou session finished when its tmux session ends', async () => {
       ensureWorktree: vi.fn(),
       removeWorktree: vi.fn(),
       checkRemovable: vi.fn(),
-      changes: vi.fn()
+      changes: vi.fn(),
+      hasDefault: vi.fn()
     },
     setup: { problem: vi.fn(), copy: vi.fn(), run: vi.fn(), suggest: vi.fn() },
     tmux: {

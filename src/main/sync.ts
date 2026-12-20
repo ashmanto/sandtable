@@ -76,6 +76,7 @@ export type SyncContext = {
   persistCache: () => void
   changed: (projectId: string) => void
   clearFixedFolders: (p: Project) => Promise<boolean>
+  clearCaughtUp: (p: Project) => Promise<void>
   ticketId: (projectId: string, ticketKey: string) => string
   syncedTicket: (projectId: string, ticketKey: string) => Ticket
   onSync: (
@@ -126,6 +127,7 @@ export function createSync(ctx: SyncContext): SyncApi {
     persistCache,
     changed,
     clearFixedFolders,
+    clearCaughtUp,
     ticketId,
     syncedTicket,
     onSync,
@@ -198,6 +200,7 @@ export function createSync(ctx: SyncContext): SyncApi {
           void persist().catch(() => undefined)
         }
       }
+      void clearCaughtUp(project).catch(() => undefined)
       void clearFixedFolders(project).then((cleared) => {
         if (!cleared) return
         void persist().catch(() => undefined)
