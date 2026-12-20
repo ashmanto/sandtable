@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { run } from '../env/tools'
-import { ensureWorktree, gitOrThrow, removeWorktree, worktreePath } from './worktree'
+import { ensureWorktree, gitOrThrow, hasDefault, removeWorktree, worktreePath } from './worktree'
 
 vi.mock('../env/tools', async (load) => {
   const tools = await load<typeof import('../env/tools')>()
@@ -39,6 +39,16 @@ afterEach(async () => {
   vi.mocked(run).mockClear()
   await fs.rm(root, { recursive: true, force: true })
 })
+
+const pushToOrigin = (): string => {
+  const other = path.join(root, 'other')
+  git(root, 'clone', path.join(root, 'origin.git'), other)
+  git(other, 'config', 'user.name', 'Test')
+  git(other, 'config', 'user.email', 'test@example.com')
+  git(other, 'commit', '--allow-empty', '-m', 'ahead')
+  git(other, 'push', 'origin', 'main')
+  return git(other, 'rev-parse', 'HEAD')
+}
 
 describe('gitOrThrow', () => {
   it("keeps git's reason in the error", async () => {
@@ -94,16 +104,6 @@ describe('ensureWorktree', () => {
     const { path: wt } = await ensureWorktree(repo, '2-old')
     expect(git(wt, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('2-old')
   })
-
-  const pushToOrigin = (): string => {
-    const other = path.join(root, 'other')
-    git(root, 'clone', path.join(root, 'origin.git'), other)
-    git(other, 'config', 'user.name', 'Test')
-    git(other, 'config', 'user.email', 'test@example.com')
-    git(other, 'commit', '--allow-empty', '-m', 'ahead')
-    git(other, 'push', 'origin', 'main')
-    return git(other, 'rev-parse', 'HEAD')
-  }
 
   it('fetches the default branch before creating a new branch', async () => {
     const ahead = pushToOrigin()
@@ -256,6 +256,38 @@ describe('ensureWorktree', () => {
     expect(result.fetchError).toBeUndefined()
     expect(git(repo, 'rev-parse', 'refs/remotes/origin/main')).toBe(before)
     expect(git(result.path, 'rev-parse', 'HEAD')).toBe(before)
+  })
+})
+
+describe('hasDefault', () => {
+  it('is true when the branch already has the default branch', async () => {
+    const { path: wt } = await ensureWorktree(repo, '9-x')
+    expect(await hasDefault(wt, [repo])).toBe(true)
+  })
+
+  it('is false while the branch is behind the default branch on GitHub', async () => {
+    const { path: wt } = await ensureWorktree(repo, '9-x')
+    pushToOrigin()
+    expect(await hasDefault(wt, [repo])).toBe(false)
+  })
+
+  it('is true after the branch merges the fetched default branch', async () => {
+    const { path: wt } = await ensureWorktree(repo, '9-x')
+    pushToOrigin()
+    await hasDefault(wt, [repo])
+    git(wt, 'merge', '--ff-only', 'origin/main')
+    expect(await hasDefault(wt, [repo])).toBe(true)
+  })
+
+  it('is false while the fetch fails', async () => {
+    const { path: wt } = await ensureWorktree(repo, '9-x')
+    git(repo, 'remote', 'set-url', 'origin', path.join(root, 'missing.git'))
+    expect(await hasDefault(wt, [repo])).toBe(false)
+  })
+
+  it('is false for a worktree outside the given repos', async () => {
+    const { path: wt } = await ensureWorktree(repo, '9-x')
+    expect(await hasDefault(wt, [])).toBe(false)
   })
 })
 
