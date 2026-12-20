@@ -46,6 +46,7 @@ import { useTicketStart } from '@/hooks/useTicketStart'
 import { useLoad } from '@/hooks/useLoad'
 import { useRun } from '@/hooks/useRun'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
+import { useHeaderFolds } from '@/hooks/useHeaderFolds'
 import { usePhone, useTouch } from '@/hooks/usePhone'
 import { useUsage } from '@/hooks/useUsage'
 import { compact, hasPrice, totalTokens } from '@/lib/usage'
@@ -490,6 +491,9 @@ export function TicketView({
   const touch = useTouch()
   const phone = usePhone()
   const narrow = width < NARROW_WIDTH
+  const header = useRef<HTMLElement>(null)
+  const folds = useHeaderFolds(header, 1)
+  const iconic = narrow || folds > 0
   const folded = width < GAUGES_WIDTH
   const selectedTab = useRef<HTMLButtonElement>(null)
   const [tabFocus, setTabFocus] = useState(0)
@@ -967,7 +971,7 @@ export function TicketView({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <ViewHeader tight>
+      <ViewHeader tight ref={header}>
         <div className={cn('flex flex-1 items-center gap-3', phone && 'gap-2')}>
           <Tip label="Back to board">
             <Button
@@ -988,7 +992,7 @@ export function TicketView({
             </h1>
           )}
           {!phone &&
-            (ticket && narrow && ticket.blockedBy.length > 0 ? (
+            (ticket && iconic && ticket.blockedBy.length > 0 ? (
               <span
                 title={ticket.blockedBy.map((b) => blockedByText(b, ticket.repo)).join(', ')}
                 className={chip}
@@ -1029,9 +1033,9 @@ export function TicketView({
             ) : (
               <>
                 {!doneOpen && (
-                  <ClearNeedsYou session={session} run={run} disabled={pending} icon={narrow} />
+                  <ClearNeedsYou session={session} run={run} disabled={pending} icon={iconic} />
                 )}
-                <RaiseCap session={session} run={run} disabled={pending} icon={narrow} />
+                <RaiseCap session={session} run={run} disabled={pending} icon={iconic} />
                 {tab !== 'conversation' && newestGauges && (
                   <GaugesButton key={tab} {...newestGauges} />
                 )}
