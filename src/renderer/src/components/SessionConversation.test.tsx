@@ -363,6 +363,49 @@ describe('SessionConversation', () => {
     expect(strip.firstElementChild).toHaveClass('mr-auto', 'shrink-0')
   })
 
+  const jumpy = [
+    { kind: 'user', text: 'Go' },
+    tool('Read', 'a.ts'),
+    { kind: 'assistant', text: 'Plan it' },
+    { ...tool('Bash', 'npm test'), error: true } as ConversationEntry,
+    { kind: 'assistant', text: 'Done' }
+  ] satisfies ConversationEntry[]
+
+  it('tints the open rows like the strip and sets messages apart', async () => {
+    loaded(jumpy)
+    show(idle)
+    await userEvent.click(await screen.findByRole('button', { name: /Read 1 file/ }))
+    const read = screen.getByRole('button', { name: /^Reada\.ts/ })
+    expect(read.querySelector('.bg-accent-bright')).toHaveAttribute('aria-hidden', 'true')
+    const failed = screen.getByRole('button', { name: /^Bashnpm test/ })
+    expect(failed).toHaveClass('bg-danger-soft')
+    expect(failed.querySelector('.font-mono')).toHaveClass('text-danger')
+    const note = screen.getByText('Plan it').closest('[data-entry]')!.firstElementChild!
+    expect(note).toHaveClass('bg-surface', 'text-fg')
+    expect(note.firstElementChild).toHaveClass('bg-fg-2', 'self-stretch')
+    expect(note.firstElementChild).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('opens the bar and goes to the entry when you click its mark', async () => {
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    loaded(jumpy)
+    show(idle)
+    const bar = await screen.findByRole('button', { name: /Read 1 file/ })
+    const marks = bar.querySelectorAll('[data-jump]')
+    await userEvent.click(marks[2])
+    expect(bar).toHaveAttribute('aria-expanded', 'true')
+    const target = bar.parentElement!.querySelector('[data-entry="2"]')!
+    expect(spy.mock.contexts.at(-1)).toBe(target)
+    expect(spy).toHaveBeenLastCalledWith({ block: 'center', behavior: 'smooth' })
+    expect(target).toHaveClass('jump-flash')
+    spy.mockClear()
+    await userEvent.click(marks[0])
+    expect(bar).toHaveAttribute('aria-expanded', 'true')
+    expect(spy.mock.contexts.at(-1)).toBe(bar.parentElement!.querySelector('[data-entry="0"]'))
+    await userEvent.click(marks[0])
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
   it('captions the live call and pulses its mark while Claude works on it', () => {
     const live = [
       { kind: 'user', text: 'Go' },

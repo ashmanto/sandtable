@@ -181,9 +181,10 @@ them through Tailwind classes and never name a raw color.
   mark a grow from 30% of its height, ease-out, at most 250 ms;
   exits are faster. Nothing bounces or overshoots. Movement uses only opacity, transform, and
   filter, except the sidebar's slide, the panel margin that moves with it, and the activity
-  strip's height as its earlier steps open, and a conversation's glide to its end; color changes can fade. Nothing outside a drawer runs longer than 350 ms,
+  strip's height as its earlier steps open, and a conversation's glide to its end and a work bar's
+  scroll to a mark's entry; color changes can fade. Nothing outside a drawer runs longer than 350 ms,
   apart from looping indicators (spinners, the working line, and the pulses on **Reviewing**'s
-  icon and a work bar's running call) and that glide, which uses the browser's smooth scroll over at most one view's height.
+  icon and a work bar's running call), a work bar's 1.2 s jump flash, and that glide and scroll, which use the browser's smooth scroll over at most one view's height.
 - Spinners turn once per 700 ms.
 - The working line, which the session conversation, the ticket chat, and the routine chat share,
   is an 18 px raised tool key and one line of text in `fg-3`. The key is a 5 px-radius tile from
@@ -225,7 +226,7 @@ them through Tailwind classes and never name a raw color.
 - With reduced motion, transforms drop: every slide, rise, or scale becomes a short opacity fade,
   carets and switch thumbs jump, conversations jump to their end, the find bar and command palette
   appear at once, spinners stand still, the working line's shimmer and tool key stop, the work
-  bar's marks and open body appear at once, and **Reviewing**'s icon and the work bar's newest mark
+  bar's marks and open body appear at once, a work bar's jump to a mark's entry is instant, and **Reviewing**'s icon and the work bar's newest mark
   stop pulsing.
 
 ## Layout
@@ -1368,9 +1369,17 @@ them through Tailwind classes and never name a raw color.
     failed" when a call failed, so its name doesn't change with the caption. Marks added while the
     reply is live grow in; the running call's mark pulses, after its grow when it was added live. The chevron points
     right, and down while the bar is open. Open, the bar lists its
-    messages in full in 13 px `fg-2` Markdown, with **Copy** on their code blocks and tables, and
-    its calls in order, separated by `line` rules: each call an 11 px row with a chevron, the tool
-    name in monospace, its summary in `fg-2`, truncated, and **Error** in `danger` when it failed.
+    messages and calls in order, separated by `line` rules, in the "Tinted rows" direction picked
+    from a prototype. Each call is an 11 px row with a chevron, the same mark the strip shows for
+    it, the tool name in monospace `fg-3` at least 56 px wide so the summaries line up, its summary
+    in `fg-2`, truncated, and **Error** in `danger` when it failed; a failed call's row has a
+    `danger-soft` fill and its tool name in `danger`. Each message sits on `surface`, padded 10 px
+    and 13 px on the left, in full in 13 px `fg` Markdown with **Copy** on its code blocks and
+    tables, led by a 2 px `fg-2` rule down its full height, so messages stand apart from calls.
+    Clicking a mark in the strip opens the bar, never closes it, scrolls that call or message to
+    the middle of the view, smoothly or at once under reduced motion, and flashes it: a
+    `find-current` wash that fades to nothing over 1.2 s, again on every click, under reduced
+    motion too.
     An open call shows **Input** and **Output**, each an 11 px `fg-3` label over monospace text on
     `surface` that wraps, or "No output" when the call returned no text. A URL in a call's input or
     output is an `accent-bright` underlined link, with the URL on hover, that opens in the browser.

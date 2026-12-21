@@ -243,6 +243,25 @@ body:has([data-slot='chip-sheet'][data-state='open']) [data-slot='start-sheet'] 
   }
 }
 
+@utility jump-flash {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    animation: jump-flash 1.2s ease-out both;
+  }
+}
+
+@keyframes jump-flash {
+  from {
+    background-color: var(--find-current);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
 @keyframes mark-in {
   from {
     opacity: 0;
