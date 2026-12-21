@@ -242,7 +242,8 @@ them through Tailwind classes and never name a raw color.
   the shortcut in parentheses when there is one, as "Hide sidebar (⌃⌘S)". A tooltip is 11 px `fg`
   text on `raised` with `shadow-lg`, `radius` corners, 8 px and 4 px padding, at most 384 px wide, wrapping only past that width or at a line break, 4 px from its
   control. A disabled button shows no tooltip but keeps its name. Buttons with words never get a
-  tooltip that repeats them.
+  tooltip that repeats them, apart from a start box chip, whose tooltip names its setting with its
+  value because the value can be cut off.
 - A ghost 28 px icon button labeled **Hide sidebar**, in `fg-2`, sits at the end of the sidebar's strip,
   just before **Go back** and **Go forward**, with the tooltip "Hide sidebar (⌃⌘S)". While the
   sidebar is hidden, a matching **Show sidebar** starts the view's header, 88 px from the panel's edge,
@@ -615,7 +616,8 @@ them through Tailwind classes and never name a raw color.
   sheet over the `scrim`, at most 75% of the screen tall, titled with the chip's name, with a
   row per choice at least 48 px tall: a 16 px check on the picked one, the name, and its help in
   11 px `fg-3` under it. Picking a choice closes the sheet, apart from **Extra repos**, which stays
-  open while you check repos off. Closing it puts focus back on the chip. While a chip sheet is
+  open while you check repos off and has a 44 px ghost **Done** at the right of its title that
+  closes it. Closing it puts focus back on the chip. While a chip sheet is
   open, the start box behind it scales to 94% from its top edge and dims to 82% brightness over
   250 ms on `ease-drawer`, at once with reduced motion.
 - On a screen without hover, controls that otherwise show only on hover always show: the
@@ -730,17 +732,18 @@ them through Tailwind classes and never name a raw color.
     message. It opens with the ticket row, the key in monospace `fg-3` and the title at weight 500
     on `card` with `radius-card` corners and 12 px by 10 px padding, then "Runs Claude Code in a
     new worktree of <repo>." in `fg-2`, then the chip row. A ticket with a repo shows it there as
-    plain 11 px `fg-2` text with a 14 px `BookMarked`, focusable and named "Repo: <repo>". For a
+    plain 11 px `fg-2` text with a 14 px `BookMarked`, 28 px tall (36 px on a touch screen),
+    focusable, with the tooltip "Repo: <repo>" and "Repo:" before it for screen readers. For a
     Linear or Jira issue with no repo, a **Repo for the worktree** chip lists the project's repos
     with none chosen: it reads "Choose a repo" in `fg` with a dashed border, the line reads
-    "Choose the repo the worktree goes in.", and **Start** is disabled and ⌘↵ does nothing until
+    "Choose the repo the worktree goes in.", and **Start** is disabled and ⌘↩ does nothing until
     one is chosen, unless the project has one repo, which it uses without asking. Then an **Extra
-    repos** chip
-    (`BookMarked`, named) whose menu checks off the project's other repos and stays open while you
-    pick, pre-checked with the extra repos of the ticket's newest session; it reads "None", the
+    repos** chip (`BookMarked`), which shows its name, Extra repos, in `fg-3` before the value, as
+    **Model** does; its menu checks off the project's other repos and stays open while you pick,
+    pre-checked with the extra repos of the ticket's newest session; it reads "None", the
     short names of one or two repos, or "<n> repos", and it's left out when there are none and
     until a repo for the worktree is chosen. Its footer is **Cancel** (desk only) and **Start**.
-    Then it runs the [readiness check](#readiness-check) and the
+    After **Start**, it runs the [readiness check](#readiness-check) and the
     [overlap check](#overlap-check) on the card; then
     the folder check and the start run together, and the button reads "Starting" and is disabled. **Choose
     folder…** reads "Checking folder" while it works.
@@ -2005,8 +2008,8 @@ them through Tailwind classes and never name a raw color.
   one the box opened with turns `fg`. Its tooltip and accessible name read "<name>: <value>",
   such as "Model: Opus".
 - A chip opens a menu of its choices, start-aligned, up to 320 px tall and wide, scrolling, with
-  radio items, the picked one marked with a dot; a choice with help shows it in 11 px `fg-3` under
-  its name. Escape closes an open menu first and puts focus back on its chip. **Where** lists
+  radio items, the picked one marked with a dot; a long name wraps anywhere, and a choice with help
+  shows it in 11 px `fg-3` under its name. Escape closes an open menu first and puts focus back on its chip. **Where** lists
   **Main checkout** (the default, "Runs in <path>, the folder you also work in, so it can change
   your files there.") and **New worktree** ("Gets its own branch and worktree, for changing
   code."). **Model** lists Account default, Fable, Opus, Sonnet, and Haiku,
@@ -2015,9 +2018,9 @@ them through Tailwind classes and never name a raw color.
   is a [chip sheet](#phone).
 - The footer has a ghost **Save as routine** on the left, which closes the dialog and opens the
   [routine editor](#routine-editor) with its repo, place, message, model, and effort, then
-  **Cancel** (outline) and **Start**, which ends in a "⌘↵" hint in 11 px at 60% opacity, hidden
-  from screen readers. ⌘↵ (Ctrl+↵) anywhere in the box starts, as **Start** does, unless a chip's
-  menu took the key. On a phone the footer has no **Cancel** and no hint. On a touch screen the
+  **Cancel** (outline) and **Start**, which ends in a "⌘↩" hint in 11 px at 60% opacity, hidden
+  from screen readers. ⌘↩ (Ctrl+↩) anywhere in the box starts, as **Start** does, but not from a
+  chip's menu or sheet, and not once the box starts closing. On a phone the footer has no **Cancel** and no hint. On a touch screen the
   footer buttons are 44 px. While it works, **Start** reads "Starting", every button is
   disabled, the close button goes, and Escape, a click outside, or a drag doesn't close the box.
 - A **New worktree** start with a [worktree setup](#worktree-setup) shows its block above the

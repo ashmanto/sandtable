@@ -74,7 +74,7 @@
   }
 }
 
-body:has([data-slot='chip-sheet']) [data-slot='start-sheet'] {
+body:has([data-slot='chip-sheet'][data-state='open']) [data-slot='start-sheet'] {
   scale: 0.94;
   filter: brightness(0.82);
 }

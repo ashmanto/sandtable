@@ -8,7 +8,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Button } from '@/components/ui/button'
+import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { usePhone, useTouch } from '@/hooks/usePhone'
 import { cn } from '@/lib/utils'
 import { pill } from './ModelChoice'
@@ -20,10 +21,8 @@ type Row = { key: string; label: string; help?: string; on: boolean; pick: () =>
 const row =
   'flex min-h-12 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-base outline-none focus-visible:bg-surface-3 [overflow-wrap:anywhere] hover:bg-surface-3'
 
-function Help({ text, phone }: { text?: string; phone?: boolean }): React.ReactNode {
-  return (
-    text && <span className={cn('block text-fg-3', phone ? 'text-xs' : 'text-[11px]')}>{text}</span>
-  )
+function Help({ text }: { text?: string }): React.ReactNode {
+  return text && <span className="block text-xs text-fg-3">{text}</span>
 }
 
 function Chip({
@@ -32,7 +31,6 @@ function Chip({
   icon: Icon,
   text,
   named,
-  mark,
   set,
   need,
   multi,
@@ -44,7 +42,6 @@ function Chip({
   icon?: LucideIcon
   text: string
   named?: boolean
-  mark?: React.ReactNode
   set?: boolean
   need?: boolean
   multi?: boolean
@@ -60,6 +57,7 @@ function Chip({
       ref={chip}
       type="button"
       onClick={phone ? () => setOpen(true) : undefined}
+      {...(phone && { 'aria-haspopup': 'dialog', 'aria-expanded': open })}
       className={cn(
         pill,
         'h-7 max-w-full gap-1.5 border border-line-2 bg-transparent px-2.5',
@@ -71,7 +69,6 @@ function Chip({
       {Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}
       {named && <span className="shrink-0 text-fg-3">{label}</span>}
       <span className="truncate">{text}</span>
-      {mark}
       <ChevronDown aria-hidden className="size-3 shrink-0" />
     </button>
   )
@@ -101,7 +98,16 @@ function Chip({
             chip.current?.focus()
           }}
         >
-          <SheetTitle className="px-4 pt-4 pb-1.5">{label}</SheetTitle>
+          <div className="flex items-center gap-2 pt-2 pr-2 pb-0.5 pl-4">
+            <SheetTitle className="min-w-0 flex-1 py-2">{label}</SheetTitle>
+            {multi && (
+              <SheetClose asChild>
+                <Button variant="ghost" size="lg" className="h-11">
+                  Done
+                </Button>
+              </SheetClose>
+            )}
+          </div>
           <div className="overflow-y-auto overscroll-contain px-2 pb-2">
             {rows.map((r) => (
               <button
@@ -117,7 +123,7 @@ function Chip({
                 <Check aria-hidden className={cn('size-4 shrink-0', !r.on && 'invisible')} />
                 <span className="min-w-0">
                   {r.label}
-                  <Help text={r.help} phone />
+                  <Help text={r.help} />
                 </span>
               </button>
             ))}
@@ -136,7 +142,6 @@ export function ChoiceChip<T>({
   value,
   onChange,
   named,
-  mark,
   need
 }: {
   label: string
@@ -145,7 +150,6 @@ export function ChoiceChip<T>({
   value: T
   onChange: (value: T) => void
   named?: boolean
-  mark?: React.ReactNode
   need?: boolean
 }): React.JSX.Element {
   const [initial] = useState(value)
@@ -158,7 +162,6 @@ export function ChoiceChip<T>({
       icon={icon}
       text={text}
       named={named}
-      mark={mark}
       set={value !== initial}
       need={need}
       menu={
@@ -168,7 +171,7 @@ export function ChoiceChip<T>({
         >
           {options.map((o, i) => (
             <DropdownMenuRadioItem key={i} value={String(i)}>
-              <span className="min-w-0">
+              <span className="min-w-0 [overflow-wrap:anywhere]">
                 {o.label}
                 <Help text={o.help} />
               </span>
@@ -221,6 +224,32 @@ export function WhereChip({
   )
 }
 
+/** A Repo chip: one of the project's repos. */
+export function RepoChip({
+  label,
+  repos,
+  value,
+  onChange,
+  need
+}: {
+  label: string
+  repos: { github: string }[]
+  value: string
+  onChange: (github: string) => void
+  need?: boolean
+}): React.JSX.Element {
+  return (
+    <ChoiceChip
+      label={label}
+      icon={BookMarked}
+      options={repos.map((r) => ({ value: r.github, label: r.github }))}
+      value={value}
+      onChange={onChange}
+      need={need}
+    />
+  )
+}
+
 /** The **Extra repos** chip: a multi-select of the repos a ticket's session also gets. */
 export function ReposChip({
   options,
@@ -256,6 +285,7 @@ export function ReposChip({
           checked={value.includes(g)}
           onSelect={(e) => e.preventDefault()}
           onCheckedChange={() => toggle(g)}
+          className="[overflow-wrap:anywhere]"
         >
           {g}
         </DropdownMenuCheckboxItem>
@@ -274,7 +304,7 @@ export function ReposChip({
 export function FixedRepo({ github }: { github: string }): React.JSX.Element {
   const touch = useTouch()
   return (
-    <Tip label={`Repo: ${github}`}>
+    <Tip label={`Repo: ${github}`} aria-label={undefined}>
       <span
         tabIndex={0}
         className={cn(
@@ -283,6 +313,7 @@ export function FixedRepo({ github }: { github: string }): React.JSX.Element {
         )}
       >
         <BookMarked aria-hidden className="size-3.5 shrink-0" />
+        <span className="sr-only">Repo: </span>
         <span className="truncate">{github}</span>
       </span>
     </Tip>

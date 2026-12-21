@@ -1,10 +1,10 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
 import type { SetupProgress } from '../../../shared/types'
 import { SETUP_CANCELLED, SETUP_FAILED } from '../../../shared/worktreeSetup'
-import { fakeSandtable, onPhone, project } from '../test/fixtures'
+import { fakeSandtable, holdSheetExit, onPhone, project } from '../test/fixtures'
 import { NewSessionDialog } from './NewSessionDialog'
 
 const web = vi.hoisted(() => ({ on: false }))
@@ -231,7 +231,7 @@ describe('NewSessionDialog', () => {
     )
   })
 
-  it('starts on ⌘↵ and shows the shortcut next to Start', async () => {
+  it('starts on ⌘↩ and shows the shortcut next to Start', async () => {
     render(
       <NewSessionDialog
         project={project}
@@ -240,7 +240,7 @@ describe('NewSessionDialog', () => {
         onRoutine={vi.fn()}
       />
     )
-    expect(screen.getByRole('button', { name: 'Start' })).toHaveTextContent('Start⌘↵')
+    expect(screen.getByRole('button', { name: 'Start' })).toHaveTextContent('Start⌘↩')
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
     await userEvent.type(
       screen.getByRole('textbox', { name: 'First message' }),
@@ -277,7 +277,7 @@ describe('NewSessionDialog', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('picks a highlighted menu item on ⌘↵ without starting', async () => {
+  it('picks a highlighted menu item on ⌘↩ without starting', async () => {
     render(
       <NewSessionDialog
         project={project}
@@ -500,5 +500,38 @@ describe('NewSessionDialog on a phone', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Model: Account default' }))
     await userEvent.click(screen.getByRole('button', { name: 'Opus' }))
     expect(screen.getByRole('button', { name: 'Model: Opus' })).toBeInTheDocument()
+  })
+
+  it('picks a sheet row on ⌘↩ without starting', async () => {
+    render(
+      <NewSessionDialog
+        project={project}
+        onCreated={vi.fn()}
+        onClose={vi.fn()}
+        onRoutine={vi.fn()}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Model: Account default' }))
+    screen.getByRole('button', { name: 'Opus' }).focus()
+    await userEvent.keyboard('{Meta>}{Enter}{/Meta}')
+    expect(api.sessions.create).not.toHaveBeenCalled()
+  })
+
+  it('takes no Start once Close starts sliding it out', async () => {
+    holdSheetExit()
+    render(
+      <NewSessionDialog
+        project={project}
+        onCreated={vi.fn()}
+        onClose={vi.fn()}
+        onRoutine={vi.fn()}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    const leaving = document.querySelector('[data-slot="start-sheet"]')!
+    expect(leaving).toHaveAttribute('data-state', 'closed')
+    expect(leaving).toHaveClass('data-[state=closed]:pointer-events-none')
+    fireEvent.keyDown(leaving, { key: 'Enter', metaKey: true })
+    expect(api.sessions.create).not.toHaveBeenCalled()
   })
 })

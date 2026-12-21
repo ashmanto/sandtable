@@ -36,7 +36,7 @@ const box = (
   return { onClose, onClosing, onSubmit }
 }
 
-it('starts on ⌘↵ or Ctrl+↵ from anywhere in the box', async () => {
+it('starts on ⌘↩ or Ctrl+↩ from anywhere in the box', async () => {
   const { onSubmit } = box()
   expect(screen.getByRole('dialog', { name: 'New session in Shop' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('textbox', { name: 'First message' }))
@@ -75,7 +75,7 @@ describe('on a phone', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  it('closes when its handle is dragged down, not up', () => {
+  it('closes when its handle is dragged down, not up', async () => {
     web.on = true
     onPhone()
     const { onClose, onClosing } = box()
@@ -93,7 +93,7 @@ describe('on a phone', () => {
     fireEvent.pointerDown(handle, { pointerId: 2, clientY: 100 })
     fireEvent.pointerMove(handle, { pointerId: 2, clientY: 300 })
     expect(onClosing).not.toHaveBeenCalled()
-    fireEvent.pointerUp(handle, { pointerId: 2, clientY: 300 })
+    await act(async () => fireEvent.pointerUp(handle, { pointerId: 2, clientY: 300 }))
     expect(onClosing).toHaveBeenCalledOnce()
     expect(onClose).toHaveBeenCalledOnce()
   })
@@ -109,7 +109,7 @@ describe('on a phone', () => {
     expect(leaving).toHaveAttribute('data-state', 'closed')
     expect(leaving).toHaveTextContent('New session in Shop')
     expect(onClose).not.toHaveBeenCalled()
-    act(() => {
+    await act(async () => {
       leaving.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'closed' }))
     })
     expect(document.querySelector('[data-slot="start-sheet"]')).not.toBeInTheDocument()

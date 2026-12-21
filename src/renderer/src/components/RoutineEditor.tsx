@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { BookMarked, Gauge, Sparkles } from 'lucide-react'
+import { Gauge, Sparkles } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -49,7 +49,7 @@ import {
 import { FieldHeading } from './RadioBox'
 import { RoutineChat } from './RoutineChat'
 import { RulesField } from './RulesField'
-import { ChoiceChip, WhereChip } from './StartChips'
+import { ChoiceChip, RepoChip, WhereChip } from './StartChips'
 import { chip } from './TicketCard'
 
 /** The values another view hands the editor for a new routine, with the source of a copy. */
@@ -350,10 +350,9 @@ export function RoutineEditor({
             </div>
             <div className="flex flex-wrap gap-2">
               {project.repos.length > 1 && (
-                <ChoiceChip
+                <RepoChip
                   label="Repo"
-                  icon={BookMarked}
-                  options={project.repos.map((r) => ({ value: r.github, label: r.github }))}
+                  repos={project.repos}
                   value={github}
                   need={!github}
                   onChange={(repo) => {

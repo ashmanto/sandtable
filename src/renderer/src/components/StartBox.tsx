@@ -33,7 +33,7 @@ function AfterExit({ open, onClose }: { open: boolean; onClose: () => void }): n
   const exited = useEffectEvent(() => {
     if (!open) onClose()
   })
-  useEffect(() => () => exited(), [])
+  useEffect(() => () => queueMicrotask(exited), [])
   return null
 }
 
@@ -59,7 +59,7 @@ export function CancelButton({ disabled }: { disabled?: boolean }): React.JSX.El
   )
 }
 
-/** A start box footer's desk-only Cancel and its Start button with the ⌘↵ hint. */
+/** A start box footer's desk-only Cancel and its Start button with the ⌘↩ hint. */
 export function StartButtons({
   busy,
   disabled,
@@ -79,7 +79,7 @@ export function StartButtons({
         {children}
         {!phone && (
           <span aria-hidden className="text-[11px] opacity-60">
-            ⌘↵
+            ⌘↩
           </span>
         )}
       </BoxButton>
@@ -87,7 +87,7 @@ export function StartButtons({
   )
 }
 
-/** The box a session starts from: a dialog on a desk, a bottom sheet you can drag down on a phone; ⌘↵ submits it. */
+/** The box a session starts from: a dialog on a desk, a bottom sheet you can drag down on a phone; ⌘↩ submits it. */
 export function StartBox({
   title,
   children,
@@ -116,6 +116,7 @@ export function StartBox({
   const fit = useAboveKeyboard(phone)
   const submitKey = (e: React.KeyboardEvent): void => {
     if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || busy || e.defaultPrevented) return
+    if (!open || !e.currentTarget.contains(e.target as Node)) return
     e.preventDefault()
     onSubmit?.()
   }
@@ -132,6 +133,7 @@ export function StartBox({
           data-slot="start-sheet"
           aria-describedby={undefined}
           style={fit}
+          className="data-[state=closed]:pointer-events-none"
           onKeyDown={submitKey}
         >
           <AfterExit open={open} onClose={onClose} />

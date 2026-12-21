@@ -4,7 +4,7 @@ import { Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onPhone } from '../test/fixtures'
-import { ChoiceChip, ReposChip } from './StartChips'
+import { ChoiceChip, FixedRepo, ReposChip } from './StartChips'
 
 const web = vi.hoisted(() => ({ on: false }))
 vi.mock('@/lib/webTransport', async (load) => ({
@@ -99,6 +99,14 @@ describe('extra repos', () => {
   })
 })
 
+it('names a fixed repo with text, not a label on a span', () => {
+  render(<FixedRepo github="octo/shop" />)
+  const repo = screen.getByText('octo/shop').parentElement!
+  expect(repo).toHaveTextContent('Repo: octo/shop')
+  expect(repo).not.toHaveAttribute('aria-label')
+  expect(screen.getByText('Repo:')).toHaveClass('sr-only')
+})
+
 describe('on a phone', () => {
   beforeEach(() => {
     web.on = true
@@ -118,5 +126,24 @@ describe('on a phone', () => {
     expect(onChange).toHaveBeenCalledWith('haiku')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Model: Haiku' })).toHaveFocus()
+  })
+
+  it('tells assistive tech its chip opens a sheet, and whether it is open', async () => {
+    render(<Model />)
+    const chip = screen.getByRole('button', { name: 'Model: Account default' })
+    expect(chip).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(chip).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(chip)
+    expect(chip).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('closes the Extra repos sheet with a 44 px Done and gives focus back to the chip', async () => {
+    render(<ReposChip options={['octo/a', 'octo/b']} value={[]} onChange={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Extra repos: None' }))
+    const done = screen.getByRole('button', { name: 'Done' })
+    expect(done).toHaveClass('h-11')
+    await userEvent.click(done)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Extra repos: None' })).toHaveFocus()
   })
 })

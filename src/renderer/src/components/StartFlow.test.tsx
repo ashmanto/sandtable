@@ -81,7 +81,7 @@ describe('StartFlow', () => {
     expect(within(dialog).getByRole('button', { name: 'Extra repos: None' })).toBeInTheDocument()
   })
 
-  it('starts on ⌘↵', async () => {
+  it('starts on ⌘↩', async () => {
     const onStart = vi.fn()
     render(
       <StartFlow
@@ -196,10 +196,35 @@ describe('StartFlow', () => {
     expect(onClose).not.toHaveBeenCalled()
     await act(async () => recheck({ triage: false, problems: [], overlap: [], ready: false }))
     expect(onStart).not.toHaveBeenCalled()
-    act(() => {
+    await act(async () => {
       leaving.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'closed' }))
     })
     expect(onClose).toHaveBeenCalledOnce()
     expect(onStart).not.toHaveBeenCalled()
+  })
+
+  it('closes without a flushSync warning', async () => {
+    web.on = true
+    onPhone()
+    holdSheetExit()
+    const error = vi.spyOn(console, 'error')
+    const onClose = vi.fn()
+    render(
+      <StartFlow
+        project={project}
+        ticket={ticket(3)}
+        mainRepo={shop}
+        onStart={vi.fn()}
+        onClose={onClose}
+      />
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    const leaving = document.querySelector('[data-slot="start-sheet"]')!
+    await act(async () => {
+      leaving.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'closed' }))
+    })
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(error).not.toHaveBeenCalledWith(expect.stringContaining('flushSync'), expect.anything())
+    expect(error).not.toHaveBeenCalledWith(expect.stringContaining('flushSync'))
   })
 })

@@ -1097,7 +1097,8 @@ refusal, a notification title, or a format example.
   sidebar, and in a project's **More** menu, starts a Claude Code session without a ticket.
 - Its box puts the first message first, with chips under it for the repo when the project has
   more than one, and where the session runs: **Main checkout** (the default), whose files it can
-  change, or **New worktree**, with its own `session-` branch. ⌘↵ starts it.
+  change, or **New worktree**, with its own `session-` branch. ⌘↩ starts it, as it does a ticket's
+  Start dialog.
 - You can write its first message, or leave it empty and type it in the terminal. A session
   started without one shows **Idle** until you send it.
 - **Save as routine** turns the dialog's choices into a new routine instead.
@@ -1718,8 +1719,8 @@ refusal, a notification title, or a format example.
   composer, and dialogs fill the screen. In a browser, **Appearance** and **Open Notification
   Settings** are left out, and **Choose folder…** answers "This works only on your Mac."
 - On a phone, **New session**, and a ticket's **Start** check and Start dialog when they show, open
-  as a bottom sheet above the keyboard that you drag down to close, and a setting chip's menu opens
-  as a sheet over it.
+  as a bottom sheet above the keyboard that you drag down to close, and a setting chip's menu there
+  or in the routine editor opens as a sheet.
 
 ## Setup guide
 

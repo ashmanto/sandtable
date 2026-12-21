@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
-import { BookMarked } from 'lucide-react'
 import { sameRepo, ticketLabel } from '../../../shared/repo'
 import { previousExtras } from '../../../shared/sessions'
 import type { Pass } from '@/hooks/startFlow'
 import { useStartCheck } from '@/hooks/useStartCheck'
 import type { Project, ProjectRepo, SessionRecord, Ticket } from '../../../shared/types'
 import { StartBox, StartButtons } from './StartBox'
-import { ChoiceChip, FixedRepo, ReposChip } from './StartChips'
+import { FixedRepo, RepoChip, ReposChip } from './StartChips'
 
 type Props = {
   project: Project
@@ -93,10 +92,9 @@ export function StartFlow({
         {mainRepo ? (
           <FixedRepo github={mainRepo.github} />
         ) : (
-          <ChoiceChip
+          <RepoChip
             label="Repo for the worktree"
-            icon={BookMarked}
-            options={repos.map((r) => ({ value: r.github, label: r.github }))}
+            repos={repos}
             value={main}
             onChange={setChosen}
             need={!main}

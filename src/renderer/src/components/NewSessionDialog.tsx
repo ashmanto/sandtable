@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookMarked, Gauge, Sparkles } from 'lucide-react'
+import { Gauge, Sparkles } from 'lucide-react'
 import { useWorktreeSetup } from '@/hooks/useWorktreeSetup'
 import { errorMessage } from '@/lib/utils'
 import {
@@ -13,7 +13,7 @@ import {
 } from '../../../shared/types'
 import { SETUP_CANCELLED, SETUP_FAILED } from '../../../shared/worktreeSetup'
 import { SetupBlock } from './SetupBlock'
-import { ChoiceChip, ComposerMessage, WhereChip } from './StartChips'
+import { ChoiceChip, ComposerMessage, RepoChip, WhereChip } from './StartChips'
 import type { OpenRoutine } from './RoutineEditor'
 import { BoxButton, StartBox, StartButtons } from './StartBox'
 
@@ -129,13 +129,7 @@ export function NewSessionDialog({
       />
       <div className="flex flex-wrap gap-2">
         {project.repos.length > 1 && (
-          <ChoiceChip
-            label="Repo"
-            icon={BookMarked}
-            options={project.repos.map((r) => ({ value: r.github, label: r.github }))}
-            value={github}
-            onChange={setGithub}
-          />
+          <RepoChip label="Repo" repos={project.repos} value={github} onChange={setGithub} />
         )}
         <WhereChip label="Where" path={path} value={worktree} onChange={setWorktree} />
         <ChoiceChip
