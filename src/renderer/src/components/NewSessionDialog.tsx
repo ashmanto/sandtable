@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookMarked, Folder, Gauge, GitBranch, Sparkles } from 'lucide-react'
+import { BookMarked, Gauge, Sparkles } from 'lucide-react'
 import { useWorktreeSetup } from '@/hooks/useWorktreeSetup'
 import { errorMessage } from '@/lib/utils'
 import {
@@ -13,7 +13,7 @@ import {
 } from '../../../shared/types'
 import { SETUP_CANCELLED, SETUP_FAILED } from '../../../shared/worktreeSetup'
 import { SetupBlock } from './SetupBlock'
-import { ChoiceChip, ComposerMessage } from './StartChips'
+import { ChoiceChip, ComposerMessage, WhereChip } from './StartChips'
 import type { OpenRoutine } from './RoutineEditor'
 import { BoxButton, StartBox, StartButtons } from './StartBox'
 
@@ -137,24 +137,7 @@ export function NewSessionDialog({
             onChange={setGithub}
           />
         )}
-        <ChoiceChip
-          label="Where"
-          icon={worktree ? GitBranch : Folder}
-          options={[
-            {
-              value: false,
-              label: 'Main checkout',
-              help: `Runs in ${path}, the folder you also work in, so it can change your files there.`
-            },
-            {
-              value: true,
-              label: 'New worktree',
-              help: 'Gets its own branch and worktree, for changing code.'
-            }
-          ]}
-          value={worktree}
-          onChange={setWorktree}
-        />
+        <WhereChip label="Where" path={path} value={worktree} onChange={setWorktree} />
         <ChoiceChip
           label="Model"
           named

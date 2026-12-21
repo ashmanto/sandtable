@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { BookMarked, Check, ChevronDown, type LucideIcon } from 'lucide-react'
+import { BookMarked, Check, ChevronDown, Folder, GitBranch, type LucideIcon } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -183,6 +183,40 @@ export function ChoiceChip<T>({
         on: i === at,
         pick: () => onChange(o.value)
       }))}
+    />
+  )
+}
+
+/** The Where chip: the main checkout of the repo at `path`, or a new worktree. */
+export function WhereChip({
+  label,
+  path,
+  value,
+  onChange
+}: {
+  label: string
+  path?: string
+  value: boolean
+  onChange: (worktree: boolean) => void
+}): React.JSX.Element {
+  return (
+    <ChoiceChip
+      label={label}
+      icon={value ? GitBranch : Folder}
+      options={[
+        {
+          value: false,
+          label: 'Main checkout',
+          help: `Runs in ${path}, the folder you also work in, so it can change your files there.`
+        },
+        {
+          value: true,
+          label: 'New worktree',
+          help: 'Gets its own branch and worktree, for changing code.'
+        }
+      ]}
+      value={value}
+      onChange={onChange}
     />
   )
 }
