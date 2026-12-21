@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { onPhone } from '../test/fixtures'
 import { StartBox } from './StartBox'
 
@@ -83,11 +83,42 @@ describe('on a phone', () => {
     fireEvent.pointerDown(handle, { pointerId: 1, clientY: 100 })
     fireEvent.pointerMove(handle, { pointerId: 1, clientY: 40 })
     expect(sheet.style.transform).toMatch(/translateY\(-/)
+    expect(sheet.style.transition).toBe('none')
     fireEvent.pointerUp(handle, { pointerId: 1, clientY: 40 })
     expect(onClose).not.toHaveBeenCalled()
+    expect(sheet.style.transform).toBe('')
+    expect(sheet.style.transition).toBe('')
     fireEvent.pointerDown(handle, { pointerId: 2, clientY: 100 })
     fireEvent.pointerMove(handle, { pointerId: 2, clientY: 300 })
     fireEvent.pointerUp(handle, { pointerId: 2, clientY: 300 })
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('stays mounted while it slides out, and reports the close after', async () => {
+    web.on = true
+    onPhone()
+    const real = window.getComputedStyle
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo)
+      return (el as HTMLElement).dataset?.slot === 'start-sheet'
+        ? Object.defineProperty(style, 'animationName', {
+            get: () => (el as HTMLElement).dataset.state
+          })
+        : style
+    })
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+    const { onClose } = box()
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    const leaving = document.querySelector('[data-slot="start-sheet"]')!
+    expect(leaving).toHaveAttribute('data-state', 'closed')
+    expect(leaving).toHaveTextContent('New session in Shop')
+    expect(onClose).not.toHaveBeenCalled()
+    act(() => {
+      leaving.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'closed' }))
+    })
+    expect(document.querySelector('[data-slot="start-sheet"]')).not.toBeInTheDocument()
     expect(onClose).toHaveBeenCalledOnce()
   })
 })

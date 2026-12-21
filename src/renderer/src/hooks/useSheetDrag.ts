@@ -20,7 +20,7 @@ export function dragEnd(
   return dy > 0 && (dy > height * 0.3 || speed > 0.5) ? 'close' : 'back'
 }
 
-/** A sheet's ref and the pointer handlers for its grab handle: the sheet follows the finger down, resists going up, and closes or springs back on release. */
+/** A sheet's ref and the pointer handlers for its grab handle: the sheet follows the finger down, resists going up, and closes or springs back on release through the sheet's own CSS transition. */
 export function useSheetDrag<T extends HTMLElement>(
   onClose: () => void
 ): { sheet: RefObject<T | null>; handle: React.HTMLAttributes<HTMLElement> } {
@@ -35,10 +35,8 @@ export function useSheetDrag<T extends HTMLElement>(
       onClose()
       return
     }
-    el.style.transition = 'transform 250ms var(--ease-drawer)'
+    el.style.transition = ''
     el.style.transform = ''
-    // The inline transition would otherwise override the chip sheet's push-back transition.
-    el.addEventListener('transitionend', () => (el.style.transition = ''), { once: true })
   }
   const handle: React.HTMLAttributes<HTMLElement> = {
     onPointerDown: (e) => {

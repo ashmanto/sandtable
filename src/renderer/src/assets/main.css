@@ -82,6 +82,7 @@ body:has([data-slot='chip-sheet']) [data-slot='start-sheet'] {
 [data-slot='start-sheet'] {
   transform-origin: top;
   transition:
+    transform 250ms var(--ease-drawer),
     scale 250ms var(--ease-drawer),
     filter 250ms var(--ease-drawer);
   @media (prefers-reduced-motion: reduce) {

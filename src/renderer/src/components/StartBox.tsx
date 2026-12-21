@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -28,6 +28,14 @@ function useAboveKeyboard(on: boolean): React.CSSProperties | undefined {
   return fit
 }
 
+function AfterExit({ open, onClose }: { open: boolean; onClose: () => void }): null {
+  const exited = useEffectEvent(() => {
+    if (!open) onClose()
+  })
+  useEffect(() => () => exited(), [])
+  return null
+}
+
 /** The box a session starts from: a dialog on a desk, a bottom sheet you can drag down on a phone; ⌘↵ submits it. */
 export function StartBox({
   title,
@@ -45,7 +53,8 @@ export function StartBox({
   onSubmit?: () => void
 }): React.JSX.Element {
   const phone = usePhone()
-  const { sheet, handle } = useSheetDrag<HTMLDivElement>(onClose)
+  const [open, setOpen] = useState(true)
+  const { sheet, handle } = useSheetDrag<HTMLDivElement>(() => setOpen(false))
   const fit = useAboveKeyboard(phone)
   const submitKey = (e: React.KeyboardEvent): void => {
     if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || busy) return
@@ -56,7 +65,10 @@ export function StartBox({
     <div className="flex flex-wrap items-center justify-end gap-2">{footer}</div>
   )
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog
+      open={open || !phone}
+      onOpenChange={(next) => !next && !busy && (phone ? setOpen(false) : onClose())}
+    >
       {phone ? (
         <SheetContent
           ref={sheet}
@@ -67,6 +79,7 @@ export function StartBox({
           style={fit}
           onKeyDown={submitKey}
         >
+          <AfterExit open={open} onClose={onClose} />
           <div
             data-slot="sheet-handle"
             aria-hidden

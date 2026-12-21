@@ -109,7 +109,9 @@ describe('on a phone', () => {
   it('opens its choices as a sheet and gives focus back to the chip', async () => {
     const onChange = vi.fn()
     render(<Model onChange={onChange} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Model: Account default' }))
+    const chip = screen.getByRole('button', { name: 'Model: Account default' })
+    expect(chip).toHaveClass('h-11')
+    await userEvent.click(chip)
     const sheet = screen.getByRole('dialog', { name: 'Model' })
     expect(sheet).toHaveAttribute('data-slot', 'chip-sheet')
     await userEvent.click(screen.getByRole('button', { name: /Haiku/ }))

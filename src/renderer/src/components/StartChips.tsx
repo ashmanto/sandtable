@@ -63,7 +63,7 @@ function Chip({
       className={cn(
         pill,
         'h-7 max-w-full gap-1.5 border border-line-2 bg-transparent px-2.5',
-        touch && 'h-9 px-3 text-sm',
+        touch && 'h-11 px-3 text-sm',
         (set || need) && 'text-fg',
         need && 'border-dashed'
       )}
