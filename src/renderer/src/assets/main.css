@@ -74,6 +74,21 @@
   }
 }
 
+body:has([data-slot='chip-sheet']) [data-slot='start-sheet'] {
+  scale: 0.94;
+  filter: brightness(0.82);
+}
+
+[data-slot='start-sheet'] {
+  transform-origin: top;
+  transition:
+    scale 250ms var(--ease-drawer),
+    filter 250ms var(--ease-drawer);
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
 @utility markdown {
   line-height: 20px;
   overflow-wrap: anywhere;
