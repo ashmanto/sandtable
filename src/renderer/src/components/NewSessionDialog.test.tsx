@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
@@ -15,6 +15,10 @@ vi.mock('@/lib/webTransport', async (load) => ({
 
 let api: SandtableApi
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const pick = async (chip: string, option: string): Promise<void> => {
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${chip}: `) }))
+  await userEvent.click(screen.getByRole('menuitemradio', { name: new RegExp(`^${option}`) }))
+}
 
 beforeEach(() => {
   api = fakeSandtable()
@@ -28,14 +32,22 @@ describe('NewSessionDialog', () => {
       <NewSessionDialog project={one} onCreated={onCreated} onClose={vi.fn()} onRoutine={vi.fn()} />
     )
     expect(screen.getByRole('heading', { name: 'New session in Shop' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'First message' })).toHaveAttribute(
+      'placeholder',
+      'What should Claude do first? Leave it empty to type in the terminal.'
+    )
+    expect(screen.queryByRole('button', { name: /^Repo: / })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Where: Main checkout' }))
+    expect(screen.getByRole('menuitemradio', { name: /^Main checkout/ })).toBeChecked()
     expect(
       screen.getByText(
-        'Runs Claude Code with no ticket. Leave the first message empty to type it in the terminal.'
+        'Runs in /Users/me/projects/shop, the folder you also work in, so it can change your files there.'
       )
     ).toBeInTheDocument()
-    expect(screen.queryByRole('radiogroup', { name: 'Repo' })).not.toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /Main checkout/ })).toBeChecked()
-    expect(screen.getByText(/Runs in \/Users\/me\/projects\/shop, the folder/)).toBeInTheDocument()
+    expect(
+      screen.getByText('Gets its own branch and worktree, for changing code.')
+    ).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('button', { name: 'Start' }))
     expect(api.sessions.create).toHaveBeenCalledWith(
       'p1',
@@ -60,9 +72,11 @@ describe('NewSessionDialog', () => {
         onRoutine={vi.fn()}
       />
     )
-    await userEvent.click(screen.getByRole('radio', { name: 'octo/shop-web' }))
+    await pick('Repo', 'octo/shop-web')
+    expect(screen.getByRole('button', { name: 'Repo: octo/shop-web' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Where: Main checkout' }))
     expect(screen.getByText(/Runs in \/Users\/me\/projects\/shop-web,/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('radio', { name: /New worktree/ }))
+    await userEvent.click(screen.getByRole('menuitemradio', { name: /^New worktree/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Start' }))
     expect(api.sessions.create).toHaveBeenCalledWith(
       'p1',
@@ -90,9 +104,8 @@ describe('NewSessionDialog', () => {
         onRoutine={vi.fn()}
       />
     )
-    const group = screen.getByRole('radiogroup', { name: 'Model' })
-    expect(within(group).getByRole('radio', { name: 'Sonnet' })).toBeChecked()
-    if (name) await userEvent.click(within(group).getByRole('radio', { name }))
+    expect(screen.getByRole('button', { name: 'Model: Sonnet' })).toBeInTheDocument()
+    if (name) await pick('Model', name)
     await userEvent.click(screen.getByRole('button', { name: 'Start' }))
     expect(api.sessions.create).toHaveBeenCalledWith(
       'p1',
@@ -120,9 +133,8 @@ describe('NewSessionDialog', () => {
         onRoutine={vi.fn()}
       />
     )
-    const group = screen.getByRole('radiogroup', { name: 'Effort' })
-    expect(within(group).getByRole('radio', { name: 'High' })).toBeChecked()
-    if (name) await userEvent.click(within(group).getByRole('radio', { name }))
+    expect(screen.getByRole('button', { name: 'Effort: High' })).toBeInTheDocument()
+    if (name) await pick('Effort', name)
     await userEvent.click(screen.getByRole('button', { name: 'Start' }))
     expect(vi.mocked(api.sessions.create).mock.calls[0][8]).toBe(effort)
   })
@@ -137,8 +149,7 @@ describe('NewSessionDialog', () => {
         onRoutine={onRoutine}
       />
     )
-    const group = screen.getByRole('radiogroup', { name: 'Effort' })
-    await userEvent.click(within(group).getByRole('radio', { name: 'Account default' }))
+    await pick('Effort', 'Account default')
     await userEvent.click(screen.getByRole('button', { name: 'Save as routine' }))
     expect(onRoutine).toHaveBeenCalledWith(
       expect.anything(),
@@ -182,10 +193,10 @@ describe('NewSessionDialog', () => {
         onRoutine={onRoutine}
       />
     )
-    await userEvent.click(screen.getByRole('radio', { name: 'octo/shop-web' }))
-    await userEvent.click(screen.getByRole('radio', { name: /New worktree/ }))
+    await pick('Repo', 'octo/shop-web')
+    await pick('Where', 'New worktree')
     await userEvent.type(screen.getByRole('textbox', { name: 'First message' }), 'Nightly check')
-    await userEvent.click(screen.getByRole('radio', { name: 'Haiku' }))
+    await pick('Model', 'Haiku')
     await userEvent.click(screen.getByRole('button', { name: 'Save as routine' }))
     expect(onRoutine).toHaveBeenCalledWith(project, undefined, {
       repo: 'octo/shop-web',
@@ -208,11 +219,7 @@ describe('NewSessionDialog', () => {
         onRoutine={onRoutine}
       />
     )
-    await userEvent.click(
-      within(screen.getByRole('radiogroup', { name: 'Model' })).getByRole('radio', {
-        name: 'Account default'
-      })
-    )
+    await pick('Model', 'Account default')
     await userEvent.click(screen.getByRole('button', { name: 'Save as routine' }))
     expect(onRoutine).toHaveBeenCalledWith(
       expect.anything(),
@@ -221,7 +228,7 @@ describe('NewSessionDialog', () => {
     )
   })
 
-  it('moves between the Where choices with the arrow keys', async () => {
+  it('starts on ⌘↵ and shows the shortcut next to Start', async () => {
     render(
       <NewSessionDialog
         project={project}
@@ -230,9 +237,23 @@ describe('NewSessionDialog', () => {
         onRoutine={vi.fn()}
       />
     )
-    await userEvent.click(screen.getByRole('radio', { name: /Main checkout/ }))
-    await userEvent.keyboard('{ArrowDown}')
-    expect(screen.getByRole('radio', { name: /New worktree/ })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Start' })).toHaveTextContent('Start⌘↵')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'First message' }),
+      'Go{Meta>}{Enter}{/Meta}'
+    )
+    expect(api.sessions.create).toHaveBeenCalledWith(
+      'p1',
+      'octo/shop',
+      false,
+      undefined,
+      'Go',
+      null,
+      expect.stringMatching(UUID),
+      undefined,
+      null
+    )
   })
 
   it('keeps a failure in the dialog', async () => {
@@ -304,7 +325,7 @@ describe('NewSessionDialog', () => {
           onRoutine={vi.fn()}
         />
       )
-      await userEvent.click(screen.getByRole('radio', { name: /New worktree/ }))
+      await pick('Where', 'New worktree')
       await userEvent.click(screen.getByRole('button', { name: 'Start' }))
       const setupId = vi.mocked(api.sessions.create).mock.calls[0][6] as string
       act(() => push(setupId, { ...failed, state: 'running' }))
@@ -319,7 +340,7 @@ describe('NewSessionDialog', () => {
       expect(setupId).toMatch(UUID)
       expect(screen.getByText('Setup failed: npm install exited with code 1')).toBeInTheDocument()
       expect(screen.queryByText(/Couldn't start/)).toBeNull()
-      await userEvent.click(screen.getByRole('radio', { name: 'octo/shop-web' }))
+      await pick('Repo', 'octo/shop-web')
       let finish: (id: string) => void = () => undefined
       vi.mocked(api.sessions.create).mockReturnValueOnce(new Promise((r) => (finish = r)))
       await userEvent.click(screen.getByRole('button', { name: 'Start anyway' }))
@@ -413,7 +434,7 @@ describe('NewSessionDialog on a phone', () => {
     vi.unstubAllGlobals()
   })
 
-  it('scrolls the Model and Effort choices sideways when they are wider than the screen', () => {
+  it('drops Cancel and the shortcut hint, and makes the footer buttons 44 px tall', () => {
     render(
       <NewSessionDialog
         project={project}
@@ -422,10 +443,24 @@ describe('NewSessionDialog on a phone', () => {
         onRoutine={vi.fn()}
       />
     )
-    for (const name of ['Model', 'Effort']) {
-      const group = screen.getByRole('radiogroup', { name })
-      expect(group).toHaveClass('overflow-x-auto')
-      expect(group.parentElement).toHaveClass('min-w-0')
-    }
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    const start = screen.getByRole('button', { name: 'Start' })
+    expect(start).toHaveTextContent(/^Start$/)
+    expect(start).toHaveClass('h-11')
+    expect(screen.getByRole('button', { name: 'Save as routine' })).toHaveClass('h-11')
+  })
+
+  it('picks a model from a sheet', async () => {
+    render(
+      <NewSessionDialog
+        project={project}
+        onCreated={vi.fn()}
+        onClose={vi.fn()}
+        onRoutine={vi.fn()}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Model: Account default' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Opus' }))
+    expect(screen.getByRole('button', { name: 'Model: Opus' })).toBeInTheDocument()
   })
 })

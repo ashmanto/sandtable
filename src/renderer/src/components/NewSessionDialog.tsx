@@ -1,14 +1,7 @@
 import { useState } from 'react'
+import { BookMarked, Folder, Gauge, GitBranch, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
-import { usePhone } from '@/hooks/usePhone'
+import { usePhone, useTouch } from '@/hooks/usePhone'
 import { useWorktreeSetup } from '@/hooks/useWorktreeSetup'
 import { cn, errorMessage } from '@/lib/utils'
 import {
@@ -21,10 +14,10 @@ import {
   type Project
 } from '../../../shared/types'
 import { SETUP_CANCELLED, SETUP_FAILED } from '../../../shared/worktreeSetup'
-import { FieldHeading, MessageField, RepoPicker, WherePicker } from './RadioBox'
-import { Segmented } from './Segmented'
 import { SetupBlock } from './SetupBlock'
+import { ChoiceChip, ComposerMessage } from './StartChips'
 import type { OpenRoutine } from './RoutineEditor'
+import { StartBox } from './StartBox'
 
 type Created = [string, string, boolean, undefined, string, Model | null, string, Effort | null]
 
@@ -41,6 +34,7 @@ export function NewSessionDialog({
   onRoutine: OpenRoutine
 }): React.JSX.Element {
   const phone = usePhone()
+  const touch = useTouch()
   const [github, setGithub] = useState(project.repos[0]?.github ?? '')
   const [worktree, setWorktree] = useState(false)
   const [message, setMessage] = useState('')
@@ -97,64 +91,22 @@ export function NewSessionDialog({
     onClose()
   }
 
+  const canStart = !busy && !cancelling && !failed
+  const size = touch ? 'lg' : 'default'
+
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && close()}>
-      <DialogContent showCloseButton={!busy}>
-        <DialogHeader>
-          <DialogTitle>New session in {project.name}</DialogTitle>
-          <DialogDescription>
-            Runs Claude Code with no ticket. Leave the first message empty to type it in the
-            terminal.
-          </DialogDescription>
-        </DialogHeader>
-        <RepoPicker repos={project.repos} name="session-repo" value={github} onChange={setGithub} />
-        <WherePicker
-          name="session-where"
-          legend="Where"
-          path={path}
-          worktree={worktree}
-          onChange={setWorktree}
-        />
-        <div className={cn('flex flex-col gap-1.5', phone && 'min-w-0')}>
-          <FieldHeading id="session-model">Model</FieldHeading>
-          <Segmented
-            options={MODEL_CHOICES.map((m): [Model | 'default', string] => [m, modelLabel(m)])}
-            value={model}
-            onChange={setModel}
-            aria-labelledby="session-model"
-            className={cn('auto-cols-auto', phone && 'overflow-x-auto')}
-          />
-        </div>
-        <div className={cn('flex flex-col gap-1.5', phone && 'min-w-0')}>
-          <FieldHeading id="session-effort">Effort</FieldHeading>
-          <Segmented
-            options={EFFORT_CHOICES.map((e): [Effort | 'default', string] => [e, effortLabel(e)])}
-            value={effort}
-            onChange={setEffort}
-            aria-labelledby="session-effort"
-            className={cn('auto-cols-auto', phone && 'overflow-x-auto')}
-          />
-        </div>
-        <MessageField
-          id="session-message"
-          placeholder="Optional"
-          value={message}
-          onChange={setMessage}
-        />
-        {error && <p className="text-xs text-danger">{error}</p>}
-        {(failed || (busy && progress?.state === 'running')) && (
-          <SetupBlock
-            progress={progress}
-            project={project}
-            startAnyway={failed ? () => void start(failed, false) : undefined}
-            cancel={cancelSetup}
-          />
-        )}
-        <DialogFooter>
+    <StartBox
+      title={`New session in ${project.name}`}
+      busy={busy}
+      onClose={close}
+      onSubmit={canStart ? () => void start() : undefined}
+      footer={
+        <>
           <Button
             variant="ghost"
+            size={size}
             disabled={busy}
-            className="sm:mr-auto"
+            className={cn('mr-auto', touch && 'h-11')}
             onClick={() => {
               onRoutine(project, undefined, {
                 repo: github,
@@ -168,14 +120,94 @@ export function NewSessionDialog({
           >
             Save as routine
           </Button>
-          <Button variant="outline" disabled={busy} onClick={close}>
-            Cancel
-          </Button>
-          <Button disabled={busy || cancelling || !!failed} onClick={() => void start()}>
+          {!phone && (
+            <Button
+              variant="outline"
+              size={size}
+              disabled={busy}
+              className={cn(touch && 'h-11')}
+              onClick={close}
+            >
+              Cancel
+            </Button>
+          )}
+          <Button
+            size={size}
+            disabled={!canStart}
+            className={cn(touch && 'h-11')}
+            onClick={() => void start()}
+          >
             {busy ? 'Starting' : 'Start'}
+            {!phone && (
+              <span aria-hidden className="text-[11px] opacity-60">
+                ⌘↵
+              </span>
+            )}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <ComposerMessage
+        id="session-message"
+        label="First message"
+        placeholder="What should Claude do first? Leave it empty to type in the terminal."
+        value={message}
+        onChange={setMessage}
+      />
+      <div className="flex flex-wrap gap-2">
+        {project.repos.length > 1 && (
+          <ChoiceChip
+            label="Repo"
+            icon={BookMarked}
+            options={project.repos.map((r) => ({ value: r.github, label: r.github }))}
+            value={github}
+            onChange={setGithub}
+          />
+        )}
+        <ChoiceChip
+          label="Where"
+          icon={worktree ? GitBranch : Folder}
+          options={[
+            {
+              value: false,
+              label: 'Main checkout',
+              help: `Runs in ${path}, the folder you also work in, so it can change your files there.`
+            },
+            {
+              value: true,
+              label: 'New worktree',
+              help: 'Gets its own branch and worktree, for changing code.'
+            }
+          ]}
+          value={worktree}
+          onChange={setWorktree}
+        />
+        <ChoiceChip
+          label="Model"
+          named
+          icon={Sparkles}
+          options={MODEL_CHOICES.map((m) => ({ value: m, label: modelLabel(m) }))}
+          value={model}
+          onChange={setModel}
+        />
+        <ChoiceChip
+          label="Effort"
+          named
+          icon={Gauge}
+          options={EFFORT_CHOICES.map((e) => ({ value: e, label: effortLabel(e) }))}
+          value={effort}
+          onChange={setEffort}
+        />
+      </div>
+      {error && <p className="text-xs text-danger">{error}</p>}
+      {(failed || (busy && progress?.state === 'running')) && (
+        <SetupBlock
+          progress={progress}
+          project={project}
+          startAnyway={failed ? () => void start(failed, false) : undefined}
+          cancel={cancelSetup}
+        />
+      )}
+    </StartBox>
   )
 }
