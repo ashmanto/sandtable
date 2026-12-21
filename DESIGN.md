@@ -1418,8 +1418,9 @@ them through Tailwind classes and never name a raw color.
     in `selection` and the current one in `find-current`, without changing the text. The first
     current match is the first at or below the top of the view. Enter and Shift+Enter step to the
     next and previous match, wrapping, open any folded work bar and call around it, and scroll it to
-    the middle, and the conversation stops following its end, as when you scroll up. Esc or **Close** clears the highlights and returns the focus to the composer, or to
-    **Find in conversation** when there's no composer to type in.
+    the middle. Moving to a match, by typing or stepping, stops the conversation following its end,
+    as scrolling up does. Esc or **Close** clears the highlights and returns the focus to the
+    composer, or to **Find in conversation** when there's no composer to type in.
   - While the session is **Running** and Claude isn't asking you something, the list ends with
     the working line (see Motion), reading "Claude is working…" before Claude's first step and announced as a status, then the time
     since your prompt, as the activity strip shows it, and a ghost xs **Stop**. While Claude works

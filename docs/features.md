@@ -743,7 +743,7 @@ refusal, a notification title, or a format example.
   compaction it says "Compacting the conversation…", with the time since it started and **Stop**.
 - **Stop** presses Esc in the session to interrupt the turn and sets the session to **Needs you**.
 - The conversation stays at its end as it grows until you scroll up, click a work bar's mark, or
-  step through Find; then **Scroll to end** brings you back, and the conversation follows again.
+  move to a match with Find; then **Scroll to end** brings you back, and the conversation follows again.
 - The tab says so when the conversation isn't written yet or Claude Code's history was cleared.
 - When a ticket has more than one session, a **Session** picker lists them newest first with their
   start time and state. You can read any of them; the buttons show only under the latest.
