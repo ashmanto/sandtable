@@ -28,8 +28,9 @@ describe('NewSessionDialog', () => {
   it('starts in the main checkout of the only repo without asking for a repo', async () => {
     const one = { ...project, repos: [project.repos[0]] }
     const onCreated = vi.fn()
+    const onClose = vi.fn()
     render(
-      <NewSessionDialog project={one} onCreated={onCreated} onClose={vi.fn()} onRoutine={vi.fn()} />
+      <NewSessionDialog project={one} onCreated={onCreated} onClose={onClose} onRoutine={vi.fn()} />
     )
     expect(screen.getByRole('heading', { name: 'New session in Shop' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'First message' })).toHaveAttribute(
@@ -48,6 +49,8 @@ describe('NewSessionDialog', () => {
       screen.getByText('Gets its own branch and worktree, for changing code.')
     ).toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Start' }))
     expect(api.sessions.create).toHaveBeenCalledWith(
       'p1',
@@ -254,6 +257,41 @@ describe('NewSessionDialog', () => {
       undefined,
       null
     )
+  })
+
+  it('closes on a second Escape after the first closes a chip menu', async () => {
+    const onClose = vi.fn()
+    render(
+      <NewSessionDialog
+        project={project}
+        onCreated={vi.fn()}
+        onClose={onClose}
+        onRoutine={vi.fn()}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Where: Main checkout' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('picks a highlighted menu item on ⌘↵ without starting', async () => {
+    render(
+      <NewSessionDialog
+        project={project}
+        onCreated={vi.fn()}
+        onClose={vi.fn()}
+        onRoutine={vi.fn()}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Repo: octo/shop' }))
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}')
+    expect(screen.getByRole('menuitemradio', { name: 'octo/shop-web' })).toHaveFocus()
+    await userEvent.keyboard('{Meta>}{Enter}{/Meta}')
+    expect(screen.getByRole('button', { name: 'Repo: octo/shop-web' })).toBeInTheDocument()
+    expect(api.sessions.create).not.toHaveBeenCalled()
   })
 
   it('keeps a failure in the dialog', async () => {

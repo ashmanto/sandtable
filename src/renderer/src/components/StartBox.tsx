@@ -57,7 +57,7 @@ export function StartBox({
   const { sheet, handle } = useSheetDrag<HTMLDivElement>(() => setOpen(false))
   const fit = useAboveKeyboard(phone)
   const submitKey = (e: React.KeyboardEvent): void => {
-    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || busy) return
+    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || busy || e.defaultPrevented) return
     e.preventDefault()
     onSubmit?.()
   }
