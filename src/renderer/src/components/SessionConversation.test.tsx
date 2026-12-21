@@ -394,16 +394,16 @@ describe('SessionConversation', () => {
     const marks = bar.querySelectorAll('[data-jump]')
     await userEvent.click(marks[2])
     expect(bar).toHaveAttribute('aria-expanded', 'true')
-    const target = bar.parentElement!.querySelector('[data-entry="2"]')!
-    expect(spy.mock.contexts.at(-1)).toBe(target)
-    expect(spy).toHaveBeenLastCalledWith({ block: 'center', behavior: 'smooth' })
-    expect(target).toHaveClass('jump-flash')
+    const entry = (i: number): Element => bar.parentElement!.querySelector(`[data-entry="${i}"]`)!
+    await vi.waitFor(() => expect(spy.mock.contexts.at(-1)).toBe(entry(2)))
+    expect(spy).toHaveBeenLastCalledWith({ block: 'center' })
+    expect(entry(2)).toHaveClass('jump-flash')
     spy.mockClear()
     await userEvent.click(marks[0])
     expect(bar).toHaveAttribute('aria-expanded', 'true')
-    expect(spy.mock.contexts.at(-1)).toBe(bar.parentElement!.querySelector('[data-entry="0"]'))
+    await vi.waitFor(() => expect(spy.mock.contexts.at(-1)).toBe(entry(0)))
     await userEvent.click(marks[0])
-    expect(spy).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2))
   })
 
   it('captions the live call and pulses its mark while Claude works on it', () => {

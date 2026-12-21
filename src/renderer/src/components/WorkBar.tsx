@@ -2,7 +2,7 @@ import { ChevronRight, SquareTerminal } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { stepText } from '@/lib/activity'
 import { noteLine, type Reply, type WorkEntry, workSummary } from '@/lib/replies'
-import { cn, plural, still } from '@/lib/utils'
+import { cn, plural } from '@/lib/utils'
 import type { ConversationEntry } from '../../../shared/types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Spinner } from './StepFlow'
@@ -157,10 +157,11 @@ export function WorkBar({
   useEffect(() => {
     const el = jump && root.current?.querySelector(`[data-entry="${jump.to}"]`)
     if (!(el instanceof HTMLElement)) return
-    el.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
     el.classList.remove('jump-flash')
     void el.offsetWidth
     el.classList.add('jump-flash')
+    const frame = requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }))
+    return () => cancelAnimationFrame(frame)
   }, [jump])
   return (
     <div ref={root} className="overflow-hidden rounded-sm bg-surface-2 text-xs ring-1 ring-line">
@@ -272,7 +273,7 @@ export function WorkBar({
           className="animate-in border-t border-line duration-200 ease-(--ease-out-cubic) fade-in slide-in-from-top-1.5 motion-reduce:animate-none"
         >
           {reply.work.map(({ at, entry }, i) => (
-            <div key={at} data-entry={i} className="relative border-t border-line first:border-t-0">
+            <div key={at} data-entry={i} className="border-t border-line first:border-t-0">
               {entry.kind === 'tool' ? (
                 <ToolRow entry={entry} reveal={reveals[i] ?? false} />
               ) : (
