@@ -401,7 +401,7 @@ describe('SessionConversation', () => {
       bar.parentElement!.querySelector(`[data-entry="${i}"]`)!.firstElementChild!
     expect(released.mock.calls.at(-1)?.[0].target).toBe(row(2))
     await vi.waitFor(() => expect(spy.mock.contexts.at(-1)).toBe(row(2)))
-    expect(spy).toHaveBeenLastCalledWith({ block: 'center' })
+    expect(spy).toHaveBeenLastCalledWith({ block: 'center', container: 'nearest' })
     expect(row(2)).toHaveClass('jump-flash')
     fireEvent.animationEnd(row(2))
     expect(row(2)).not.toHaveClass('jump-flash')
@@ -1518,9 +1518,14 @@ describe('SessionConversation', () => {
 
   it('lets the conversation stop following its end before it scrolls to the match', async () => {
     const order: [string, Element][] = []
+    let asked: unknown
     const released = (e: Event): number => order.push(['release', e.target as Element])
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+      options
+    ) {
       order.push(['scroll', this])
+      asked = options
     })
     document.addEventListener(RELEASE_FOLLOW, released)
     loaded(found)
@@ -1533,6 +1538,7 @@ describe('SessionConversation', () => {
     document.removeEventListener(RELEASE_FOLLOW, released)
     expect(order[0][1]).toBe(order[1][1])
     expect(order[0][1]).toHaveTextContent(/board/i)
+    expect(asked).toEqual({ block: 'center', container: 'nearest' })
   })
 
   it("opens the bar that holds a match in a note's later paragraph", async () => {

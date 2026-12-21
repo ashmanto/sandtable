@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { RELEASE_FOLLOW } from '@/hooks/useFollowEnd'
 import { stepText } from '@/lib/activity'
 import { noteLine, type Reply, type WorkEntry, workSummary } from '@/lib/replies'
-import { cn, plural } from '@/lib/utils'
+import { center, cn, plural } from '@/lib/utils'
 import type { ConversationEntry } from '../../../shared/types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Spinner } from './StepFlow'
@@ -163,7 +163,7 @@ export function WorkBar({
     void el.offsetWidth
     el.classList.add('jump-flash')
     el.addEventListener('animationend', () => el.classList.remove('jump-flash'), { once: true })
-    const frame = requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }))
+    const frame = requestAnimationFrame(() => center(el))
     return () => cancelAnimationFrame(frame)
   }, [jump])
   return (
