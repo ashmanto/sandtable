@@ -9,6 +9,7 @@ import type {
   SessionRecord
 } from '../../../shared/types'
 import { fakeSandtable, onPhone, onTablet, session, status } from '../test/fixtures'
+import { RELEASE_FOLLOW } from '@/hooks/useFollowEnd'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
 import { rowsOf, workSummary } from '@/lib/replies'
 import { useSessionView } from '@/lib/sessionView'
@@ -388,22 +389,29 @@ describe('SessionConversation', () => {
 
   it('opens the bar and goes to the entry when you click its mark', async () => {
     const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const released = vi.fn()
+    document.addEventListener(RELEASE_FOLLOW, released)
     loaded(jumpy)
     show(idle)
     const bar = await screen.findByRole('button', { name: /Read 1 file/ })
     const marks = bar.querySelectorAll('[data-jump]')
     await userEvent.click(marks[2])
     expect(bar).toHaveAttribute('aria-expanded', 'true')
-    const entry = (i: number): Element => bar.parentElement!.querySelector(`[data-entry="${i}"]`)!
-    await vi.waitFor(() => expect(spy.mock.contexts.at(-1)).toBe(entry(2)))
+    const row = (i: number): Element =>
+      bar.parentElement!.querySelector(`[data-entry="${i}"]`)!.firstElementChild!
+    expect(released.mock.calls.at(-1)?.[0].target).toBe(row(2))
+    await vi.waitFor(() => expect(spy.mock.contexts.at(-1)).toBe(row(2)))
     expect(spy).toHaveBeenLastCalledWith({ block: 'center' })
-    expect(entry(2)).toHaveClass('jump-flash')
+    expect(row(2)).toHaveClass('jump-flash')
+    fireEvent.animationEnd(row(2))
+    expect(row(2)).not.toHaveClass('jump-flash')
     spy.mockClear()
     await userEvent.click(marks[0])
     expect(bar).toHaveAttribute('aria-expanded', 'true')
-    await vi.waitFor(() => expect(spy.mock.contexts.at(-1)).toBe(entry(0)))
+    await vi.waitFor(() => expect(spy.mock.contexts.at(-1)).toBe(row(0)))
     await userEvent.click(marks[0])
     await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2))
+    document.removeEventListener(RELEASE_FOLLOW, released)
   })
 
   it('captions the live call and pulses its mark while Claude works on it', () => {

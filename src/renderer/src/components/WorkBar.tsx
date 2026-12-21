@@ -1,5 +1,6 @@
 import { ChevronRight, SquareTerminal } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { RELEASE_FOLLOW } from '@/hooks/useFollowEnd'
 import { stepText } from '@/lib/activity'
 import { noteLine, type Reply, type WorkEntry, workSummary } from '@/lib/replies'
 import { cn, plural } from '@/lib/utils'
@@ -155,11 +156,13 @@ export function WorkBar({
   const last = reply.work[reply.work.length - 1].entry
   const summary = workSummary(tools)
   useEffect(() => {
-    const el = jump && root.current?.querySelector(`[data-entry="${jump.to}"]`)
+    const el = jump && root.current?.querySelector(`[data-entry="${jump.to}"] > :first-child`)
     if (!(el instanceof HTMLElement)) return
+    el.dispatchEvent(new Event(RELEASE_FOLLOW, { bubbles: true }))
     el.classList.remove('jump-flash')
     void el.offsetWidth
     el.classList.add('jump-flash')
+    el.addEventListener('animationend', () => el.classList.remove('jump-flash'), { once: true })
     const frame = requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }))
     return () => cancelAnimationFrame(frame)
   }, [jump])
@@ -278,7 +281,7 @@ export function WorkBar({
                 <ToolRow entry={entry} reveal={reveals[i] ?? false} />
               ) : (
                 <div className="flex gap-3 bg-surface py-2.5 pr-2.5 pl-[13px] text-sm text-fg">
-                  <span aria-hidden className="w-0.5 shrink-0 self-stretch rounded-[1px] bg-fg-2" />
+                  <span aria-hidden className={cn(looks.note, 'h-auto shrink-0 self-stretch')} />
                   <Md copy className="readable min-w-0 flex-1">
                     {entry.text}
                   </Md>

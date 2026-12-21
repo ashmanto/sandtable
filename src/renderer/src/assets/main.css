@@ -244,9 +244,7 @@ body:has([data-slot='chip-sheet'][data-state='open']) [data-slot='start-sheet'] 
 }
 
 @utility jump-flash {
-  & > :first-child {
-    animation: jump-flash 1.2s ease-out;
-  }
+  animation: jump-flash 1.2s ease-out;
 }
 
 @keyframes jump-flash {

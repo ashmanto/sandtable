@@ -3,6 +3,9 @@ import { still } from '@/lib/utils'
 
 const NEAR_END = 40
 
+/** The event an element inside a follower dispatches before it scrolls itself into view. */
+export const RELEASE_FOLLOW = 'release-follow'
+
 /** Keeps a scroller at its end while you're there, gliding as it grows, until you scroll up; `away` says you did. */
 export function useFollowEnd(): {
   scroller: React.RefObject<HTMLDivElement | null>
@@ -65,7 +68,10 @@ export function useFollowEnd(): {
       children.observe(el, { childList: true })
       el.addEventListener('scroll', onScroll)
       el.addEventListener('scrollend', onScrollEnd)
+      const release = (): void => stick(false)
+      el.addEventListener(RELEASE_FOLLOW, release)
       return () => {
+        el.removeEventListener(RELEASE_FOLLOW, release)
         sizes.disconnect()
         children.disconnect()
         el.removeEventListener('scroll', onScroll)

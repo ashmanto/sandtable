@@ -1375,9 +1375,10 @@ them through Tailwind classes and never name a raw color.
     `danger-soft` fill and its tool name in `danger`. Each message sits on `surface`, padded 10 px
     and 13 px on the left, in full in 13 px `fg` Markdown with **Copy** on its code blocks and
     tables, led by a 2 px `fg-2` rule down its full height, so messages stand apart from calls.
-    Clicking a mark in the strip opens the bar, never closes it, scrolls that call or message to
-    the middle of the view at once, and flashes it: its background fades from `find-current` to
-    its own fill over 1.2 s, again on every click, under reduced motion too.
+    Clicking a mark in the strip opens the bar, never closes it, scrolls that call's row, or the
+    message, to the middle of the view at once, and flashes it: its background fades from
+    `find-current` to its own fill over 1.2 s, again on every click, under reduced motion too. The
+    conversation then stops following its end, as when you scroll up.
     An open call shows **Input** and **Output**, each an 11 px `fg-3` label over monospace text on
     `surface` that wraps, or "No output" when the call returned no text. A URL in a call's input or
     output is an `accent-bright` underlined link, with the URL on hover, that opens in the browser.
