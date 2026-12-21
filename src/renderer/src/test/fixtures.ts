@@ -1,4 +1,4 @@
-import { vi } from 'vitest'
+import { onTestFinished, vi } from 'vitest'
 import type { BoardView, SandtableApi } from '../../../shared/api'
 import type { SessionStatus } from '../../../shared/sessionStatus'
 import type { Project, SessionRecord, Ticket, ToolCheck } from '../../../shared/types'
@@ -14,6 +14,22 @@ const matching = (...queries: string[]): void => {
 
 /** Makes `usePhone()` and `useTouch()` true, as on an iPhone; `vi.unstubAllGlobals()` undoes it. */
 export const onPhone = (): void => matching('(max-width: 559px)', '(pointer: coarse)')
+
+/** Keeps a closing phone start sheet mounted until the test dispatches its `animationend`, as a real slide-out does. */
+export const holdSheetExit = (): void => {
+  const real = window.getComputedStyle
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+    const style = real(el, pseudo)
+    return (el as HTMLElement).dataset?.slot === 'start-sheet'
+      ? Object.defineProperty(style, 'animationName', {
+          get: () => (el as HTMLElement).dataset.state
+        })
+      : style
+  })
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+  })
+}
 
 /** Makes `useTouch()` true and `usePhone()` false, as on an iPad; `vi.unstubAllGlobals()` undoes it. */
 export const onTablet = (): void => matching('(pointer: coarse)')

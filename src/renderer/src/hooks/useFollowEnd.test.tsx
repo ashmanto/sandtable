@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FollowScroller } from '@/components/ChatParts'
-import { useFollowEnd } from './useFollowEnd'
+import { RELEASE_FOLLOW, useFollowEnd } from './useFollowEnd'
 
 let grow: () => void
 let height: number
@@ -107,6 +107,20 @@ describe('useFollowEnd', () => {
     scroll(770)
     grow()
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 1270, behavior: 'instant' })
+  })
+
+  it('lets go of the end when an entry inside asks to be scrolled to', () => {
+    const { scrollTo } = setup()
+    scrollTo.mockClear()
+    act(() => {
+      screen
+        .getByRole('button', { name: 'Send' })
+        .dispatchEvent(new Event(RELEASE_FOLLOW, { bubbles: true }))
+    })
+    expect(screen.getByRole('button', { name: 'Scroll to end' })).toBeTruthy()
+    height = 1300
+    grow()
+    expect(scrollTo).not.toHaveBeenCalled()
   })
 
   it("stays on a find match whose fold grows before the match's scroll event", () => {

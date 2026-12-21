@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
+import { Gauge, Sparkles } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,6 +22,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { usePhone } from '@/hooks/usePhone'
 import { cn, errorMessage } from '@/lib/utils'
 import { findRepo } from '../../../shared/repo'
@@ -44,10 +46,10 @@ import {
   type RoutineProposal,
   type RoutineSource
 } from '../../../shared/types'
-import { FieldHeading, MessageField, RepoPicker, WherePicker } from './RadioBox'
+import { FieldHeading } from './RadioBox'
 import { RoutineChat } from './RoutineChat'
 import { RulesField } from './RulesField'
-import { Segmented } from './Segmented'
+import { ChoiceChip, RepoChip, WhereChip } from './StartChips'
 import { chip } from './TicketCard'
 
 /** The values another view hands the editor for a new routine, with the source of a copy. */
@@ -330,76 +332,81 @@ export function RoutineEditor({
               />
               {offer('name')}
             </div>
-            <RepoPicker
-              repos={project.repos}
-              name="routine-repo"
-              value={github}
-              mark={mark('repo')}
-              onChange={(repo) => {
-                edit('repo')
-                setGithub(repo)
-              }}
-            >
-              {offer('repo')}
-            </RepoPicker>
-            <WherePicker
-              name="routine-where"
-              legend="Where it runs"
-              path={path}
-              worktree={worktree}
-              mark={mark('worktree')}
-              onChange={(where) => {
-                edit('worktree')
-                setWorktree(where)
-              }}
-            >
-              {offer('worktree')}
-            </WherePicker>
-            <div className={cn('flex flex-col gap-1.5', phone && 'min-w-0')}>
-              <FieldHeading id="routine-model">Model</FieldHeading>
-              <Segmented
+            <div className="flex flex-col gap-1.5">
+              <FieldHeading htmlFor="routine-message" mark={mark('message')}>
+                First message
+              </FieldHeading>
+              <Textarea
+                id="routine-message"
+                rows={3}
+                className="max-h-60"
+                value={message}
+                onChange={(e) => {
+                  edit('message')
+                  setMessage(e.target.value)
+                }}
+              />
+              {offer('message')}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {project.repos.length > 1 && (
+                <RepoChip
+                  label="Repo"
+                  repos={project.repos}
+                  value={github}
+                  need={!github}
+                  onChange={(repo) => {
+                    edit('repo')
+                    setGithub(repo)
+                  }}
+                />
+              )}
+              <WhereChip
+                label="Where it runs"
+                path={path}
+                value={worktree}
+                onChange={(where) => {
+                  edit('worktree')
+                  setWorktree(where)
+                }}
+              />
+              <ChoiceChip
+                label="Model"
+                named
+                icon={Sparkles}
                 options={[
-                  ['project', 'Project', `Project (${modelLabel(project.model)})`],
-                  ...MODEL_CHOICES.map((m): [Model | 'default', string] => [m, modelLabel(m)])
+                  {
+                    value: 'project' as const,
+                    label: 'Project',
+                    help: `Follows the project's model, ${modelLabel(project.model)}.`
+                  },
+                  ...MODEL_CHOICES.map((m) => ({ value: m, label: modelLabel(m) }))
                 ]}
                 value={model}
                 onChange={setModel}
-                aria-labelledby="routine-model"
-                aria-describedby="routine-model-help"
-                className={cn('auto-cols-auto', phone && 'overflow-x-auto')}
               />
-              <p id="routine-model-help" className="text-xs text-fg-2">
-                Project follows the project&apos;s model, {modelLabel(project.model)}.
-              </p>
-            </div>
-            <div className={cn('flex flex-col gap-1.5', phone && 'min-w-0')}>
-              <FieldHeading id="routine-effort">Effort</FieldHeading>
-              <Segmented
+              <ChoiceChip
+                label="Effort"
+                named
+                icon={Gauge}
                 options={[
-                  ['project', 'Project', `Project (${effortLabel(project.effort)})`],
-                  ...EFFORT_CHOICES.map((e): [Effort | 'default', string] => [e, effortLabel(e)])
+                  {
+                    value: 'project' as const,
+                    label: 'Project',
+                    help: `Follows the project's effort, ${effortLabel(project.effort)}.`
+                  },
+                  ...EFFORT_CHOICES.map((e) => ({ value: e, label: effortLabel(e) }))
                 ]}
                 value={effort}
                 onChange={setEffort}
-                aria-labelledby="routine-effort"
-                aria-describedby="routine-effort-help"
-                className={cn('auto-cols-auto', phone && 'overflow-x-auto')}
               />
-              <p id="routine-effort-help" className="text-xs text-fg-2">
-                Project follows the project&apos;s effort, {effortLabel(project.effort)}.
-              </p>
             </div>
-            <MessageField
-              id="routine-message"
-              value={message}
-              mark={mark('message')}
-              onChange={(text) => {
-                edit('message')
-                setMessage(text)
-              }}
-            >
-              {offer('message')}
-            </MessageField>
+            {(['repo', 'worktree'] as const).map((f) => (
+              <Fragment key={f}>
+                {changed.includes(f) && <FieldHeading mark={changedMark}>{labels[f]}</FieldHeading>}
+                {offer(f)}
+              </Fragment>
+            ))}
             <div className="flex flex-col gap-1.5">
               <FieldHeading htmlFor="routine-allow" mark={mark('allow')}>
                 Allowed without asking

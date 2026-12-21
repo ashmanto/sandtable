@@ -50,7 +50,11 @@ const FOLDER_ERROR = folderError('octo/shop')
 async function startFromCard(title: string, extra?: string): Promise<void> {
   await userEvent.click(within(card(title)).getByRole('button', { name: 'Start' }))
   const dialog = screen.getByRole('dialog')
-  if (extra) await userEvent.click(within(dialog).getByLabelText(extra))
+  if (extra) {
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Extra repos/ }))
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: extra }))
+    await userEvent.keyboard('{Escape}')
+  }
   await userEvent.click(within(dialog).getByRole('button', { name: 'Start' }))
 }
 
@@ -454,9 +458,11 @@ describe('Board', () => {
     await userEvent.click(within(card('Ticket 1')).getByRole('button', { name: 'Start' }))
     const check = await screen.findByRole('dialog')
     expect(await within(check).findByText('Blocked by #2: Ticket 2')).toBeInTheDocument()
-    expect(within(check).queryByText('Extra repos (optional)')).toBeNull()
+    expect(within(check).queryByRole('button', { name: /^Extra repos/ })).toBeNull()
     await userEvent.click(within(check).getByRole('button', { name: 'Start anyway' }))
-    expect(await screen.findByText('Extra repos (optional)')).toBeInTheDocument()
+    expect(
+      await within(check).findByRole('button', { name: 'Extra repos: None' })
+    ).toBeInTheDocument()
     expect(api.tickets.start).not.toHaveBeenCalled()
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Start' }))
     expect(api.tickets.start).toHaveBeenCalledWith(
@@ -901,11 +907,11 @@ describe('Board', () => {
     )
     await userEvent.click(within(card('Ticket 1')).getByRole('button', { name: 'Start' }))
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).queryByLabelText('octo/shop')).toBeNull()
-    await userEvent.click(within(dialog).getByLabelText('octo/shop-web'))
-    await userEvent.click(within(dialog).getByLabelText('octo/shop-api'))
-    await userEvent.click(within(dialog).getByLabelText('octo/shop-web'))
-    await userEvent.click(within(dialog).getByLabelText('octo/shop-web'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Extra repos: None' }))
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'octo/shop' })).toBeNull()
+    for (const name of ['octo/shop-web', 'octo/shop-api', 'octo/shop-web', 'octo/shop-web'])
+      await userEvent.click(screen.getByRole('menuitemcheckbox', { name }))
+    await userEvent.keyboard('{Escape}')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Start' }))
     expect(api.tickets.start).toHaveBeenCalledWith(
       'p1',
@@ -2239,7 +2245,10 @@ describe('Board', () => {
       expect(within(c).queryByText('Repo not in this project')).toBeNull()
       await userEvent.click(within(c).getByRole('button', { name: 'Start' }))
       const dialog = await screen.findByRole('dialog')
-      await userEvent.click(within(dialog).getByRole('radio', { name: 'octo/shop' }))
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'Repo for the worktree: Choose a repo' })
+      )
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'octo/shop' }))
       await userEvent.click(within(dialog).getByRole('button', { name: 'Start' }))
       expect(api.tickets.start).toHaveBeenCalledWith(
         'p1',

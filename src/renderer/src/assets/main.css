@@ -74,6 +74,22 @@
   }
 }
 
+body:has([data-slot='chip-sheet'][data-state='open']) [data-slot='start-sheet'] {
+  scale: 0.94;
+  filter: brightness(0.82);
+}
+
+[data-slot='start-sheet'] {
+  transform-origin: top;
+  transition:
+    transform 250ms var(--ease-drawer),
+    scale 250ms var(--ease-drawer),
+    filter 250ms var(--ease-drawer);
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
 @utility markdown {
   line-height: 20px;
   overflow-wrap: anywhere;
@@ -224,6 +240,16 @@
     soft-pulse 1.6s ease-in-out 250ms infinite;
   @media (prefers-reduced-motion: reduce) {
     animation: none;
+  }
+}
+
+@utility jump-flash {
+  animation: jump-flash 1.2s ease-out;
+}
+
+@keyframes jump-flash {
+  from {
+    background-color: var(--find-current);
   }
 }
 

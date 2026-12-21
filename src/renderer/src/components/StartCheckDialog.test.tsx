@@ -3,26 +3,30 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
 import { fakeSandtable, project, ticket } from '../test/fixtures'
-import { StartCheckDialog } from './StartCheckDialog'
+import { StartFlow } from './StartFlow'
 
 const t = ticket(40)
+const [shop] = project.repos
+const oneRepo = { ...project, repos: [shop] }
 let api: SandtableApi
 
-function renderDialog(): { onPass: ReturnType<typeof vi.fn>; onClose: ReturnType<typeof vi.fn> } {
-  const onPass = vi.fn()
+function renderDialog(): { onStart: ReturnType<typeof vi.fn>; onClose: ReturnType<typeof vi.fn> } {
+  const onStart = vi.fn()
   const onClose = vi.fn()
-  render(<StartCheckDialog project={project} ticket={t} onPass={onPass} onClose={onClose} />)
-  return { onPass, onClose }
+  render(
+    <StartFlow project={oneRepo} ticket={t} mainRepo={shop} onStart={onStart} onClose={onClose} />
+  )
+  return { onStart, onClose }
 }
 
 beforeEach(() => {
   api = fakeSandtable()
 })
 
-describe('StartCheckDialog', () => {
+describe('StartFlow check', () => {
   it('passes straight through with no problems', async () => {
-    const { onPass } = renderDialog()
-    await vi.waitFor(() => expect(onPass).toHaveBeenCalledTimes(1))
+    const { onStart } = renderDialog()
+    await vi.waitFor(() => expect(onStart).toHaveBeenCalledTimes(1))
     expect(api.tickets.checkStart).toHaveBeenCalledWith(project.id, t.key)
     expect(api.tickets.triage).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -36,8 +40,10 @@ describe('StartCheckDialog', () => {
       overlap,
       ready: true
     })
-    const { onPass } = renderDialog()
-    await vi.waitFor(() => expect(onPass).toHaveBeenCalledWith({ overlap, ready: true }))
+    const { onStart } = renderDialog()
+    await vi.waitFor(() =>
+      expect(onStart).toHaveBeenCalledWith([], undefined, { overlap, ready: true })
+    )
   })
 
   it('shows problems and starts anyway with the overlap candidates', async () => {
@@ -48,14 +54,14 @@ describe('StartCheckDialog', () => {
       overlap,
       ready: false
     })
-    const { onPass } = renderDialog()
+    const { onStart } = renderDialog()
     const dialog = await screen.findByRole('dialog')
-    expect(
-      await within(dialog).findByText('Blocked by #38: Add a settings screen')
-    ).toBeInTheDocument()
-    expect(onPass).not.toHaveBeenCalled()
+    expect(await within(dialog).findByRole('status')).toHaveTextContent(
+      'Start #40 anyway?Blocked by #38: Add a settings screen'
+    )
+    expect(onStart).not.toHaveBeenCalled()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Start anyway' }))
-    expect(onPass).toHaveBeenCalledWith({ overlap, ready: false })
+    expect(onStart).toHaveBeenCalledWith([], undefined, { overlap, ready: false })
   })
 
   it('triages, applies, and re-checks', async () => {
@@ -87,7 +93,7 @@ describe('StartCheckDialog', () => {
     vi.mocked(api.tickets.applyTriage).mockImplementation(async () => {
       calls.push('applyTriage')
     })
-    const { onPass } = renderDialog()
+    const { onStart } = renderDialog()
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('It changes the card layout.')).toBeInTheDocument()
     expect(within(dialog).getByText('area: board — The kanban board')).toBeInTheDocument()
@@ -96,7 +102,7 @@ describe('StartCheckDialog', () => {
     expect(await screen.findByText('Blocked by #38: Add a settings screen')).toBeInTheDocument()
     expect(calls).toEqual(['checkStart', 'triage', 'applyTriage', 'checkStart'])
     expect(api.tickets.applyTriage).toHaveBeenCalledWith(project.id, t.key, triage)
-    expect(onPass).not.toHaveBeenCalled()
+    expect(onStart).not.toHaveBeenCalled()
   })
 
   it('names Linear and shows blockers by their Linear key in a Linear project', async () => {
@@ -112,12 +118,13 @@ describe('StartCheckDialog', () => {
       blockedBy: [{ key: 'APP-3', number: 3, title: 'Settings' }],
       reason: 'r'
     })
-    const linearProject = { ...project, board: undefined, linear: { team: 'APP', projects: [] } }
+    const linearProject = { ...oneRepo, board: undefined, linear: { team: 'APP', projects: [] } }
     render(
-      <StartCheckDialog
+      <StartFlow
         project={linearProject}
         ticket={{ ...t, key: 'APP-40' }}
-        onPass={vi.fn()}
+        mainRepo={shop}
+        onStart={vi.fn()}
         onClose={vi.fn()}
       />
     )
@@ -140,10 +147,10 @@ describe('StartCheckDialog', () => {
     vi.mocked(api.tickets.triage).mockRejectedValue(
       new Error("Triage didn't finish within 3 minutes")
     )
-    const { onPass } = renderDialog()
+    const { onStart } = renderDialog()
     expect(await screen.findByText("Triage didn't finish within 3 minutes")).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Start anyway' }))
-    expect(onPass).toHaveBeenCalledTimes(1)
+    expect(onStart).toHaveBeenCalledTimes(1)
     expect(api.tickets.applyTriage).not.toHaveBeenCalled()
   })
 
@@ -168,11 +175,11 @@ describe('StartCheckDialog', () => {
       ready: false
     })
     vi.mocked(api.tickets.applyTriage).mockRejectedValue(new Error('GitHub is down'))
-    const { onPass } = renderDialog()
+    const { onStart } = renderDialog()
     await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
     expect(await screen.findByText('GitHub is down')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Start anyway' }))
-    expect(onPass).toHaveBeenCalledTimes(1)
+    expect(onStart).toHaveBeenCalledTimes(1)
     expect(api.tickets.checkStart).toHaveBeenCalledTimes(1)
   })
 
@@ -183,12 +190,12 @@ describe('StartCheckDialog', () => {
       overlap: [],
       ready: false
     })
-    const { onPass } = renderDialog()
+    const { onStart } = renderDialog()
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByRole('button', { name: 'Apply' })
     expect(within(dialog).getByText('Blocked by #38: Add a settings screen')).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Start anyway' }))
-    expect(onPass).toHaveBeenCalledTimes(1)
+    expect(onStart).toHaveBeenCalledTimes(1)
     expect(api.tickets.applyTriage).not.toHaveBeenCalled()
   })
 
@@ -228,7 +235,9 @@ describe('StartCheckDialog', () => {
     )
     renderDialog()
     await userEvent.click(await screen.findByRole('button', { name: 'Apply' }))
-    expect(await screen.findByText(`Couldn't check #${t.number}`)).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: `Couldn't check #${t.number}` })
+    ).toBeInTheDocument()
     expect(screen.queryByText("Couldn't apply the triage")).toBeNull()
   })
 
@@ -246,7 +255,7 @@ describe('StartCheckDialog', () => {
     )
   })
 
-  it('Cancel calls onClose and never onPass', async () => {
+  it('Cancel calls onClose and never starts', async () => {
     let finish: (v: Awaited<ReturnType<SandtableApi['tickets']['triage']>>) => void = () => {}
     vi.mocked(api.tickets.checkStart).mockResolvedValue({
       triage: true,
@@ -255,14 +264,16 @@ describe('StartCheckDialog', () => {
       ready: false
     })
     vi.mocked(api.tickets.triage).mockReturnValue(new Promise((r) => (finish = r)))
-    const { onPass, onClose } = renderDialog()
-    expect(await screen.findByText('Asking Claude for the area and blockers…')).toBeInTheDocument()
+    const { onStart, onClose } = renderDialog()
+    expect(
+      await screen.findByRole('heading', { name: 'Asking Claude for the area and blockers…' })
+    ).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(onClose).toHaveBeenCalledTimes(1)
     finish({ area: 'area: board', newAreas: [], blockedBy: [], reason: '' })
     await new Promise((r) => setTimeout(r))
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
-    expect(onPass).not.toHaveBeenCalled()
+    expect(onStart).not.toHaveBeenCalled()
     expect(api.tickets.applyTriage).not.toHaveBeenCalled()
   })
 })

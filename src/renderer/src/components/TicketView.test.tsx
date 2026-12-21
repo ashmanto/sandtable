@@ -286,7 +286,10 @@ describe('TicketView', () => {
     expect(screen.getByRole('link', { name: 'Open in Linear' })).toHaveAttribute('href', lt.url)
     await userEvent.click(screen.getByRole('button', { name: 'Start' }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.click(within(dialog).getByRole('radio', { name: 'octo/shop-web' }))
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Repo for the worktree: Choose a repo' })
+    )
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'octo/shop-web' }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Start' }))
     expect(api.tickets.start).toHaveBeenCalledWith(
       'p1',

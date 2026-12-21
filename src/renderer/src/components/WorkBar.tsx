@@ -1,5 +1,6 @@
 import { ChevronRight, SquareTerminal } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { RELEASE_FOLLOW } from '@/hooks/useFollowEnd'
 import { stepText } from '@/lib/activity'
 import { noteLine, type Reply, type WorkEntry, workSummary } from '@/lib/replies'
 import { cn, plural } from '@/lib/utils'
@@ -62,11 +63,19 @@ function ToolRow({ entry, reveal }: { entry: Tool; reveal: boolean }): React.JSX
     <>
       <button
         aria-expanded={open}
-        className="highlight flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-surface-3"
+        className={cn(
+          'highlight flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-surface-3',
+          entry.error && 'bg-danger-soft'
+        )}
         onClick={() => setOpen((o) => !o)}
       >
         <Chevron open={open} />
-        <span className="font-mono">{entry.name}</span>
+        <span aria-hidden className={cn('mx-[3px] shrink-0', looks[kindOf(entry)])} />
+        <span
+          className={cn('min-w-14 shrink-0 font-mono', entry.error ? 'text-danger' : 'text-fg-3')}
+        >
+          {entry.name}
+        </span>
         <span className="min-w-0 flex-1 truncate text-fg-2">{entry.summary}</span>
         {entry.error && <span className="text-danger">Error</span>}
       </button>
@@ -136,6 +145,8 @@ export function WorkBar({
   reveals: boolean[]
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const [jump, setJump] = useState<{ to: number } | null>(null)
+  const root = useRef<HTMLDivElement>(null)
   const [first, setFirst] = useState(reply.work.length)
   if (!working && first !== reply.work.length) setFirst(reply.work.length)
   const id = useId()
@@ -144,14 +155,30 @@ export function WorkBar({
   const notes = reply.work.flatMap(({ entry }) => (entry.kind === 'assistant' ? [entry] : []))
   const last = reply.work[reply.work.length - 1].entry
   const summary = workSummary(tools)
+  useEffect(() => {
+    const el = jump && root.current?.querySelector(`[data-entry="${jump.to}"] > :first-child`)
+    if (!(el instanceof HTMLElement)) return
+    el.dispatchEvent(new Event(RELEASE_FOLLOW, { bubbles: true }))
+    el.classList.remove('jump-flash')
+    void el.offsetWidth
+    el.classList.add('jump-flash')
+    el.addEventListener('animationend', () => el.classList.remove('jump-flash'), { once: true })
+    const frame = requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }))
+    return () => cancelAnimationFrame(frame)
+  }, [jump])
   return (
-    <div className="overflow-hidden rounded-sm bg-surface-2 text-xs ring-1 ring-line">
+    <div ref={root} className="overflow-hidden rounded-sm bg-surface-2 text-xs ring-1 ring-line">
       <button
         aria-expanded={open}
         aria-label={failed > 0 ? `${summary}, ${failed} failed` : summary}
         aria-describedby={!open && notes.length ? `${id}-notes` : undefined}
         className="highlight flex w-full flex-col text-left hover:bg-surface-3"
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => {
+          const mark = (e.target as Element).closest('[data-jump]')
+          if (!mark) return setOpen((o) => !o)
+          setOpen(true)
+          setJump({ to: Number(mark.getAttribute('data-jump')) })
+        }}
       >
         <span className="flex min-h-8 w-full items-center gap-2 px-2.5 text-fg-2">
           <span aria-hidden className="grid size-3.5 shrink-0 place-items-center text-fg-3">
@@ -176,6 +203,7 @@ export function WorkBar({
                     <TooltipTrigger asChild>
                       <span
                         data-mark={kind}
+                        data-jump={i}
                         className={cn(
                           'origin-bottom transition-opacity duration-100 ease-out motion-reduce:transition-none',
                           looks[kind],
@@ -248,12 +276,13 @@ export function WorkBar({
           className="animate-in border-t border-line duration-200 ease-(--ease-out-cubic) fade-in slide-in-from-top-1.5 motion-reduce:animate-none"
         >
           {reply.work.map(({ at, entry }, i) => (
-            <div key={at} className="border-t border-line first:border-t-0">
+            <div key={at} data-entry={i} className="border-t border-line first:border-t-0">
               {entry.kind === 'tool' ? (
                 <ToolRow entry={entry} reveal={reveals[i] ?? false} />
               ) : (
-                <div className="py-2 pr-2.5 pl-8 text-sm text-fg-2">
-                  <Md copy className="readable">
+                <div className="flex gap-3 bg-surface py-2.5 pr-2.5 pl-[13px] text-sm text-fg">
+                  <span aria-hidden className={cn(looks.note, 'h-auto shrink-0 self-stretch')} />
+                  <Md copy className="readable min-w-0 flex-1">
                     {entry.text}
                   </Md>
                 </div>

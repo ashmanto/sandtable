@@ -9,6 +9,7 @@ import type {
   SessionRecord
 } from '../../../shared/types'
 import { fakeSandtable, onPhone, onTablet, session, status } from '../test/fixtures'
+import { RELEASE_FOLLOW } from '@/hooks/useFollowEnd'
 import { useLiveConversation } from '@/hooks/useLiveConversation'
 import { rowsOf, workSummary } from '@/lib/replies'
 import { useSessionView } from '@/lib/sessionView'
@@ -361,6 +362,56 @@ describe('SessionConversation', () => {
     const strip = bar.querySelector('[data-strip]')!
     expect(strip).toHaveClass('justify-end', 'overflow-hidden')
     expect(strip.firstElementChild).toHaveClass('mr-auto', 'shrink-0')
+  })
+
+  const jumpy = [
+    { kind: 'user', text: 'Go' },
+    tool('Read', 'a.ts'),
+    { kind: 'assistant', text: 'Plan it' },
+    { ...tool('Bash', 'npm test'), error: true } as ConversationEntry,
+    { kind: 'assistant', text: 'Done' }
+  ] satisfies ConversationEntry[]
+
+  it('tints the open rows like the strip and sets messages apart', async () => {
+    loaded(jumpy)
+    show(idle)
+    await userEvent.click(await screen.findByRole('button', { name: /Read 1 file/ }))
+    const read = screen.getByRole('button', { name: /^Reada\.ts/ })
+    expect(read.querySelector('.bg-accent-bright')).toHaveAttribute('aria-hidden', 'true')
+    const failed = screen.getByRole('button', { name: /^Bashnpm test/ })
+    expect(failed).toHaveClass('bg-danger-soft')
+    expect(failed.querySelector('.font-mono')).toHaveClass('text-danger')
+    const note = screen.getByText('Plan it').closest('[data-entry]')!.firstElementChild!
+    expect(note).toHaveClass('bg-surface', 'text-fg')
+    expect(note.firstElementChild).toHaveClass('bg-fg-2', 'self-stretch')
+    expect(note.firstElementChild).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('opens the bar and goes to the entry when you click its mark', async () => {
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const released = vi.fn()
+    document.addEventListener(RELEASE_FOLLOW, released)
+    loaded(jumpy)
+    show(idle)
+    const bar = await screen.findByRole('button', { name: /Read 1 file/ })
+    const marks = bar.querySelectorAll('[data-jump]')
+    await userEvent.click(marks[2])
+    expect(bar).toHaveAttribute('aria-expanded', 'true')
+    const row = (i: number): Element =>
+      bar.parentElement!.querySelector(`[data-entry="${i}"]`)!.firstElementChild!
+    expect(released.mock.calls.at(-1)?.[0].target).toBe(row(2))
+    await vi.waitFor(() => expect(spy.mock.contexts.at(-1)).toBe(row(2)))
+    expect(spy).toHaveBeenLastCalledWith({ block: 'center' })
+    expect(row(2)).toHaveClass('jump-flash')
+    fireEvent.animationEnd(row(2))
+    expect(row(2)).not.toHaveClass('jump-flash')
+    spy.mockClear()
+    await userEvent.click(marks[0])
+    expect(bar).toHaveAttribute('aria-expanded', 'true')
+    await vi.waitFor(() => expect(spy.mock.contexts.at(-1)).toBe(row(0)))
+    await userEvent.click(marks[0])
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2))
+    document.removeEventListener(RELEASE_FOLLOW, released)
   })
 
   it('captions the live call and pulses its mark while Claude works on it', () => {
@@ -1463,6 +1514,25 @@ describe('SessionConversation', () => {
     expect(counter()).toHaveTextContent(/^2 of 3$/)
     expect(bar).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('button', { name: /a\.ts/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('lets the conversation stop following its end before it scrolls to the match', async () => {
+    const order: [string, Element][] = []
+    const released = (e: Event): number => order.push(['release', e.target as Element])
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      order.push(['scroll', this])
+    })
+    document.addEventListener(RELEASE_FOLLOW, released)
+    loaded(found)
+    show(idle)
+    await userEvent.click(await screen.findByRole('button', { name: 'Find in conversation' }))
+    await userEvent.type(findBox(), 'board')
+    order.length = 0
+    await userEvent.keyboard('{Enter}')
+    await vi.waitFor(() => expect(order.map(([what]) => what)).toEqual(['release', 'scroll']))
+    document.removeEventListener(RELEASE_FOLLOW, released)
+    expect(order[0][1]).toBe(order[1][1])
+    expect(order[0][1]).toHaveTextContent(/board/i)
   })
 
   it("opens the bar that holds a match in a note's later paragraph", async () => {

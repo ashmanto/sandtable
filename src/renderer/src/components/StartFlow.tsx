@@ -1,22 +1,12 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
 import { sameRepo, ticketLabel } from '../../../shared/repo'
 import { previousExtras } from '../../../shared/sessions'
 import type { Pass } from '@/hooks/startFlow'
+import { useStartCheck } from '@/hooks/useStartCheck'
 import type { Project, ProjectRepo, SessionRecord, Ticket } from '../../../shared/types'
-import { RepoPicker } from './RadioBox'
-import { StartCheckDialog } from './StartCheckDialog'
+import { StartBox, StartButtons } from './StartBox'
+import { FixedRepo, RepoChip, ReposChip } from './StartChips'
 
 type Props = {
   project: Project
@@ -27,7 +17,7 @@ type Props = {
   onClose: () => void
 }
 
-/** Start's check, then the repo picker when the ticket has no repo or the project has more than one; hands the choice to `onStart`. */
+/** Start's check, then, in the same box, the repo chips when the ticket has no repo or the project has more than one; hands the choice to `onStart`. */
 export function StartFlow({
   project,
   ticket,
@@ -35,7 +25,7 @@ export function StartFlow({
   session,
   onStart,
   onClose: close
-}: Props): React.JSX.Element {
+}: Props): React.JSX.Element | null {
   const [opener] = useState(() => document.activeElement)
   const onClose = (): void => {
     flushSync(close)
@@ -48,81 +38,76 @@ export function StartFlow({
   const [picked, setPicked] = useState<string[]>(() => previousExtras(repos, session, undefined))
   const others = repos.filter((r) => !sameRepo(r.github, main))
 
+  const { view: check, stop } = useStartCheck({
+    project,
+    ticket,
+    onPass: (pass) => {
+      if (repos.length > 1 || !mainRepo) return setPicking(pass)
+      onClose()
+      onStart([], undefined, pass)
+    }
+  })
+
   if (!picking)
     return (
-      <StartCheckDialog
-        project={project}
-        ticket={ticket}
-        onPass={(pass) => {
-          if (repos.length > 1 || !mainRepo) return setPicking(pass)
-          onClose()
-          onStart([], undefined, pass)
-        }}
-        onClose={onClose}
-      />
+      check && (
+        <StartBox title={check.title} onClose={onClose} onClosing={stop} footer={check.actions}>
+          <div role="status" className="flex flex-col gap-3">
+            <span className="sr-only">{check.title}</span>
+            {check.body}
+          </div>
+        </StartBox>
+      )
     )
+  const extras = others.map((r) => r.github)
+  const start = (): void => {
+    onClose()
+    onStart(
+      extras.filter((g) => picked.includes(g)),
+      mainRepo ? undefined : main,
+      picking
+    )
+  }
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            Start <span className="font-mono">{ticketLabel(ticket)}</span> {ticket.title}
-          </DialogTitle>
-          <DialogDescription>
-            {main
-              ? `Runs Claude Code in a new worktree of ${main}.`
-              : 'Choose the repo the worktree goes in.'}
-          </DialogDescription>
-        </DialogHeader>
-        {!mainRepo && (
-          <RepoPicker
+    <StartBox
+      title={`Start ticket in ${project.name}`}
+      onClose={onClose}
+      onSubmit={main ? start : undefined}
+      footer={
+        <StartButtons disabled={!main} onStart={start}>
+          Start
+        </StartButtons>
+      }
+    >
+      <div className="flex items-baseline gap-2 rounded-card bg-card px-3 py-2.5 [overflow-wrap:anywhere]">
+        <span className="shrink-0 font-mono text-fg-3">{ticketLabel(ticket)}</span>
+        <span className="font-medium">{ticket.title}</span>
+      </div>
+      <p className="text-fg-2 [overflow-wrap:anywhere]">
+        {main
+          ? `Runs Claude Code in a new worktree of ${main}.`
+          : 'Choose the repo the worktree goes in.'}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {mainRepo ? (
+          <FixedRepo github={mainRepo.github} />
+        ) : (
+          <RepoChip
+            label="Repo for the worktree"
             repos={repos}
-            name="start-repo"
-            legend="Repo for the worktree"
             value={main}
             onChange={setChosen}
+            need={!main}
           />
         )}
         {main && others.length > 0 && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1.5 text-xs font-medium text-muted-foreground">
-              Extra repos (optional)
-            </legend>
-            {others.map(({ github }) => (
-              <Label
-                key={github}
-                className="highlight gap-2.5 rounded-card bg-fg/5 px-3 py-2.5 hover:bg-fg/8 has-data-[state=checked]:bg-fg/8"
-              >
-                <Checkbox
-                  checked={picked.includes(github)}
-                  onCheckedChange={(on) =>
-                    setPicked((p) => (on === true ? [...p, github] : p.filter((g) => g !== github)))
-                  }
-                />
-                {github}
-              </Label>
-            ))}
-          </fieldset>
+          <ReposChip
+            options={extras}
+            value={extras.filter((g) => picked.includes(g))}
+            onChange={setPicked}
+          />
         )}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            disabled={!main}
-            onClick={() => {
-              onClose()
-              onStart(
-                others.map((r) => r.github).filter((g) => picked.includes(g)),
-                mainRepo ? undefined : main,
-                picking
-              )
-            }}
-          >
-            Start
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </StartBox>
   )
 }

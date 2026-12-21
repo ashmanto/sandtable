@@ -25,7 +25,7 @@ refusal, a notification title, or a format example.
 - **Autopilot** is set per project on the **Review** step, off by default, with its label
   (`autopilot` by default) and its **Work in progress** limit (1 to 10 sessions, 2 by default).
   The board header shows **Autopilot** while it's on. See [Autopilot](#autopilot).
-- The arrow keys move between the radio boxes in a group, here and in **New session**.
+- The arrow keys move between the radio boxes in a group.
 - Projects are saved in Sandtable's data folder.
 
 ### Worktree setup
@@ -729,7 +729,8 @@ refusal, a notification title, or a format example.
 - Each Claude reply shows its tool calls and in-between messages in one bar: a mark per call that
   names it on hover, the number of calls, and a line that sums up the work, such as "Read 2 files,
   ran 5 commands", with failed calls counted, then its answer in full. The bar opens to the
-  messages and a row per call, which opens to show its input and output.
+  messages and a row per call, which opens to show its input and output. Clicking a mark opens
+  the bar at that call or message.
 - Links in tool input and output open in the browser.
 - A slash command you ran, such as `/context`, shows as a card with what it printed. A skill shows
   the card alone, and `/clear` and `/compact` don't get one.
@@ -741,8 +742,8 @@ refusal, a notification title, or a format example.
   **Stop**; while the reply's last entry is a tool call, its bar shows the step instead. During a
   compaction it says "Compacting the conversation…", with the time since it started and **Stop**.
 - **Stop** presses Esc in the session to interrupt the turn and sets the session to **Needs you**.
-- The conversation stays at its end as it grows until you scroll up; then **Scroll to end** brings
-  you back, and the conversation follows again.
+- The conversation stays at its end as it grows until you scroll up, click a work bar's mark, or
+  move to a match with Find; then **Scroll to end** brings you back, and the conversation follows again.
 - The tab says so when the conversation isn't written yet or Claude Code's history was cleared.
 - When a ticket has more than one session, a **Session** picker lists them newest first with their
   start time and state. You can read any of them; the buttons show only under the latest.
@@ -1095,9 +1096,10 @@ refusal, a notification title, or a format example.
 
 - **New session**, at the end of the board's **Sessions** strip, under each open project in the
   sidebar, and in a project's **More** menu, starts a Claude Code session without a ticket.
-- Its dialog asks for the repo when the project has more than one, and where the session runs:
-  **Main checkout** (the default), whose files it can change, or **New worktree**, with its own
-  `session-` branch.
+- Its box puts the first message first, with chips under it for the repo when the project has
+  more than one, and where the session runs: **Main checkout** (the default), whose files it can
+  change, or **New worktree**, with its own `session-` branch. ⌘↩ starts it, as it does a ticket's
+  Start dialog.
 - You can write its first message, or leave it empty and type it in the terminal. A session
   started without one shows **Idle** until you send it.
 - **Save as routine** turns the dialog's choices into a new routine instead.
@@ -1134,7 +1136,8 @@ refusal, a notification title, or a format example.
   state as it is.
 - A session shows **Running** while Claude Code compacts its conversation, then returns to
   **Running** or **Idle** if it had that before, and to **Needs you** otherwise.
-- A session stays **Running** while Claude Code's background work runs. After the pull request
+- A session stays **Running** while Claude Code's background shells, subagents, or workflows run;
+  a monitor, which waits for outside events, doesn't keep it **Running**. After the pull request
   gate denies a command, Claude ending that turn shows **Needs you** while only background shells
   run.
 - A background command that keeps running, such as a dev server, shows **Needs you** (**Done** for a
@@ -1283,7 +1286,7 @@ refusal, a notification title, or a format example.
   `sonnet`, or `haiku`, aliases that follow Claude Code's latest model of that kind.
 - **Start**, on a card and in the ticket view, has a model chip that shows the model the session
   will run on and opens a menu to pick another for that one session.
-- **New session** has the same choice as a **Model** group. A pick changes only that session, never
+- **New session** has the same choice as a **Model** chip. A pick changes only that session, never
   the project.
 - The session saves its model, and **Resume** and turning Remote Control off start it again on the
   same model.
@@ -1305,7 +1308,7 @@ refusal, a notification title, or a format example.
   so `claude` uses the account's default effort.
 - **Low**, **Medium**, **High**, **Extra high**, and **Max** start `claude` with `--effort low`,
   `medium`, `high`, `xhigh`, or `max`, on any model.
-- **New session** has an **Effort** group after **Model**. A pick changes only that session.
+- **New session** has an **Effort** chip after **Model**. A pick changes only that session.
   **Start** uses the project's effort.
 - The session saves its effort, and **Resume** and turning Remote Control off start it again at the
   same effort.
@@ -1717,6 +1720,9 @@ refusal, a notification title, or a format example.
   rest under **More actions**. The ticket's chat is its own tab, the terminal opens above the
   composer, and dialogs fill the screen. In a browser, **Appearance** and **Open Notification
   Settings** are left out, and **Choose folder…** answers "This works only on your Mac."
+- On a phone, **New session**, and a ticket's **Start** check and Start dialog when they show, open
+  as a bottom sheet above the keyboard that you drag down to close, and a setting chip's menu there
+  or in the routine editor opens as a sheet.
 
 ## Setup guide
 

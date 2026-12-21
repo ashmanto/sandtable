@@ -28,10 +28,18 @@ const triage: Routine = {
   schedule: { days: [1, 3], time: '18:00' }
 }
 
+const pick = async (chip: string, option: string): Promise<void> => {
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${chip}: `) }))
+  await userEvent.click(
+    screen.queryByRole('menuitemradio', { name: option }) ??
+      screen.getByRole('menuitemradio', { name: new RegExp(`^${option}`) })
+  )
+}
+
 const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 describe('RoutineEditor', () => {
-  it('shows its fields in order with the schedule off', () => {
+  it('shows its fields in order with the schedule off', async () => {
     render(<RoutineEditor project={project} onClose={vi.fn()} />)
     expect(screen.getByRole('heading', { name: 'New routine in Shop' })).toBeInTheDocument()
     expect(
@@ -41,27 +49,33 @@ describe('RoutineEditor', () => {
     ).toBeInTheDocument()
     const order = [
       screen.getByRole('textbox', { name: 'Name' }),
-      screen.getByRole('radiogroup', { name: 'Repo' }),
-      screen.getByRole('radiogroup', { name: 'Where it runs' }),
-      screen.getByRole('radiogroup', { name: 'Model' }),
       screen.getByRole('textbox', { name: 'First message' }),
+      screen.getByRole('button', { name: 'Repo: octo/shop' }),
+      screen.getByRole('button', { name: 'Where it runs: Main checkout' }),
+      screen.getByRole('button', { name: 'Model: Project' }),
+      screen.getByRole('button', { name: 'Effort: Project' }),
       screen.getByRole('textbox', { name: 'Allowed without asking' }),
       screen.getByRole('switch', { name: 'Run on a schedule' })
     ]
     order.slice(1).forEach((el, i) => {
       expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
-    expect(screen.getByRole('radio', { name: /Main checkout/ })).toBeChecked()
-    expect(screen.getByText(/Runs in \/Users\/me\/projects\/shop, the folder/)).toBeInTheDocument()
-    expect(
-      screen.getByText('Gets its own branch and worktree, for changing code.')
-    ).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Run on a schedule' })).not.toBeChecked()
     expect(screen.queryByRole('button', { name: 'Monday' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete routine' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Where it runs: Main checkout' }))
+    expect(
+      screen.getAllByRole('menuitemradio').map((item) => [item.textContent, item.ariaChecked])
+    ).toEqual([
+      [
+        'Main checkoutRuns in /Users/me/projects/shop, the folder you also work in, so it can change your files there.',
+        'true'
+      ],
+      ['New worktreeGets its own branch and worktree, for changing code.', 'false']
+    ])
   })
 
-  it("falls back to the project's first repo when the routine's repo is gone", () => {
+  it("falls back to the project's first repo when the routine's repo is gone", async () => {
     render(
       <RoutineEditor
         project={project}
@@ -69,13 +83,14 @@ describe('RoutineEditor', () => {
         onClose={vi.fn()}
       />
     )
-    expect(screen.getByRole('radio', { name: project.repos[0].github })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Repo: octo/shop' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Where it runs: New worktree' }))
     expect(screen.getByText(/Runs in \/Users\/me\/projects\/shop,/)).toBeInTheDocument()
   })
 
-  it('has no Repo group with one repo', () => {
+  it('has no Repo chip with one repo', () => {
     render(<RoutineEditor project={{ ...project, repos: [project.repos[0]] }} onClose={vi.fn()} />)
-    expect(screen.queryByRole('radiogroup', { name: 'Repo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Repo: / })).not.toBeInTheDocument()
   })
 
   it('shows weekday toggles from Monday and a 02:00 time when scheduled', async () => {
@@ -100,8 +115,8 @@ describe('RoutineEditor', () => {
     const onClose = vi.fn()
     render(<RoutineEditor project={project} onClose={onClose} />)
     await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'nightly')
-    await userEvent.click(screen.getByRole('radio', { name: 'octo/shop-web' }))
-    await userEvent.click(screen.getByRole('radio', { name: /New worktree/ }))
+    await pick('Repo', 'octo/shop-web')
+    await pick('Where it runs', 'New worktree')
     await userEvent.type(screen.getByRole('textbox', { name: 'First message' }), 'Run the tests')
     await userEvent.click(screen.getByRole('switch', { name: 'Run on a schedule' }))
     await userEvent.click(screen.getByRole('button', { name: 'Friday' }))
@@ -124,24 +139,21 @@ describe('RoutineEditor', () => {
       await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'nightly')
       await userEvent.type(screen.getByRole('textbox', { name: 'First message' }), 'Run it')
     }
-    const model = (name: string): HTMLElement =>
-      within(screen.getByRole('radiogroup', { name: 'Model' })).getByRole('radio', { name })
-
     it("offers the project's model first and saves no model for it", async () => {
       render(<RoutineEditor project={{ ...project, model: 'opus' }} onClose={vi.fn()} />)
-      const choices = within(screen.getByRole('radiogroup', { name: 'Model' })).getAllByRole(
-        'radio'
-      )
+      expect(screen.queryByText(/follows the project's model/)).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Model: Project' }))
+      const choices = screen.getAllByRole('menuitemradio')
       expect(choices.map((c) => c.textContent)).toEqual([
-        'Project',
+        "ProjectFollows the project's model, Opus.",
         'Account default',
         'Fable',
         'Opus',
         'Sonnet',
         'Haiku'
       ])
-      expect(model('Project (Opus)')).toBeChecked()
-      expect(screen.getByText("Project follows the project's model, Opus.")).toBeInTheDocument()
+      expect(choices[0]).toBeChecked()
+      await userEvent.keyboard('{Escape}')
       await fill()
       await userEvent.click(screen.getByRole('button', { name: 'Save' }))
       expect(vi.mocked(api.routines.save).mock.calls[0][0]).not.toHaveProperty('model')
@@ -150,7 +162,7 @@ describe('RoutineEditor', () => {
     it('saves a picked model', async () => {
       render(<RoutineEditor project={project} onClose={vi.fn()} />)
       await fill()
-      await userEvent.click(model('Haiku'))
+      await pick('Model', 'Haiku')
       await userEvent.click(screen.getByRole('button', { name: 'Save' }))
       expect(api.routines.save).toHaveBeenCalledWith(expect.objectContaining({ model: 'haiku' }))
     })
@@ -158,7 +170,7 @@ describe('RoutineEditor', () => {
     it('saves Account default as null', async () => {
       render(<RoutineEditor project={{ ...project, model: 'opus' }} onClose={vi.fn()} />)
       await fill()
-      await userEvent.click(model('Account default'))
+      await pick('Model', 'Account default')
       await userEvent.click(screen.getByRole('button', { name: 'Save' }))
       expect(api.routines.save).toHaveBeenCalledWith(expect.objectContaining({ model: null }))
     })
@@ -171,7 +183,7 @@ describe('RoutineEditor', () => {
           onClose={vi.fn()}
         />
       )
-      expect(model('Sonnet')).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Model: Sonnet' })).toBeInTheDocument()
     })
   })
 
@@ -180,13 +192,14 @@ describe('RoutineEditor', () => {
       await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'nightly')
       await userEvent.type(screen.getByRole('textbox', { name: 'First message' }), 'Run it')
     }
-    const effort = (name: string): HTMLElement =>
-      within(screen.getByRole('radiogroup', { name: 'Effort' })).getByRole('radio', { name })
-
     it("offers the project's effort first and saves no effort for it", async () => {
       render(<RoutineEditor project={{ ...project, effort: 'high' }} onClose={vi.fn()} />)
-      expect(effort('Project (High)')).toBeChecked()
-      expect(screen.getByText("Project follows the project's effort, High.")).toBeInTheDocument()
+      expect(screen.queryByText(/follows the project's effort/)).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Effort: Project' }))
+      const first = screen.getAllByRole('menuitemradio')[0]
+      expect(first).toHaveTextContent("ProjectFollows the project's effort, High.")
+      expect(first).toBeChecked()
+      await userEvent.keyboard('{Escape}')
       await fill()
       await userEvent.click(screen.getByRole('button', { name: 'Save' }))
       expect(vi.mocked(api.routines.save).mock.calls[0][0]).not.toHaveProperty('effort')
@@ -198,7 +211,7 @@ describe('RoutineEditor', () => {
     ] as const)('saves %s as %s', async (name, saved) => {
       render(<RoutineEditor project={{ ...project, effort: 'high' }} onClose={vi.fn()} />)
       await fill()
-      await userEvent.click(effort(name))
+      await pick('Effort', name)
       await userEvent.click(screen.getByRole('button', { name: 'Save' }))
       expect(api.routines.save).toHaveBeenCalledWith(expect.objectContaining({ effort: saved }))
     })
@@ -207,7 +220,7 @@ describe('RoutineEditor', () => {
       render(
         <RoutineEditor project={project} routine={{ ...triage, effort: 'low' }} onClose={vi.fn()} />
       )
-      expect(effort('Low')).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Effort: Low' })).toBeInTheDocument()
     })
   })
 
@@ -307,8 +320,10 @@ describe('RoutineEditor', () => {
       render(<RoutineEditor project={project} draft={copy} onClose={onClose} />)
       expect(screen.getByRole('heading', { name: 'New routine in Shop' })).toBeInTheDocument()
       expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('triage')
-      expect(screen.getByRole('radio', { name: 'octo/shop-web' })).toBeChecked()
-      expect(screen.getByRole('radio', { name: /New worktree/ })).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Repo: octo/shop-web' })).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Where it runs: New worktree' })
+      ).toBeInTheDocument()
       expect(screen.getByRole('textbox', { name: 'Allowed without asking' })).toHaveValue(
         'Bash(npm outdated)'
       )
@@ -334,10 +349,7 @@ describe('RoutineEditor', () => {
       render(
         <RoutineEditor project={project} draft={{ ...copy, repo: 'octo/docs' }} onClose={vi.fn()} />
       )
-      for (const radio of within(screen.getByRole('radiogroup', { name: 'Repo' })).getAllByRole(
-        'radio'
-      ))
-        expect(radio).not.toBeChecked()
+      expect(screen.getByRole('button', { name: 'Repo: Choose a repo' })).toBeInTheDocument()
     })
 
     it("uses a one-repo project's repo, and matches a repo in any case", async () => {
@@ -358,7 +370,7 @@ describe('RoutineEditor', () => {
           onClose={vi.fn()}
         />
       )
-      expect(screen.getByRole('radio', { name: 'octo/shop-web' })).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Repo: octo/shop-web' })).toBeInTheDocument()
     })
 
     it("tells Claude's chat where the routine came from", async () => {
@@ -401,10 +413,10 @@ describe('RoutineEditor', () => {
       )
       const box = screen.getByRole('textbox', { name: 'Message' })
       expect(box).toHaveValue('')
-      await userEvent.click(screen.getByRole('radio', { name: 'octo/shop-web' }))
+      await pick('Repo', 'octo/shop-web')
       expect(box).toHaveValue(fit('octo/shop-web'))
       await userEvent.type(box, ' Keep the schedule.')
-      await userEvent.click(screen.getByRole('radio', { name: 'octo/shop' }))
+      await pick('Repo', 'octo/shop')
       expect(box).toHaveValue(`${fit('octo/shop-web')} Keep the schedule.`)
       expect(api.routines.chat).not.toHaveBeenCalled()
     })
@@ -460,8 +472,8 @@ describe('RoutineEditor', () => {
   it('edits a routine with its values and saves it under its id', async () => {
     render(<RoutineEditor project={project} routine={triage} onClose={vi.fn()} />)
     expect(screen.getByRole('heading', { name: 'Edit triage' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'octo/shop-web' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: /New worktree/ })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Repo: octo/shop-web' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Where it runs: New worktree' })).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Run on a schedule' })).toBeChecked()
     expect(screen.getByRole('button', { name: 'Wednesday' })).toHaveAttribute(
       'aria-pressed',
@@ -587,8 +599,10 @@ describe('RoutineEditor', () => {
       await send('Check the deps every Monday')
       expect(await screen.findByText('Here it is')).toBeInTheDocument()
       expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('deps')
-      expect(screen.getByRole('radio', { name: 'octo/shop-web' })).toBeChecked()
-      expect(screen.getByRole('radio', { name: /New worktree/ })).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Repo: octo/shop-web' })).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Where it runs: New worktree' })
+      ).toBeInTheDocument()
       expect(screen.getByRole('textbox', { name: 'First message' })).toHaveValue('Run npm outdated')
       const rules = screen.getByRole('textbox', { name: 'Allowed without asking' })
       expect(rules).toHaveValue('')
@@ -624,7 +638,7 @@ describe('RoutineEditor', () => {
       expect(screen.getByText('Suggested: Name, First message')).toBeInTheDocument()
       expect(screen.getByText('Not in this project: octo/gone')).toBeInTheDocument()
       expect(screen.queryByText(/^Changed:/)).not.toBeInTheDocument()
-      expect(screen.getByRole('radio', { name: 'octo/shop' })).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Repo: octo/shop' })).toBeInTheDocument()
       expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('mine')
       const name = screen.getByRole('group', { name: "Claude's suggestion for Name" })
       expect(name).toHaveTextContent('You edited this field. Claude suggests:')
@@ -750,7 +764,7 @@ describe('RoutineEditor', () => {
         repo: 'octo/shop'
       })
       render(<RoutineEditor project={project} onClose={vi.fn()} />)
-      await userEvent.click(screen.getByRole('radio', { name: /New worktree/ }))
+      await pick('Where it runs', 'New worktree')
       await userEvent.click(screen.getByRole('switch', { name: 'Run on a schedule' }))
       await send('Make it')
       await screen.findByText('Here it is')
@@ -762,7 +776,9 @@ describe('RoutineEditor', () => {
       expect(schedule).toHaveTextContent('Not scheduled')
       await userEvent.click(within(where).getByRole('button', { name: "Use Claude's" }))
       await userEvent.click(within(schedule).getByRole('button', { name: "Use Claude's" }))
-      expect(screen.getByRole('radio', { name: /Main checkout/ })).toBeChecked()
+      expect(
+        screen.getByRole('button', { name: 'Where it runs: Main checkout' })
+      ).toBeInTheDocument()
       expect(screen.getByRole('switch', { name: 'Run on a schedule' })).not.toBeChecked()
       expect(screen.getAllByText('Changed by Claude')).toHaveLength(2)
     })
@@ -787,7 +803,7 @@ describe('RoutineEditor', () => {
     it('drops a repo offer when Claude names a repo the project lacks', async () => {
       reply(unchanged)
       render(<RoutineEditor project={project} onClose={vi.fn()} />)
-      await userEvent.click(screen.getByRole('radio', { name: 'octo/shop-web' }))
+      await pick('Repo', 'octo/shop-web')
       await send('Make it')
       await screen.findByText('Here it is')
       expect(
@@ -798,7 +814,7 @@ describe('RoutineEditor', () => {
       await screen.findByText('Moved')
       expect(screen.queryByRole('group', { name: "Claude's suggestion for Repo" })).toBeNull()
       expect(screen.getByText('Not in this project: octo/gone')).toBeInTheDocument()
-      expect(screen.getByRole('radio', { name: 'octo/shop-web' })).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Repo: octo/shop-web' })).toBeInTheDocument()
     })
 
     it('shows why offered rules would be refused', async () => {
@@ -843,17 +859,22 @@ describe('RoutineEditor on a phone', () => {
     vi.unstubAllGlobals()
   })
 
-  it('stacks the form over the chat at the full width, and scrolls Model and Effort sideways', () => {
+  it('stays a dialog that stacks the form over the chat at the full width', () => {
     render(<RoutineEditor project={project} onClose={vi.fn()} />)
-    const body = screen.getByRole('dialog').querySelector('[data-slot=dialog-body]')!
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).not.toHaveAttribute('data-slot', 'start-sheet')
+    const body = dialog.querySelector('[data-slot=dialog-body]')!
     expect(body).toHaveClass('flex-col')
     const form = body.firstElementChild!
     expect(form).toHaveClass('w-full')
     expect(form).not.toHaveClass('w-112')
-    for (const name of ['Model', 'Effort']) {
-      const group = screen.getByRole('radiogroup', { name })
-      expect(group).toHaveClass('overflow-x-auto')
-      expect(group.parentElement).toHaveClass('min-w-0')
-    }
+  })
+
+  it("opens a chip's choices as a sheet", async () => {
+    render(<RoutineEditor project={project} onClose={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Model: Project' }))
+    const sheet = screen.getByRole('dialog', { name: 'Model' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Haiku' }))
+    expect(screen.getByRole('button', { name: 'Model: Haiku' })).toBeInTheDocument()
   })
 })
