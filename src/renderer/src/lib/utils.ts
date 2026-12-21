@@ -46,6 +46,10 @@ export function errorMessage(err: unknown): string {
 /** Whether the user asked for reduced motion. */
 export const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** Centers an element in its nearest scroller only, so clipped ancestors and what they hide stay put. */
+export const center = (el: Element): void =>
+  el.scrollIntoView({ block: 'center', container: 'nearest' } as ScrollIntoViewOptions)
+
 /** Whether the user asked for reduced motion, and a curve token's value, ease-out if unset. */
 export function motion(curve: string): { still: boolean; easing: string } {
   return {
