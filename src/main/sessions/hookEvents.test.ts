@@ -67,6 +67,13 @@ describe('stateFromEvent', () => {
     ).toBeNull()
   })
 
+  it('needs you at a Stop whose only background task is a monitor', () => {
+    expect(stateFromEvent(ev('Stop', { background_tasks: [task('monitor')] }))).toBe('needsYou')
+    expect(
+      stateFromEvent(ev('Stop', { background_tasks: [task('monitor'), task('shell')] }))
+    ).toBeNull()
+  })
+
   it('needs you at a Stop with nothing in flight', () => {
     expect(stateFromEvent(ev('Stop', { background_tasks: [] }))).toBe('needsYou')
     expect(stateFromEvent(ev('Stop'))).toBe('needsYou')
@@ -307,6 +314,11 @@ describe('readLastState', () => {
   it('needs you at a Stop with only background commands after the gate denied a push', async () => {
     const start = line('UserPromptSubmit') + line('SandtableGate')
     expect(await last(start + stopWith(task('shell')))).toBe('needsYou')
+  })
+
+  it('needs you at a Stop with only a monitor after the gate denied a push', async () => {
+    const start = line('UserPromptSubmit') + line('SandtableGate')
+    expect(await last(start + stopWith(task('monitor')))).toBe('needsYou')
   })
 
   it('stays running at a Stop with only background commands and no gate denial', async () => {

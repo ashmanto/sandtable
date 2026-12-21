@@ -1136,7 +1136,8 @@ refusal, a notification title, or a format example.
   state as it is.
 - A session shows **Running** while Claude Code compacts its conversation, then returns to
   **Running** or **Idle** if it had that before, and to **Needs you** otherwise.
-- A session stays **Running** while Claude Code's background work runs. After the pull request
+- A session stays **Running** while Claude Code's background shells, subagents, or workflows run;
+  a monitor, which waits for outside events, doesn't keep it **Running**. After the pull request
   gate denies a command, Claude ending that turn shows **Needs you** while only background shells
   run.
 - A background command that keeps running, such as a dev server, shows **Needs you** (**Done** for a

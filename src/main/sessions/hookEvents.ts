@@ -35,7 +35,9 @@ const ASKING_NOTIFICATIONS = [
 ]
 
 const inFlight = (input: HookInput): ({ type?: unknown } | null)[] =>
-  Array.isArray(input.background_tasks) ? input.background_tasks : []
+  Array.isArray(input.background_tasks)
+    ? input.background_tasks.filter((t) => t?.type !== 'monitor')
+    : []
 
 const agentsInFlight = (input: HookInput): boolean =>
   inFlight(input).some((t) => t?.type === 'subagent' || t?.type === 'workflow')
