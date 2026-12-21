@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { RELEASE_FOLLOW } from './useFollowEnd'
 
 /** The matches of `query` in a list, the current one's index, and whether stepping moved to it. */
 export type Found = { query: string; ranges: Range[]; at: number; capped: boolean; moved: boolean }
@@ -113,6 +114,7 @@ export function useFind(
     if (!shown.moved || !el) return
     for (let fold = el.closest(FOLDED); fold; fold = fold.parentElement?.closest(FOLDED) ?? null)
       (fold.previousElementSibling as HTMLElement).click()
+    el.dispatchEvent(new Event(RELEASE_FOLLOW, { bubbles: true }))
     const frame = requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }))
     return () => cancelAnimationFrame(frame)
   }, [shown])

@@ -1516,6 +1516,25 @@ describe('SessionConversation', () => {
     expect(screen.getByRole('button', { name: /a\.ts/ })).toHaveAttribute('aria-expanded', 'true')
   })
 
+  it('lets the conversation stop following its end before it scrolls to the match', async () => {
+    const order: [string, Element][] = []
+    const released = (e: Event): number => order.push(['release', e.target as Element])
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      order.push(['scroll', this])
+    })
+    document.addEventListener(RELEASE_FOLLOW, released)
+    loaded(found)
+    show(idle)
+    await userEvent.click(await screen.findByRole('button', { name: 'Find in conversation' }))
+    await userEvent.type(findBox(), 'board')
+    order.length = 0
+    await userEvent.keyboard('{Enter}')
+    await vi.waitFor(() => expect(order.map(([what]) => what)).toEqual(['release', 'scroll']))
+    document.removeEventListener(RELEASE_FOLLOW, released)
+    expect(order[0][1]).toBe(order[1][1])
+    expect(order[0][1]).toHaveTextContent(/board/i)
+  })
+
   it("opens the bar that holds a match in a note's later paragraph", async () => {
     loaded([
       { kind: 'user', text: 'Go' },
