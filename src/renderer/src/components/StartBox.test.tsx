@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { onPhone } from '../test/fixtures'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { holdSheetExit, onPhone } from '../test/fixtures'
 import { StartBox } from './StartBox'
 
 const web = vi.hoisted(() => ({ on: false }))
@@ -17,21 +17,23 @@ afterEach(() => {
 
 const box = (
   props: Partial<React.ComponentProps<typeof StartBox>> = {}
-): { onClose: () => void; onSubmit: () => void } => {
+): { onClose: () => void; onClosing: () => void; onSubmit: () => void } => {
   const onClose = vi.fn()
+  const onClosing = vi.fn()
   const onSubmit = vi.fn()
   render(
     <StartBox
       title="New session in Shop"
       footer={<button type="button">Start</button>}
       onClose={onClose}
+      onClosing={onClosing}
       onSubmit={onSubmit}
       {...props}
     >
       <textarea aria-label="First message" />
     </StartBox>
   )
-  return { onClose, onSubmit }
+  return { onClose, onClosing, onSubmit }
 }
 
 it('starts on ⌘↵ or Ctrl+↵ from anywhere in the box', async () => {
@@ -76,7 +78,7 @@ describe('on a phone', () => {
   it('closes when its handle is dragged down, not up', () => {
     web.on = true
     onPhone()
-    const { onClose } = box()
+    const { onClose, onClosing } = box()
     const sheet = screen.getByRole('dialog')
     const handle = sheet.querySelector('[data-slot=sheet-handle]')!
     Object.defineProperty(sheet, 'offsetHeight', { value: 600 })
@@ -90,27 +92,19 @@ describe('on a phone', () => {
     expect(sheet.style.transition).toBe('')
     fireEvent.pointerDown(handle, { pointerId: 2, clientY: 100 })
     fireEvent.pointerMove(handle, { pointerId: 2, clientY: 300 })
+    expect(onClosing).not.toHaveBeenCalled()
     fireEvent.pointerUp(handle, { pointerId: 2, clientY: 300 })
+    expect(onClosing).toHaveBeenCalledOnce()
     expect(onClose).toHaveBeenCalledOnce()
   })
 
   it('stays mounted while it slides out, and reports the close after', async () => {
     web.on = true
     onPhone()
-    const real = window.getComputedStyle
-    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
-      const style = real(el, pseudo)
-      return (el as HTMLElement).dataset?.slot === 'start-sheet'
-        ? Object.defineProperty(style, 'animationName', {
-            get: () => (el as HTMLElement).dataset.state
-          })
-        : style
-    })
-    onTestFinished(() => {
-      vi.restoreAllMocks()
-    })
-    const { onClose } = box()
+    holdSheetExit()
+    const { onClose, onClosing } = box()
     await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClosing).toHaveBeenCalledOnce()
     const leaving = document.querySelector('[data-slot="start-sheet"]')!
     expect(leaving).toHaveAttribute('data-state', 'closed')
     expect(leaving).toHaveTextContent('New session in Shop')

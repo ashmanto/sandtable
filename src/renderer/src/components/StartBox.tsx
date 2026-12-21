@@ -3,8 +3,9 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { SheetClose, SheetContent } from '@/components/ui/sheet'
-import { usePhone } from '@/hooks/usePhone'
+import { usePhone, useTouch } from '@/hooks/usePhone'
 import { useSheetDrag } from '@/hooks/useSheetDrag'
+import { cn } from '@/lib/utils'
 import { Tip } from './Tip'
 
 function useAboveKeyboard(on: boolean): React.CSSProperties | undefined {
@@ -36,6 +37,56 @@ function AfterExit({ open, onClose }: { open: boolean; onClose: () => void }): n
   return null
 }
 
+/** A start box footer button, 44 px tall on a touch screen. */
+export function BoxButton({
+  className,
+  ...props
+}: React.ComponentProps<typeof Button>): React.JSX.Element {
+  const touch = useTouch()
+  return (
+    <Button size={touch ? 'lg' : 'default'} className={cn(touch && 'h-11', className)} {...props} />
+  )
+}
+
+/** A start box's Cancel, which closes it the way Close does. */
+export function CancelButton({ disabled }: { disabled?: boolean }): React.JSX.Element {
+  return (
+    <SheetClose asChild>
+      <BoxButton variant="outline" disabled={disabled}>
+        Cancel
+      </BoxButton>
+    </SheetClose>
+  )
+}
+
+/** A start box footer's desk-only Cancel and its Start button with the ⌘↵ hint. */
+export function StartButtons({
+  busy,
+  disabled,
+  onStart,
+  children
+}: {
+  busy?: boolean
+  disabled?: boolean
+  onStart: () => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  const phone = usePhone()
+  return (
+    <>
+      {!phone && <CancelButton disabled={busy} />}
+      <BoxButton disabled={disabled} onClick={onStart}>
+        {children}
+        {!phone && (
+          <span aria-hidden className="text-[11px] opacity-60">
+            ⌘↵
+          </span>
+        )}
+      </BoxButton>
+    </>
+  )
+}
+
 /** The box a session starts from: a dialog on a desk, a bottom sheet you can drag down on a phone; ⌘↵ submits it. */
 export function StartBox({
   title,
@@ -43,6 +94,7 @@ export function StartBox({
   footer,
   busy,
   onClose,
+  onClosing,
   onSubmit
 }: {
   title: React.ReactNode
@@ -50,11 +102,17 @@ export function StartBox({
   footer?: React.ReactNode
   busy?: boolean
   onClose: () => void
+  onClosing?: () => void
   onSubmit?: () => void
 }): React.JSX.Element {
   const phone = usePhone()
   const [open, setOpen] = useState(true)
-  const { sheet, handle } = useSheetDrag<HTMLDivElement>(() => setOpen(false))
+  const shut = (): void => {
+    onClosing?.()
+    if (phone) setOpen(false)
+    else onClose()
+  }
+  const { sheet, handle } = useSheetDrag<HTMLDivElement>(shut)
   const fit = useAboveKeyboard(phone)
   const submitKey = (e: React.KeyboardEvent): void => {
     if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || busy || e.defaultPrevented) return
@@ -65,10 +123,7 @@ export function StartBox({
     <div className="flex flex-wrap items-center justify-end gap-2">{footer}</div>
   )
   return (
-    <Dialog
-      open={open || !phone}
-      onOpenChange={(next) => !next && !busy && (phone ? setOpen(false) : onClose())}
-    >
+    <Dialog open={open || !phone} onOpenChange={(next) => !next && !busy && shut()}>
       {phone ? (
         <SheetContent
           ref={sheet}

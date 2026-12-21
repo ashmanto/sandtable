@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { BookMarked, Folder, Gauge, GitBranch, Sparkles } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { usePhone, useTouch } from '@/hooks/usePhone'
 import { useWorktreeSetup } from '@/hooks/useWorktreeSetup'
-import { cn, errorMessage } from '@/lib/utils'
+import { errorMessage } from '@/lib/utils'
 import {
   EFFORT_CHOICES,
   MODEL_CHOICES,
@@ -17,7 +15,7 @@ import { SETUP_CANCELLED, SETUP_FAILED } from '../../../shared/worktreeSetup'
 import { SetupBlock } from './SetupBlock'
 import { ChoiceChip, ComposerMessage } from './StartChips'
 import type { OpenRoutine } from './RoutineEditor'
-import { StartBox } from './StartBox'
+import { BoxButton, StartBox, StartButtons } from './StartBox'
 
 type Created = [string, string, boolean, undefined, string, Model | null, string, Effort | null]
 
@@ -33,8 +31,6 @@ export function NewSessionDialog({
   onClose: () => void
   onRoutine: OpenRoutine
 }): React.JSX.Element {
-  const phone = usePhone()
-  const touch = useTouch()
   const [github, setGithub] = useState(project.repos[0]?.github ?? '')
   const [worktree, setWorktree] = useState(false)
   const [message, setMessage] = useState('')
@@ -92,7 +88,6 @@ export function NewSessionDialog({
   }
 
   const canStart = !busy && !cancelling && !failed
-  const size = touch ? 'lg' : 'default'
 
   return (
     <StartBox
@@ -102,11 +97,10 @@ export function NewSessionDialog({
       onSubmit={canStart ? () => void start() : undefined}
       footer={
         <>
-          <Button
+          <BoxButton
             variant="ghost"
-            size={size}
             disabled={busy}
-            className={cn('mr-auto', touch && 'h-11')}
+            className="mr-auto"
             onClick={() => {
               onRoutine(project, undefined, {
                 repo: github,
@@ -119,31 +113,10 @@ export function NewSessionDialog({
             }}
           >
             Save as routine
-          </Button>
-          {!phone && (
-            <Button
-              variant="outline"
-              size={size}
-              disabled={busy}
-              className={cn(touch && 'h-11')}
-              onClick={close}
-            >
-              Cancel
-            </Button>
-          )}
-          <Button
-            size={size}
-            disabled={!canStart}
-            className={cn(touch && 'h-11')}
-            onClick={() => void start()}
-          >
+          </BoxButton>
+          <StartButtons busy={busy} disabled={!canStart} onStart={() => void start()}>
             {busy ? 'Starting' : 'Start'}
-            {!phone && (
-              <span aria-hidden className="text-[11px] opacity-60">
-                ⌘↵
-              </span>
-            )}
-          </Button>
+          </StartButtons>
         </>
       }
     >
