@@ -174,8 +174,8 @@ them through Tailwind classes and never name a raw color.
   250 ms with `ease-drawer` and leaves over 150 ms; with reduced motion it appears and goes at
   once. The terminal drawer in a session's conversation slides up from the bottom and back down
   over 250 ms with `ease-drawer`, at once with reduced motion. On a phone, the board's **View**
-  sheet slides up from the bottom over 250 ms with `ease-drawer` and leaves over 150 ms, at once
-  with reduced motion. List navigation and anything repeated
+  sheet, the start box, and a chip sheet slide up from the bottom over 250 ms with `ease-drawer`
+  and leave over 150 ms, at once with reduced motion. List navigation and anything repeated
   many times a minute also responds at once.
 - Entrances use opacity plus a 5 to 10 px slide or `scale(.95)` to 1, or for a work bar's new
   mark a grow from 30% of its height, ease-out, at most 250 ms;
@@ -598,10 +598,26 @@ them through Tailwind classes and never name a raw color.
 - On a phone, a dialog fills the screen on `popover` with no corners or ring, padded in from the
   safe areas, and its **Close** is 44 px, 4 px in from the top and right safe areas. A row that
   can't wrap is cut off at the dialog's width, so a dialog never scrolls sideways. On a touch
-  screen, every 44 px icon button, in a header or a dialog, shows a 20 px icon. In the New
-  session dialog and the routine editor, **Model** and **Effort** scroll sideways when they're
-  wider than the screen, and the routine editor stacks its form above **Build with Claude**, each
-  the full width.
+  screen, every 44 px icon button, in a header or a dialog, shows a 20 px icon. The routine
+  editor stacks its form above **Build with Claude**, each the full width.
+- On a phone, the [start box](#new-session-dialog) (**New session** and a ticket's **Start**
+  check and Start dialog) is a bottom sheet instead of a dialog: `popover` over the `scrim`, with
+  `radius-card` top corners, padded in from the bottom safe area. It sits above the keyboard and is
+  at most the visible height less the top safe area or 24 px, whichever is more, so the keyboard
+  never covers **Start**. On top, a 20 px grab handle holds a 36 by 5 px `line-2` pill; then the
+  title, 13 px weight 500, with a 44 px **Close** at its right; then the content, which scrolls,
+  16 px from the sides; then the footer. Dragging the handle moves the sheet with the finger. Let
+  go past 30% of its height, or after a flick faster than 0.5 px/ms over the last 100 ms, and it
+  closes; otherwise it springs back over 250 ms on `ease-drawer`, at once with reduced motion.
+  Dragging up resists more the further it goes. Any close slides the sheet out before it goes.
+  While it starts a session, it has no **Close** and doesn't drag.
+- On a phone, a chip's menu in the start box or the routine editor is a chip sheet: a bottom
+  sheet over the `scrim`, at most 75% of the screen tall, titled with the chip's name, with a
+  row per choice at least 48 px tall: a 16 px check on the picked one, the name, and its help in
+  11 px `fg-3` under it. Picking a choice closes the sheet, apart from **Extra repos**, which stays
+  open while you check repos off. Closing it puts focus back on the chip. While a chip sheet is
+  open, the start box behind it scales to 94% from its top edge and dims to 82% brightness over
+  250 ms on `ease-drawer`, at once with reduced motion.
 - On a screen without hover, controls that otherwise show only on hover always show: the
   sidebar's **More** and **Clear Needs you**, a session card's end button, a code block's
   **Copy**, and a diff line's comment button.
@@ -708,15 +724,23 @@ them through Tailwind classes and never name a raw color.
 - The action row holds at most one 20 px button, then the Remote Control mark; **Start** also
   has the model chip and **Start with…** after it:
   - **Start** on a ticket with no session, or whose worktree was removed, that isn't done. **Start**
-    first runs the [Start check](#start-check-dialog), then opens the Start dialog when the
-    project has more than one repo or the ticket has none. Its title is "Start <#n> <title>" and
-    its description "Runs Claude Code in a new worktree of <repo>." For a Linear or Jira issue with no
-    repo it first asks **Repo for the worktree**, a radio box per project repo with none chosen
-    (the description reads "Choose the repo the worktree goes in." and **Start** is disabled
-    until one is), unless the project has one repo, which it uses without asking. Then **Extra
-    repos (optional)** offers the project's other repos as checkboxes, pre-checked with the
-    extra repos of the ticket's newest session; it's left out when there are none and until a repo
-    for the worktree is chosen. Then it runs the [readiness check](#readiness-check) and the
+    first runs the [Start check](#start-check-dialog), then, in the same box, shows the Start
+    dialog when the project has more than one repo or the ticket has none: the [New
+    session](#new-session-dialog) start box titled "Start ticket in <project>", with no first
+    message. It opens with the ticket row, the key in monospace `fg-3` and the title at weight 500
+    on `card` with `radius-card` corners and 12 px by 10 px padding, then "Runs Claude Code in a
+    new worktree of <repo>." in `fg-2`, then the chip row. A ticket with a repo shows it there as
+    plain 11 px `fg-2` text with a 14 px `BookMarked`, focusable and named "Repo: <repo>". For a
+    Linear or Jira issue with no repo, a **Repo for the worktree** chip lists the project's repos
+    with none chosen: it reads "Choose a repo" in `fg` with a dashed border, the line reads
+    "Choose the repo the worktree goes in.", and **Start** is disabled and ⌘↵ does nothing until
+    one is chosen, unless the project has one repo, which it uses without asking. Then an **Extra
+    repos** chip
+    (`BookMarked`, named) whose menu checks off the project's other repos and stays open while you
+    pick, pre-checked with the extra repos of the ticket's newest session; it reads "None", the
+    short names of one or two repos, or "<n> repos", and it's left out when there are none and
+    until a repo for the worktree is chosen. Its footer is **Cancel** (desk only) and **Start**.
+    Then it runs the [readiness check](#readiness-check) and the
     [overlap check](#overlap-check) on the card; then
     the folder check and the start run together, and the button reads "Starting" and is disabled. **Choose
     folder…** reads "Checking folder" while it works.
@@ -807,9 +831,12 @@ them through Tailwind classes and never name a raw color.
 
 ### Start check dialog
 
-- **Start**, on a card or in the ticket view, opens the check before the Start dialog. It uses the
-  same dialog layout as the Start dialog, and each step has its own title, with **Cancel**
-  (outline) on the left of the footer:
+- **Start**, on a card or in the ticket view, opens the check before the Start dialog, in the
+  same [start box](#new-session-dialog): when the check passes and the Start dialog is needed, the
+  box turns into it in place, so on a phone the sheet stays up. Each step has its own title, and
+  the footer has **Cancel** (outline, on a phone too) before the step's buttons. Any close,
+  whether **Cancel**, **Close**, Escape, a click outside, or a drag down on a phone, stops the
+  check, so a result that arrives later is dropped:
   - "Checking #<n>…", shown only while it checks again after **Apply**. A first check that finds
     nothing shows no dialog.
   - "Asking Claude for the area and blockers…" on a ticket without an `area:` label, saying that
@@ -1963,23 +1990,36 @@ them through Tailwind classes and never name a raw color.
 
 ### New session dialog
 
-- **New session** opens a dialog, "New session in <project>", with "Runs Claude Code with no
-  ticket. Leave the first message empty to type it in the terminal." With more than one repo, a **Repo** group lists the
-  project's repos as radio boxes. The list shows about four radio boxes, up to 192 px, and
-  scrolls on its own, as it does in the Start dialog and the routine editor. A **Where** group holds two radio boxes, like the add-project
-  flow's: **Main checkout** (the default, "Runs in <path>, the folder you also work in, so it can
-  change your files there.") and **New worktree** ("Gets its own branch and worktree, for changing
-  code."). Then **First message**, a textarea with the placeholder "Optional", up to 240 px tall.
-  Between **Where** and **First message**, a **Model** group: a segmented control, the
-  **Appearance** toggle's shape at the dialog's full width, with Account default, Fable, Opus, Sonnet,
-  and Haiku, each segment as wide as its name with the spare width shared out, set to the project's model. The choice applies only to this session.
-  An **Effort** group follows in the same shape, with Account default, Low, Medium, High, Extra
-  high, and Max, set to the project's effort, and also applies only to this session.
-  Group headings are 11 px, weight 500, in `fg-2`.
+- **New session** opens the start box, a dialog titled "New session in <project>" that reads
+  like a composer, with no description. The first message comes first: a borderless text box
+  named "First message", with the placeholder "What should Claude do first? Leave it empty to type
+  in the terminal." in `fg-4`, at least 88 px tall, growing with its text up to 40% of the window
+  and then scrolling. It takes focus on a desk, but not on a phone, so the keyboard stays down.
+- Under it, a wrapping row of setting chips 8 px apart: **Repo**, with more than one repo;
+  **Where**; **Model**; and **Effort**. A chip is a 28 px pill (44 px on a touch screen) with a
+  1 px `line-2` border, no fill (`fg` at 8% on hover and while its menu is open), a 14 px icon,
+  and its value in 11 px `fg-2` (13 px on a touch screen), cut off with an ellipsis, then a 12 px
+  chevron. **Model** (`Sparkles`) and **Effort** (`Gauge`) put their name in `fg-3` before the
+  value; **Repo** (`BookMarked`) and **Where** show only the value, **Where** with a `Folder` for
+  **Main checkout** or a `GitBranch` for **New worktree**. A chip whose value differs from the
+  one the box opened with turns `fg`. Its tooltip and accessible name read "<name>: <value>",
+  such as "Model: Opus".
+- A chip opens a menu of its choices, start-aligned, up to 320 px tall and wide, scrolling, with
+  radio items, the picked one marked with a dot; a choice with help shows it in 11 px `fg-3` under
+  its name. Escape closes an open menu first and puts focus back on its chip. **Where** lists
+  **Main checkout** (the default, "Runs in <path>, the folder you also work in, so it can change
+  your files there.") and **New worktree** ("Gets its own branch and worktree, for changing
+  code."). **Model** lists Account default, Fable, Opus, Sonnet, and Haiku,
+  set to the project's model; **Effort** lists Account default, Low, Medium, High, Extra high, and
+  Max, set to the project's effort. Each pick applies only to this session. On a phone the menu
+  is a [chip sheet](#phone).
 - The footer has a ghost **Save as routine** on the left, which closes the dialog and opens the
-  [routine editor](#routine-editor) with its repo, place, message, model, and effort, then **Cancel** (outline)
-  and **Start**. While it works, **Start** reads "Starting",
-  every button is disabled, and Escape or a click outside doesn't close the dialog.
+  [routine editor](#routine-editor) with its repo, place, message, model, and effort, then
+  **Cancel** (outline) and **Start**, which ends in a "⌘↵" hint in 11 px at 60% opacity, hidden
+  from screen readers. ⌘↵ (Ctrl+↵) anywhere in the box starts, as **Start** does, unless a chip's
+  menu took the key. On a phone the footer has no **Cancel** and no hint. On a touch screen the
+  footer buttons are 44 px. While it works, **Start** reads "Starting", every button is
+  disabled, the close button goes, and Escape, a click outside, or a drag doesn't close the box.
 - A **New worktree** start with a [worktree setup](#worktree-setup) shows its block above the
   footer while it runs. The block's **Cancel** stops it and removes the worktree if it's clean.
   A failed setup keeps the worktree: **Start anyway** starts without setup with the choices the
@@ -2050,17 +2090,15 @@ them through Tailwind classes and never name a raw color.
 
 ### Routine editor
 
-- A dialog laid out like New session: "New routine in <project>" or "Edit <name>", with "Starts a
+- A dialog, "New routine in <project>" or "Edit <name>", with "Starts a
   session without a ticket with this first message, in one click, on a schedule, or when a ticket
   gets a label or its checks fail." Its fields,
-  in order: **Name**; **Repo**, with more than one repo; **Where it runs**, the same two radio
-  boxes and help as New session's **Where**; **Model**, New session's **Model** group with
-  **Project** first, named "Project (<model>)", which follows the project's model and is picked on
-  a new routine, with "Project follows the project's model, <model>." under it;
-  **Effort**, New session's **Effort** group with **Project** first in the same way, named
-  "Project (<effort>)", with "Project follows the project's effort, <effort>." under it;
-  **First message**, a textarea up to 240 px tall;
-  **Allowed without asking**, a two-row monospace textarea up to 160 px tall with the placeholder
+  in order: **Name**; **First message**, a three-row textarea up to 240 px tall; a row of
+  [New session](#new-session-dialog)'s chips: **Repo**, with more than one repo, **Where it
+  runs**, with **Where**'s choices and help, **Model**, and **Effort**, with **Project** first in
+  both, picked on a new routine, with "Follows the project's model, <model>." or "Follows the
+  project's effort, <effort>." as its help in the menu; then **Allowed without asking**, a
+  two-row monospace textarea up to 160 px tall with the placeholder
   "Bash(npm outdated)" and "One permission rule per line, such as Bash(npm audit:*). Only this
   routine's sessions you start or schedule use them without asking." in 11 px `fg-2` under it; and
   **Run on a schedule**, a switch, off for a new routine, with "Starts while Sandtable is open and
@@ -2071,7 +2109,9 @@ them through Tailwind classes and never name a raw color.
   Headings are 11 px, weight 500, in `fg-2`, apart from the switches' labels, 13 px at weight 500
   in `fg`. When the routine's repo is no longer in the project, the editor picks the project's first repo. A copy
   from **Copy to project…** whose repo the project lacks starts with no repo picked when the
-  project has two or more, and **Save** or **Build with Claude** then shows "Pick a repo".
+  project has two or more, its **Repo** chip reads "Choose a repo" in `fg` with a dashed border,
+  and **Save** or **Build with Claude** then shows "Pick a repo". The editor stays a dialog on a
+  phone; only its chips' menus become [chip sheets](#phone).
 - With the switch on, seven 24 px pill toggles follow, Monday first, each showing its short day
   name and named by its full one, with Monday to Friday pressed on a new routine. A pressed day
   is `neutral-soft` with `fg` text at weight 500, an unpressed one `fg-3`, each in a `line-2`
@@ -2112,7 +2152,10 @@ them through Tailwind classes and never name a raw color.
   doesn't have adds "Not in this project: <repo>". After a reply, a failed turn, or **Start
   over**, the focus is back in the message box.
 - A field the latest reply changed shows a neutral chip, "Changed by Claude", beside its heading,
-  until you edit it. Only what a reply changes from the fields it was sent with counts, so an edit
+  until you edit it. For **Repo** and **Where it runs**, which sit in the chip row, the chip shows
+  under the row beside the field's name as an 11 px weight 500 `fg-2` heading, and Claude's offer
+  for them shows there too. Only what a reply changes from the fields it was sent with counts, so
+  an edit
   made while Claude answers stays. A field you edited keeps your value, and Claude's shows 6 px
   under it in an 8 px `card` box: "You edited this field. Claude suggests:", the value (monospace
   for the rules, with the refusal in `danger` when they would be refused), then **Use Claude's**

@@ -25,7 +25,7 @@ refusal, a notification title, or a format example.
 - **Autopilot** is set per project on the **Review** step, off by default, with its label
   (`autopilot` by default) and its **Work in progress** limit (1 to 10 sessions, 2 by default).
   The board header shows **Autopilot** while it's on. See [Autopilot](#autopilot).
-- The arrow keys move between the radio boxes in a group, here and in **New session**.
+- The arrow keys move between the radio boxes in a group.
 - Projects are saved in Sandtable's data folder.
 
 ### Worktree setup
@@ -1095,9 +1095,9 @@ refusal, a notification title, or a format example.
 
 - **New session**, at the end of the board's **Sessions** strip, under each open project in the
   sidebar, and in a project's **More** menu, starts a Claude Code session without a ticket.
-- Its dialog asks for the repo when the project has more than one, and where the session runs:
-  **Main checkout** (the default), whose files it can change, or **New worktree**, with its own
-  `session-` branch.
+- Its box puts the first message first, with chips under it for the repo when the project has
+  more than one, and where the session runs: **Main checkout** (the default), whose files it can
+  change, or **New worktree**, with its own `session-` branch. ⌘↵ starts it.
 - You can write its first message, or leave it empty and type it in the terminal. A session
   started without one shows **Idle** until you send it.
 - **Save as routine** turns the dialog's choices into a new routine instead.
@@ -1283,7 +1283,7 @@ refusal, a notification title, or a format example.
   `sonnet`, or `haiku`, aliases that follow Claude Code's latest model of that kind.
 - **Start**, on a card and in the ticket view, has a model chip that shows the model the session
   will run on and opens a menu to pick another for that one session.
-- **New session** has the same choice as a **Model** group. A pick changes only that session, never
+- **New session** has the same choice as a **Model** chip. A pick changes only that session, never
   the project.
 - The session saves its model, and **Resume** and turning Remote Control off start it again on the
   same model.
@@ -1305,7 +1305,7 @@ refusal, a notification title, or a format example.
   so `claude` uses the account's default effort.
 - **Low**, **Medium**, **High**, **Extra high**, and **Max** start `claude` with `--effort low`,
   `medium`, `high`, `xhigh`, or `max`, on any model.
-- **New session** has an **Effort** group after **Model**. A pick changes only that session.
+- **New session** has an **Effort** chip after **Model**. A pick changes only that session.
   **Start** uses the project's effort.
 - The session saves its effort, and **Resume** and turning Remote Control off start it again at the
   same effort.
@@ -1717,6 +1717,9 @@ refusal, a notification title, or a format example.
   rest under **More actions**. The ticket's chat is its own tab, the terminal opens above the
   composer, and dialogs fill the screen. In a browser, **Appearance** and **Open Notification
   Settings** are left out, and **Choose folder…** answers "This works only on your Mac."
+- On a phone, **New session**, and a ticket's **Start** check and Start dialog when they show, open
+  as a bottom sheet above the keyboard that you drag down to close, and a setting chip's menu opens
+  as a sheet over it.
 
 ## Setup guide
 
