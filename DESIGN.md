@@ -215,8 +215,9 @@ them through Tailwind classes and never name a raw color.
 - In a work bar, marks added while the reply is live grow up from their bottom and fade in over
   250 ms with `ease-out-quart`; the running call's mark pulses until the call ends, after its grow
   when it was added live. Marks already there when the bar appears or the reply goes live again
-  don't grow. Every work bar's body fades in and slides down 6 px over 200 ms with `ease-out-cubic` as it opens. With reduced motion the marks and the
-  body appear at once and the pulse stops.
+  don't grow. Every call in a work bar fades in and slides down 6 px over 200 ms with
+  `ease-out-cubic` as the bar opens or the call arrives in an open bar. With reduced motion the
+  marks and the calls appear at once and the pulse stops.
 - The activity strip's earlier steps open and close by growing their row from nothing to their
   height over 200 ms with `ease-out-cubic`, and its chevron turns over 150 ms with `ease-out-quart`,
   like the sidebar's chevrons; with reduced motion both happen at once.
@@ -235,7 +236,7 @@ them through Tailwind classes and never name a raw color.
 - With reduced motion, transforms drop: every slide, rise, or scale becomes a short opacity fade,
   carets and switch thumbs jump, conversations jump to their end, the find bar and command palette
   appear at once, spinners stand still, the working line's shimmer and tool key stop, the work
-  bar's marks and open body appear at once, and **Reviewing**'s icon and the work bar's newest mark
+  bar's marks and calls appear at once, and **Reviewing**'s icon and the work bar's newest mark
   stop pulsing.
 
 ## Layout
@@ -1369,16 +1370,14 @@ them through Tailwind classes and never name a raw color.
     truncated: the live step, such as "Running npm test", while Claude works on the newest reply
     and its last entry is a call, otherwise a summary, such as "Read 2 files, edited 2 files, ran 5
     commands, searched once" (read and edited count distinct files, then "ran N commands",
-    "searched once" or "searched N times", "used N other tools"). Closed, the first paragraph of
-    each of Claude's newest three messages in the bar follows under the caption in 12 px, as plain
-    text on one line each, truncated, each led by a 2 × 12 px message mark: the newest in `fg-2`
-    with an `fg-2` mark, the others in `fg-3` with `fg-3` marks. With more than three, "N earlier
-    messages" in 11 px `fg-4` comes first. The whole closed bar is one button named by its summary, with ", N
-    failed" when a call failed, so its name doesn't change with the caption. Marks added while the
+    "searched once" or "searched N times", "used N other tools"). The header and the
+    caption are one button named by its summary, with ", N failed" when a call failed, so its name
+    doesn't change with the caption. Marks added while the
     reply is live grow in; the running call's mark pulses, after its grow when it was added live. The chevron points
-    right, and down while the bar is open. Open, the bar lists its
-    messages and calls in order, separated by `line` rules, in the "Tinted rows" direction picked
-    from a prototype. Each call is an 11 px row with a chevron, the same mark the strip shows for
+    right, and down while the bar is open. Closed or open, the bar
+    shows each of its messages in full under the caption, the "Full in bar" direction picked from a
+    prototype; opening it adds the calls, so messages and calls read in order, each under a `line`
+    rule, in the "Tinted rows" direction picked from a prototype. Each call is an 11 px row with a chevron, the same mark the strip shows for
     it, the tool name in monospace `fg-3` at least 56 px wide so the summaries line up, its summary
     in `fg-2`, truncated, and **Error** in `danger` when it failed; a failed call's row has a
     `danger-soft` fill and its tool name in `danger`. Each message sits on `surface`, padded 10 px
@@ -1421,11 +1420,12 @@ them through Tailwind classes and never name a raw color.
     match** (`ChevronDown`, "Next match (↩)"), both disabled with no matches, and **Close** (`X`,
     "Close (Esc)"). Matches are case-insensitive, in messages and tool rows, including the input and
     output of folded tool calls. Find skips Sandtable's own labels: **You** and **Claude**, a work
-    bar's caption, its "N failed" and "N calls", and its first lines of Claude's messages, **Input**, **Output**,
+    bar's caption and its "N failed" and "N calls", **Input**, **Output**,
     "No output", "Command output", "You stopped Claude.", "Conversation compacted at …", "Deleted",
     an automatic review round's block, and a code block's or table's bar. Each match is highlighted
     in `selection` and the current one in `find-current`, without changing the text. The first
-    current match is the first at or below the top of the view. Enter and Shift+Enter step to the
+    current match is the first at or below the top of the view; one in a folded call counts from where
+    the call would show. Enter and Shift+Enter step to the
     next and previous match, wrapping, open any folded work bar and call around it, and scroll it to
     the middle. Moving to a match, by typing or stepping, stops the conversation following its end,
     as scrolling up does. Esc or **Close** clears the highlights and returns the focus to the

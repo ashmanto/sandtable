@@ -49,7 +49,7 @@ const lowered = (entry: WorkEntry): { label: string; body: string } =>
         label: `${entry.name}\0${entry.summary}\0${entry.error ? 'error' : ''}`.toLowerCase(),
         body: `${entry.input}\0${entry.output ?? ''}`.toLowerCase()
       }
-    : { label: '', body: entry.text.toLowerCase() }
+    : { label: '', body: '' }
 
 function SentImages({
   sessionId,

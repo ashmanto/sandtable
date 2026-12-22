@@ -728,9 +728,9 @@ refusal, a notification title, or a format example.
   fence, or the table as its Markdown rows.
 - Each Claude reply shows its tool calls and in-between messages in one bar: a mark per call that
   names it on hover, the number of calls, and a line that sums up the work, such as "Read 2 files,
-  ran 5 commands", with failed calls counted, then its answer in full. The bar opens to the
-  messages and a row per call, which opens to show its input and output. Clicking a mark opens
-  the bar at that call or message.
+  ran 5 commands", with failed calls counted, then its answer in full.
+- The bar always shows its messages in full, and opens to a row per call between them, which opens
+  to show its input and output. Clicking a mark opens the bar at that call or message.
 - Links in tool input and output open in the browser.
 - A slash command you ran, such as `/context`, shows as a card with what it printed. A skill shows
   the card alone, and `/clear` and `/compact` don't get one.
@@ -757,7 +757,7 @@ refusal, a notification title, or a format example.
 - **Find in conversation** (⌘F, while the tab shows) highlights every match in the text of
   messages and tool rows, case-insensitive, and leaves out Sandtable's own labels.
 - Find counts matches up to 1,000 and steps through them with Enter and Shift+Enter, opening the
-  folded work bar and tool call that hold the match.
+  folded work bar and tool call when a call holds the match.
 - **Your messages** lists the messages you sent, by their first line, with a filter; picking one
   scrolls the conversation to it.
 - Both sit at the top of the conversation, in the session view too.

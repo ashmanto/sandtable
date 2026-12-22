@@ -214,28 +214,40 @@ describe('SessionConversation', () => {
     { kind: 'assistant', text: 'Done' }
   ]
 
-  it('shows the first line of each note under a closed bar', async () => {
-    loaded([...noted, tool('Bash', 'npm run lint'), { kind: 'assistant', text: 'All good' }])
-    show(idle)
-    expect(await screen.findByText("I'll check tests")).toBeVisible()
-    expect(screen.getByText('Done')).toBeVisible()
-    expect(screen.queryByText('more')).not.toBeInTheDocument()
-  })
-
-  it('shows only the newest three notes under a closed bar, after a count of the earlier ones', async () => {
+  it('shows every note in full in a closed bar, outside its button, and hides the calls', async () => {
     loaded([
       { kind: 'user', text: 'Go' },
       ...[1, 2, 3, 4, 5].flatMap((n): ConversationEntry[] => [
-        { kind: 'assistant', text: `Note ${n}` },
+        { kind: 'assistant', text: `Note **${n}**\n\nmore ${n}` },
         tool('Bash', `step ${n}`)
       ]),
       { kind: 'assistant', text: 'Answer' }
     ])
     show(idle)
-    expect(await screen.findByText('2 earlier messages')).toBeVisible()
-    expect(screen.queryByText('Note 2')).not.toBeInTheDocument()
-    expect(screen.getByText('Note 3')).toHaveClass('text-fg-3')
-    expect(screen.getByText('Note 5')).toHaveClass('text-fg-2')
+    const bar = await screen.findByRole('button', { name: 'Ran 5 commands' })
+    expect(bar).toHaveAttribute('aria-expanded', 'false')
+    for (const n of [1, 2, 3, 4, 5]) {
+      expect(screen.getByText(`more ${n}`)).toBeVisible()
+      expect(screen.getByText(`more ${n}`).closest('button')).toBeNull()
+    }
+    expect(screen.queryByRole('button', { name: /^Bash/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the calls between the notes when it opens, and hides them again', async () => {
+    loaded([
+      { kind: 'assistant', text: 'First' },
+      tool('Bash', 'one'),
+      { kind: 'assistant', text: 'Second' },
+      tool('Bash', 'two')
+    ])
+    show(idle)
+    const bar = await screen.findByRole('button', { name: 'Ran 2 commands' })
+    await userEvent.click(bar)
+    const rows = [...bar.parentElement!.querySelectorAll('[data-entry]')].map((r) => r.textContent)
+    expect(rows).toEqual(['First', 'Bashone', 'Second', 'Bashtwo'])
+    await userEvent.click(bar)
+    expect(screen.queryByRole('button', { name: /^Bash/ })).not.toBeInTheDocument()
+    expect(screen.getByText('Second')).toBeVisible()
   })
 
   it('opens to notes and calls, each call to Input and Output', async () => {
@@ -263,8 +275,7 @@ describe('SessionConversation', () => {
     loaded(noted)
     show(session('T1', { id: 's1', state: 'running' }))
     const bar = await screen.findByRole('button', { name: /Ran 1 command/ })
-    expect(screen.getByText('Done')).toBeInTheDocument()
-    expect(screen.getByText('Done').closest('button')).toBe(bar)
+    expect(screen.getByText('Done').closest('[data-entry]')).not.toBeNull()
     expect(bar.querySelector('.lucide-loader-circle')).not.toBeNull()
     expect(bar.querySelector('.lucide-square-terminal')).toBeNull()
   })
@@ -273,7 +284,7 @@ describe('SessionConversation', () => {
     loaded(noted)
     show(session('T1', { id: 's1', state: 'running', compacting: '2026-12-18T10:00:00Z' }))
     const bar = await screen.findByRole('button', { name: /Ran 1 command/ })
-    expect(screen.getByText('Done').closest('button')).toBeNull()
+    expect(bar.parentElement).not.toContainElement(screen.getByText('Done'))
     expect(bar.querySelector('.lucide-square-terminal')).not.toBeNull()
   })
 
@@ -299,10 +310,10 @@ describe('SessionConversation', () => {
     const { rerender } = render(view('idle', noted))
     const bar = screen.getByRole('button', { name: /Ran 1 command/ })
     rerender(view('running', noted))
-    expect(screen.getByText('Done').closest('button')).toBeNull()
+    expect(bar.parentElement).not.toContainElement(screen.getByText('Done'))
     expect(bar.querySelector('.lucide-square-terminal')).not.toBeNull()
     rerender(view('running', [...noted, tool('Bash', 'npm run lint')]))
-    expect(screen.getByText('Done').closest('button')).toBe(bar)
+    expect(bar.parentElement).toContainElement(screen.getByText('Done'))
     expect(bar.querySelector('.lucide-loader-circle')).not.toBeNull()
   })
 
@@ -310,7 +321,7 @@ describe('SessionConversation', () => {
     const { rerender } = render(view('idle', noted))
     rerender(view('running', [...noted.slice(1), { kind: 'assistant', text: 'Checking lint' }], 1))
     const bar = screen.getByRole('button', { name: /Ran 1 command/ })
-    expect(screen.getByText('Checking lint').closest('button')).toBe(bar)
+    expect(bar.parentElement).toContainElement(screen.getByText('Checking lint'))
     expect(bar.querySelector('.lucide-loader-circle')).not.toBeNull()
   })
 
@@ -494,15 +505,14 @@ describe('SessionConversation', () => {
     expect(bar.querySelector('.mark-in, .mark-live, .soft-pulse')).toBeNull()
   })
 
-  it('offers Copy on code in notes inside an open bar', async () => {
+  it('offers Copy on code in notes inside a closed bar', async () => {
     loaded([
       tool('Bash', 'ls'),
       { kind: 'assistant', text: '```\nnote code\n```' },
       tool('Read', 'a.ts')
     ])
     show(idle)
-    await userEvent.click(await screen.findByRole('button', { name: /Read 1 file/ }))
-    expect(screen.getAllByRole('button', { name: 'Copy code' })).toHaveLength(1)
+    expect(await screen.findAllByRole('button', { name: 'Copy code' })).toHaveLength(1)
   })
 
   it('offers Copy on code in replies from Claude, not in yours', async () => {
@@ -1516,6 +1526,48 @@ describe('SessionConversation', () => {
     expect(screen.getByRole('button', { name: /a\.ts/ })).toHaveAttribute('aria-expanded', 'true')
   })
 
+  it('starts at a match in a hidden call by where the call would show', async () => {
+    loaded([
+      { kind: 'user', text: 'Old board' },
+      tool('Read', 'a.ts'),
+      { kind: 'assistant', text: 'Long feedback' },
+      tool('Bash', 'npm test', 'the board'),
+      { kind: 'assistant', text: 'Done' }
+    ])
+    show(idle)
+    const note = (await screen.findByText('Long feedback')).closest('[data-entry]')
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element
+    ) {
+      if (this === note) return new DOMRect(0, -500, 100, 800)
+      return new DOMRect(0, this.matches('li') ? -600 : 0, 100, 0)
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Find in conversation' }))
+    fireEvent.change(findBox(), { target: { value: 'board' } })
+    expect(counter()).toHaveTextContent(/^2 of 2$/)
+  })
+
+  it('opens the bar for a match in a call after a note', async () => {
+    loaded([
+      tool('Read', 'a.ts'),
+      { kind: 'assistant', text: 'Checking' },
+      tool('Bash', 'npm test', 'a hidden word'),
+      { kind: 'assistant', text: 'Done' }
+    ])
+    show(idle)
+    await userEvent.click(await screen.findByRole('button', { name: 'Find in conversation' }))
+    await userEvent.type(findBox(), 'hidden')
+    expect(screen.getByRole('button', { name: /Read 1 file/ })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
+    expect(screen.getByRole('button', { name: /^Bash/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /^Read.*a\.ts/ })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    )
+  })
+
   it('lets the conversation stop following its end before it scrolls to the match', async () => {
     const order: [string, Element][] = []
     let asked: unknown
@@ -1541,7 +1593,7 @@ describe('SessionConversation', () => {
     expect(asked).toEqual({ block: 'center', container: 'nearest' })
   })
 
-  it("opens the bar that holds a match in a note's later paragraph", async () => {
+  it('leaves the bar closed for a match in a note', async () => {
     loaded([
       { kind: 'user', text: 'Go' },
       { kind: 'assistant', text: 'Checking\n\nthe hidden word' },
@@ -1554,7 +1606,7 @@ describe('SessionConversation', () => {
     expect(counter()).toHaveTextContent(/^1 of 1$/)
     expect(screen.getByRole('button', { name: /Ran 1 command/ })).toHaveAttribute(
       'aria-expanded',
-      'true'
+      'false'
     )
     expect(screen.getByText('the hidden word')).toBeVisible()
   })

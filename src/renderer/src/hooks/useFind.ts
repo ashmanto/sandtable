@@ -21,6 +21,11 @@ const textNodes = (root: Node): TreeWalker =>
 const topOf = (range: Range): number => {
   const box = range.getBoundingClientRect()
   if (box.height) return box.top
+  let hidden: Element | null = null
+  for (let el = range.startContainer.parentElement; el; el = el.parentElement)
+    if (el.matches(FOLDED)) hidden = el
+  while (hidden?.matches(FOLDED)) hidden = hidden.previousElementSibling
+  if (hidden) return hidden.getBoundingClientRect().bottom
   return range.startContainer.parentElement?.closest('li')?.getBoundingClientRect().top ?? -Infinity
 }
 
@@ -114,7 +119,7 @@ export function useFind(
     const el = shown.ranges[shown.at]?.startContainer.parentElement
     if (!shown.moved || !el) return
     for (let fold = el.closest(FOLDED); fold; fold = fold.parentElement?.closest(FOLDED) ?? null)
-      (fold.previousElementSibling as HTMLElement).click()
+      document.getElementById(fold.getAttribute('data-fold') ?? '')?.click()
     el.dispatchEvent(new Event(RELEASE_FOLLOW, { bubbles: true }))
     const frame = requestAnimationFrame(() => center(el))
     return () => cancelAnimationFrame(frame)
