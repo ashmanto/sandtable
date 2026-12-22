@@ -2874,6 +2874,25 @@ describe('automatic review', () => {
       expect(pushes(t)).toBe(0)
     })
 
+    it('asks for the pull request again after a clean round for a later denied push, when none opened', async () => {
+      const { t, deny } = await gated({}, autopilot)
+      deny(true)
+      await endTurn(t, 1)
+      await syncOnce(t)
+      expect(asks(t)).toBe(1)
+      t.deps.fingerprint.mockResolvedValue('tree2\n')
+      deny(true)
+      await nextBatch(t)
+      await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+      await syncOnce(t)
+      expect(asks(t)).toBe(2)
+      await syncOnce(t)
+      expect(asks(t)).toBe(2)
+      expect(pushes(t)).toBe(0)
+      await t.orch.flush()
+      expect(t.saved().sessions[0].autoReview?.pushWanted).toBeUndefined()
+    })
+
     it("doesn't ask Claude to push after asking it to open the pull request", async () => {
       const { t, deny } = await gated({}, autopilot)
       deny()

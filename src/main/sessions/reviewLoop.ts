@@ -400,7 +400,8 @@ export function createReviewLoop(ctx: {
     })
 
   const askForPr = async (s: SessionRecord): Promise<void> => {
-    if (s.autoReview?.prAsked || s.autoReview?.stopped === 'rounds' || s.mergedAt) return
+    const asked = (): boolean => !!s.autoReview?.prAsked && !s.autoReview.pushWanted
+    if (asked() || s.autoReview?.stopped === 'rounds' || s.mergedAt) return
     const gate = await gateText(s)
     if (gate === null || gate === 'open') return
     await typeWhenQuiet(
@@ -411,7 +412,7 @@ export function createReviewLoop(ctx: {
         delete autoOf(s).pushWanted
       },
       'needsYou',
-      () => !!s.autoReview?.prAsked || !autoOn(s)
+      () => asked() || !autoOn(s)
     )
   }
 
