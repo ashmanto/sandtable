@@ -121,6 +121,24 @@ describe('SessionCount', () => {
     }
   )
 
+  it("marks the outer shapes that the disc's styles hide where Lucide draws them", () => {
+    const { container } = render(
+      <>
+        <SessionBadge state="stalled" short />
+        <SessionCount state="done" count={1} />
+        <SessionCount state="running" count={1} />
+      </>
+    )
+    const shape = (selector: string): Element | null =>
+      container.querySelector(`.state-glyph ${selector}`)
+    expect(shape('.lucide-octagon-pause path:last-child')?.getAttribute('d')).toMatch(/z$/)
+    expect(shape('.lucide-circle-check-big path:first-child')?.getAttribute('d')).toContain(
+      'A10 10'
+    )
+    expect(shape(".lucide-circle-dot circle[r='10']")).toBeInTheDocument()
+    expect(shape(".lucide-circle-dot circle[r='1']")).toBeInTheDocument()
+  })
+
   it('keeps Done, session open as a dashed outline', () => {
     const { container } = render(<SessionCount state="doneOpen" count={1} />)
     expect(disc(container)).toHaveClass('text-fg-3')

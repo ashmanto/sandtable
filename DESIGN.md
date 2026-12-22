@@ -59,7 +59,7 @@ them through Tailwind classes and never name a raw color.
   the dot gives way to a disc: a solid 16 px circle in the state's color with an 11 px glyph in
   `surface` at stroke 2.6, which keeps 3:1 against it in both schemes. The glyph is the state's
   icon without its outer shape: `CircleAlert` for **Needs you**, `CircleDot` for **Running**, its
-  center dot grown to a radius of 4 of the icon's 24 units, `ScanSearch` for **Reviewing**,
+  center dot grown to a radius of 4 of the icon's 24 units, `ScanSearch`, whole, for **Reviewing**,
   `CirclePause` for **Idle**, `CircleCheckBig` for **Done**, `CircleCheck` for **Finished**,
   `Hourglass` for **Limit reached**, `TriangleAlert`, whole, for **API error**, `CircleX` for
   **Can't start**, and `OctagonPause` for **Stalled**. **Done, session open** is a 16 px
@@ -314,7 +314,7 @@ them through Tailwind classes and never name a raw color.
     breakpoints don't count, such as **Show sidebar** and the Needs you count on an iPad or with
     the sidebar hidden.
   - The session's state chip keeps its word at every width in the views (the sidebar's narrower
-    rows show its icon, see the sidebar's session list), and the board header's project name
+    rows show its disc, see the sidebar's session list), and the board header's project name
     keeps at least 64 px with its icon.
 - The sidebar is 224 px wide by default, and 180 to 400 px when you resize it. An 8 px
   **Resize sidebar** separator straddles its trailing edge with the `col-resize` cursor. On hover a
@@ -553,11 +553,11 @@ them through Tailwind classes and never name a raw color.
   under reduced motion. The board opens on **In progress**.
 - On a phone, the bar starts with a **Sessions** button sized to its content: a 14 px
   `SquareTerminal` and the count in `fg-3`, named "Sessions" with its count, and, while any
-  session there needs you, the Needs you count as its icon and number, named in words. Its page,
+  session there needs you, the Needs you count as its disc and number, named in words. Its page,
   before the columns, holds the [Routines section](#routines-section) and the **Sessions** strip,
   whose cards stack the full width, with **New session** at least 56 px tall. The list view keeps
   both above its groups, the strip scrolling sideways as on the desk.
-- On a phone, the board's header holds **Show sidebar**, the Needs you total as its icon and
+- On a phone, the board's header holds **Show sidebar**, the Needs you total as its disc and
   number, named in words, the rule, and, 8 px apart, the project's icon and name, which gives up
   its width first so **View** stays on a 320 px screen, **To clean up** at 44 px, a ghost 44 px
   **Search tickets** (`Search`), and a ghost 44 px **View** (`SlidersHorizontal`) 4 px from the
@@ -582,7 +582,7 @@ them through Tailwind classes and never name a raw color.
   when collapsed, its header with that column's count; the rest of the header row takes no drop.
   The list view stays one full-width list of its groups, with no bar.
 - On a phone, the ticket view's and the session view's header holds **Show sidebar**, the Needs
-  you total as its icon and number, named in words, the rule, a 44 px **Back to board**, the
+  you total as its disc and number, named in words, the rule, a 44 px **Back to board**, the
   title, the state chip in words, and a 44 px **More actions** 4 px from the right edge, 8 px
   apart. The title gives up its whole width before anything else, so **More actions** stays on a
   320 px screen. **More actions** holds the rest of the desk header: **Rename session** in the
