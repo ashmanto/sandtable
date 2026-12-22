@@ -1702,7 +1702,9 @@ refusal, a notification title, or a format example.
 - While phone access is on, each notification also goes to every paired phone that turned on
   **Notifications** in **Settings > Phone access** (Home Screen app, iOS 16.4 or later); tapping it
   opens the same view. **Don't notify while Sandtable is in front** quiets the phone only while
-  you're also active at the Mac. A removed phone stops getting them.
+  you're also active at the Mac.
+- A phone stops getting notifications when you turn **Notifications** off on it, which leaves the
+  Mac and other phones as they are, or when you remove it.
 - In a browser, the sidebar leaves the layout: **Show sidebar** at the start of every view's
   header opens it as a drawer, next to the total that needs you. On a phone or an iPad, a swipe
   right from the screen's left edge opens it too, and **Go back** and **Go forward** leave the
