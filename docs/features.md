@@ -197,7 +197,7 @@ refusal, a notification title, or a format example.
   the card.
 - A card shows the board's other single-select fields, such as Priority. A Linear or Jira card
   shows its status name, such as In Review, when it isn't the column's name.
-- A card shows the created and updated dates, a state chip with an icon and a word (none on a
+- A card shows the created and updated dates, a state chip with a dot and a word (none on a
   finished card in **Done**), and at most one button for its next step.
 - A card in **Done** shows **Merged** when a merged pull request closed its GitHub issue, is
   attached to its Linear issue, or names its Jira key in its branch, title, or body.

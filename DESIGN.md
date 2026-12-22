@@ -41,34 +41,44 @@ them through Tailwind classes and never name a raw color.
 - A diff's added and removed lines have their own tokens, `added` (green) and `removed` (red), each
   with a `-soft` tint for the line's row. Outside the diff they mark only the **Ready to merge**
   chip, a passing check's dot in the Findings rail, what **Apply** adds in the Plan queue dialog,
-  with "(new)", a work bar's edit marks, and, `added` alone, the **Done** session state: its chip, count, and routine pill. The `+` or `−` before the line says which it
+  with "(new)", a work bar's edit marks, and, `added` alone, the **Done** session state's dot and disc. The `+` or `−` before the line says which it
   is; the color only backs it up.
 - Status colors mark state only, never decoration, apart from a work bar's marks, whose color
   names the kind of call that each mark names on hover and the bar's caption says in words. Every colored text keeps WCAG AA (4.5:1) on
   its background in both schemes.
-- Session states are chips with a 12 px icon in the text color and a word, never a color or an
-  icon alone: **Needs you** is `amber` (Linear's orange) on `amber-soft` with `CircleAlert`,
-  **Running** is `blue` on `blue-soft` with `CircleDot`, **Idle** is `fg-2` on `neutral-soft`
-  with `CirclePause`, **Finished** is `neutral` on `neutral-soft` with `CircleCheck`, and
-  **Done**, a routine session that ended its turn without asking, is `added` on `added-soft` with
-  `CircleCheckBig`. **Reviewing**, while an automatic review round runs, is `blue` on `blue-soft`
-  with `ScanSearch`, whose opacity pulses to 55% and back every 1.6 s. **Done, session open** is
-  `neutral-soft` with `fg` text, a 1 px `line-2` inset ring, and
-  `CircleDashed`; a sidebar session row shortens it to **Done**, with "Done, session open" as
-  its accessible name. **Limit reached** is `fg-2` on `neutral-soft` with `Hourglass`, followed by
-  the reset time, as "Limit reached · Resets 16:00". **API error** is `danger` on `danger-soft`
-  with `TriangleAlert`; Claude Code's one-line message is its chip's tooltip and, hidden, part of its
+- Session states are chips with an 8 px solid dot, 2 px of space on each side, and 6 px after it
+  the state's word, with no fill or padding. The word is `fg-2` at regular weight; **Needs you**
+  is `fg` at weight 500. The dot carries no meaning on its own; the word does. The dot is `amber`
+  (Linear's orange) for **Needs you**; `blue` for **Running** and **Reviewing**, while an automatic
+  review round runs; `fg-2` for **Idle** and **Limit reached**; `neutral` for **Finished**; `added`
+  for **Done**, a routine session that ended its turn without asking; and `danger` for **API
+  error**, **Can't start**, and **Stalled**. **Done, session open** is a hollow dot, a 1.5 px
+  `fg-3` ring. **Reviewing**'s dot pulses to 55% opacity and back every 1.6 s, and is still under
+  reduced motion.
+- Where a session state's word is hidden, in a narrow sidebar's session rows and the count chips,
+  the dot gives way to a disc: a solid 16 px circle in the state's color with an 11 px glyph in
+  `surface` at stroke 2.6, which keeps 3:1 against it in both schemes. The glyph is the state's
+  icon without its outer shape: `CircleAlert` for **Needs you**, `CircleDot` for **Running**, its
+  center dot grown to a radius of 4 of the icon's 24 units, `ScanSearch` for **Reviewing**,
+  `CirclePause` for **Idle**, `CircleCheckBig` for **Done**, `CircleCheck` for **Finished**,
+  `Hourglass` for **Limit reached**, `TriangleAlert`, whole, for **API error**, `CircleX` for
+  **Can't start**, and `OctagonPause` for **Stalled**. **Done, session open** is a 16 px
+  `CircleDashed` in `fg-3` with no fill. A disc never pulses, because a faded glyph falls under
+  3:1. The state's words stay its accessible name and are in its tooltip.
+- A sidebar session row shortens **Done, session open** to **Done**, with "Done, session open" as
+  its accessible name. **Limit reached** is followed by the reset time, as "Limit reached · Resets
+  16:00". On **API error**, Claude Code's one-line message is the chip's tooltip and, hidden, part of its
   accessible name. A **Needs you** sidebar row follows its badge with "asking" or "capped" in
   `fg-3`, hidden like the badge's word in a narrow sidebar but kept in its name. A sidebar session row's tooltip is its full title and state word, as
-  "Rate limits — Idle", and a live session's usage on a line of its own. **Can't start** is `danger` on `danger-soft` with
-  `CircleX`. **Running** also covers a compaction: Claude Code's `PreCompact` hook sets it, and
+  "Rate limits — Idle", and a live session's usage on a line of its own. **Running** also covers a compaction: Claude Code's `PreCompact` hook sets it, and
   `PostCompact` restores **Running** or **Idle** if the session had it before, and **Needs you**
-  otherwise. The sidebar's per-project count is the bare number with `CircleAlert` in the same
-  `amber` on `amber-soft`, with "3 need you" (or "1 needs you") as its accessible name and
-  tooltip; the total beside **Show sidebar** is the same chip in those words. A collapsed
-  project's **Running**, **Reviewing**, **Idle**, **Done**, **Done, session open**, and
-  **Limit reached** counts are the same bare chip in that state's colors and icon, named "2 running",
-  "1 reviewing", "1 idle", "1 done", "1 done, session open", or "1 at its limit"; the **Reviewing** count's icon pulses too. A
+  otherwise. The sidebar's per-project **Needs you** count is a `neutral-soft` pill with
+  the state's disc, then, 4 px after it, the number in `fg-2`, padded 2 px on the left and 6 px on
+  the right, with "3 need you" (or "1 needs you") as its accessible name and tooltip. The total
+  beside **Show sidebar** is the **Needs you** dot and those words, like the state's chip. A
+  collapsed project's **Running**, **Reviewing**, **Idle**, **Done**, **Done, session open**, and
+  **Limit reached** counts are the same pill with that state's disc, named "2 running",
+  "1 reviewing", "1 idle", "1 done", "1 done, session open", or "1 at its limit". A
   project's count chips take keyboard focus, and their tooltip is the count in words followed by
   the title of each session it counts, one per line; **Needs you** also names **API error** sessions.
 - A project's "3 couldn't start" line is a ghost row under the project row, indented like its
@@ -183,7 +193,7 @@ them through Tailwind classes and never name a raw color.
   filter, except the sidebar's slide, the panel margin that moves with it, and the activity
   strip's height as its earlier steps open, and a conversation's glide to its end; color changes can fade. Nothing outside a drawer runs longer than 350 ms,
   apart from looping indicators (spinners, the working line, and the pulses on **Reviewing**'s
-  icon and a work bar's running call), a work bar's 1.2 s jump flash, and that glide, which uses the browser's smooth scroll over at most one view's height.
+  dot and a work bar's running call), a work bar's 1.2 s jump flash, and that glide, which uses the browser's smooth scroll over at most one view's height.
 - Spinners turn once per 700 ms.
 - The working line, which the session conversation, the ticket chat, and the routine chat share,
   is an 18 px raised tool key and one line of text in `fg-3`. The key is a 5 px-radius tile from
@@ -247,7 +257,7 @@ them through Tailwind classes and never name a raw color.
 - A ghost 28 px icon button labeled **Hide sidebar**, in `fg-2`, sits at the end of the sidebar's strip,
   just before **Go back** and **Go forward**, with the tooltip "Hide sidebar (⌃⌘S)". While the
   sidebar is hidden, a matching **Show sidebar** starts the view's header, 88 px from the panel's edge,
-  followed by **Go back** and **Go forward**, then the total "3 need you" (or "1 needs you") in `amber` on `amber-soft` when any session needs you.
+  followed by **Go back** and **Go forward**, then the total, a dot and "3 need you" (or "1 needs you"), when any session needs you.
   **View > Hide Sidebar** or **Show Sidebar** and Control+Command+S do the same. After a separator,
   **View > Next Needs You** (⇧⌘J) follows, disabled while nothing needs you. Whenever the
   window controls show and no sidebar is beside a header, as on the setup guide, the header starts
@@ -391,7 +401,7 @@ them through Tailwind classes and never name a raw color.
   its ticket sessions in **Running**, **Needs you**, **Reviewing**, or **Idle**, in one list, oldest first, then
   its ticket sessions in **Done, session open**, oldest first: rows
   like the project rows, each with the session's name (truncated) and its state chip pushed
-  right. While the sidebar is under 264 px wide, the chip shows only its icon, keeping the word
+  right. While the sidebar is under 264 px wide, the chip shows only its [disc](#color), keeping the word
   for screen readers, and the row's tooltip, "<name> — <state>", names it. A ticket session's row starts with the ticket number (`#148`, or the Linear or Jira key) in
   mono `fg-3`, 8 px before the ticket's title, and opens the ticket on **Conversation**. A finished
   or ended session and a session whose ticket is off the synced board leave the list; **Leftover
@@ -512,8 +522,7 @@ them through Tailwind classes and never name a raw color.
   and a menu's rows are at least 44 px tall.
 - The sidebar leaves the layout. On a touch screen, every view's header starts with a ghost 44 px
   **Show sidebar** button with a 20 px `Menu` icon, 4 px from the panel's edge, its tooltip
-  without a shortcut, then the total "3 need you" (or "1 needs you") in `amber` on `amber-soft` after its
-  `CircleAlert` icon when any session needs you, then the `line` rule. **Go back** and **Go forward** stay in the
+  without a shortcut, then the total, a dot and "3 need you" (or "1 needs you"), when any session needs you, then the `line` rule. **Go back** and **Go forward** stay in the
   sidebar's strip.
 - On a touch screen, one finger that starts within 24 px of the screen's left edge and moves 40 px right,
   more across than down, also opens the drawer, and the page under it doesn't scroll.
@@ -706,7 +715,7 @@ them through Tailwind classes and never name a raw color.
   - The footer, 11 px in `fg-3`: "Created Oct 12 Updated Oct 23", each date with its full date
     and time on hover.
   - Then the result line and the action row, when the card has them.
-- A card has no colored edge; its state is the chip's icon and word. A card with no session has
+- A card has no colored edge; its state is the chip's dot and word. A card with no session has
   no state chip, and neither does a card or list row in **Done** whose session is **Finished**: on
   a card, **Remove worktree** already says so, and **To clean up** lists the worktree while it's
   on disk.
@@ -787,8 +796,8 @@ them through Tailwind classes and never name a raw color.
   whose session is still open. The sidebar's **Needs you** count leaves it out; the sidebar's
   session rows list it after the live ones.
 - **Stalled:** an Autopilot session that stays at **Needs you** for 10 minutes swaps its state
-  chip for **Stalled** with the wait, as "Stalled · 34m" and then "Stalled · 2h", in `danger`
-  on `danger-soft` with `OctagonPause`. Its card's hairline turns `danger`, and above the card's
+  chip for **Stalled** with the wait, as "Stalled · 34m" and then "Stalled · 2h", with a
+  `danger` dot. Its card's hairline turns `danger`, and above the card's
   message line a callout with an 8 px radius, 8 px padding, and a `danger-soft` fill stacks the
   reason in `fg` medium, the next step in `fg-2`, and an outline **Open session** button, all at
   12 px with 6 px gaps. The ticket view's badge and the sidebar row read the same chip, and the
@@ -2060,11 +2069,10 @@ them through Tailwind classes and never name a raw color.
   `aria-disabled`, a second click starts nothing, and its tooltip and accessible name are
   "Starting <name>". A routine in a worktree runs the repo's worktree setup first, so the pill
   reads **Starting** until the setup finishes, up to 10 minutes plus copying.
-- While the routine's last session is open, the pill shows that session's state as its chip does:
-  its icon, and its word in 11 px `fg-3`. At **Running** the pill takes
-  `blue-soft` with a `blue` ring at 40% and the icon and name in `blue`; at **Needs you**,
-  `amber-soft` with them in `amber`; at **Idle**, `neutral-soft` with them in `fg-2`; at **Done**,
-  `added-soft` with them in `added`. Except at **Done**, the button is `aria-disabled`, a click
+- While the routine's last session is open, the pill shows that session's state chip, its dot and
+  word, after the name and the clock, and keeps its own fill and ring. The `Play` icon shows only
+  while a click starts a run or one is starting, so it goes while the session is open, except at
+  **Done**. Except at **Done**, the button is `aria-disabled`, a click
   starts nothing, and its tooltip and accessible name are "<name>'s last session is still open";
   at **Done** a click starts the next run, and its tooltip and accessible name are "Start <name>.
   Its last run is done." With two open sessions, the pill shows the one that holds the next run,
