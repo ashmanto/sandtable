@@ -59,9 +59,11 @@ const Chevron = ({ open }: { open: boolean }): React.JSX.Element => (
 
 function ToolRow({ entry, reveal }: { entry: Tool; reveal: boolean }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const id = useId()
   return (
     <>
       <button
+        id={id}
         aria-expanded={open}
         className={cn(
           'highlight flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-surface-3',
@@ -80,7 +82,7 @@ function ToolRow({ entry, reveal }: { entry: Tool; reveal: boolean }): React.JSX
         {entry.error && <span className="text-danger">Error</span>}
       </button>
       {(open || reveal) && (
-        <div data-fold hidden={!open} className="flex flex-col gap-1 pr-2.5 pb-2.5 pl-8">
+        <div data-fold={id} hidden={!open} className="flex flex-col gap-1 pr-2.5 pb-2.5 pl-8">
           <p data-find-skip className="text-fg-3">
             Input
           </p>
@@ -132,7 +134,7 @@ const kindOf = (entry: WorkEntry): string =>
         ? kinds[entry.name]
         : 'other'
 
-/** A reply's notes and tool calls as one bar that sums them up and opens to each in order. */
+/** A reply's work as one bar: a summary of its calls, its notes in full, and, when open, each call in order. */
 export function WorkBar({
   reply,
   working,
@@ -152,7 +154,6 @@ export function WorkBar({
   const id = useId()
   const tools = reply.work.flatMap(({ entry }) => (entry.kind === 'tool' ? [entry] : []))
   const failed = tools.filter((t) => t.error).length
-  const notes = reply.work.flatMap(({ entry }) => (entry.kind === 'assistant' ? [entry] : []))
   const last = reply.work[reply.work.length - 1].entry
   const summary = workSummary(tools)
   useEffect(() => {
@@ -169,9 +170,9 @@ export function WorkBar({
   return (
     <div ref={root} className="overflow-hidden rounded-sm bg-surface-2 text-xs ring-1 ring-line">
       <button
+        id={id}
         aria-expanded={open}
         aria-label={failed > 0 ? `${summary}, ${failed} failed` : summary}
-        aria-describedby={!open && notes.length ? `${id}-notes` : undefined}
         className="highlight flex w-full flex-col text-left hover:bg-surface-3"
         onClick={(e) => {
           const mark = (e.target as Element).closest('[data-jump]')
@@ -237,59 +238,31 @@ export function WorkBar({
               ? stepText({ tool: last.name, target: last.summary, at: null })
               : summary}
           </span>
-          {!open && notes.length > 0 && (
-            <span
-              id={`${id}-notes`}
-              data-find-skip
-              className="mt-1 flex flex-col gap-0.5 text-[12px] leading-[18px]"
-            >
-              {notes.length > 3 && (
-                <span className="pl-2.5 text-[11px] text-fg-4">
-                  {plural(notes.length - 3, 'earlier message')}
-                </span>
-              )}
-              {notes.slice(-3).map((n, i, shown) => {
-                const newest = i === shown.length - 1
-                return (
-                  <span key={notes.length - shown.length + i} className="flex items-center gap-2">
-                    <span
-                      aria-hidden
-                      className={cn(
-                        'h-3 w-0.5 shrink-0 rounded-[1px]',
-                        newest ? 'bg-fg-2' : 'bg-fg-3'
-                      )}
-                    />
-                    <span className={cn('truncate', newest ? 'text-fg-2' : 'text-fg-3')}>
-                      {noteLine(n.text)}
-                    </span>
-                  </span>
-                )
-              })}
-            </span>
-          )}
         </span>
       </button>
-      {(open || reveal) && (
-        <div
-          data-fold
-          hidden={!open}
-          className="animate-in border-t border-line duration-200 ease-(--ease-out-cubic) fade-in slide-in-from-top-1.5 motion-reduce:animate-none"
-        >
-          {reply.work.map(({ at, entry }, i) => (
-            <div key={at} data-entry={i} className="border-t border-line first:border-t-0">
-              {entry.kind === 'tool' ? (
-                <ToolRow entry={entry} reveal={reveals[i] ?? false} />
-              ) : (
-                <div className="flex gap-3 bg-surface py-2.5 pr-2.5 pl-[13px] text-sm text-fg">
-                  <span aria-hidden className={cn(looks.note, 'h-auto shrink-0 self-stretch')} />
-                  <Md copy className="readable min-w-0 flex-1">
-                    {entry.text}
-                  </Md>
-                </div>
-              )}
+      {reply.work.map(({ at, entry }, i) =>
+        entry.kind === 'assistant' ? (
+          <div key={at} data-entry={i} className="border-t border-line">
+            <div className="flex gap-3 bg-surface py-2.5 pr-2.5 pl-[13px] text-sm text-fg">
+              <span aria-hidden className={cn(looks.note, 'h-auto shrink-0 self-stretch')} />
+              <Md copy className="readable min-w-0 flex-1">
+                {entry.text}
+              </Md>
             </div>
-          ))}
-        </div>
+          </div>
+        ) : (
+          (open || reveal) && (
+            <div
+              key={at}
+              data-entry={i}
+              data-fold={id}
+              hidden={!open}
+              className="animate-in border-t border-line duration-200 ease-(--ease-out-cubic) fade-in slide-in-from-top-1.5 motion-reduce:animate-none"
+            >
+              <ToolRow entry={entry} reveal={reveals[i] ?? false} />
+            </div>
+          )
+        )
       )}
     </div>
   )

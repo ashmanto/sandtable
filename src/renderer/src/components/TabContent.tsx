@@ -1,5 +1,5 @@
 import { Check, Copy } from 'lucide-react'
-import { createContext, useContext } from 'react'
+import { createContext, memo, useContext } from 'react'
 import type { ElementContent } from 'hast'
 import Markdown, { type Components, type ExtraProps } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -126,7 +126,7 @@ const WITH_COPY: Components = {
 }
 
 /** GitHub-flavored Markdown with raw HTML skipped and links opening in the browser, and with `copy`, a Copy bar on each code block and table. */
-export function Md({
+export const Md = memo(function Md({
   children,
   copy,
   className
@@ -144,7 +144,7 @@ export function Md({
       </Source.Provider>
     </div>
   )
-}
+})
 
 /** One message of a conversation: who wrote it, over its Markdown when given. */
 export function Said({ user, text }: { user: boolean; text?: string }): React.JSX.Element {
