@@ -1,26 +1,71 @@
 import { useEffect, useReducer } from 'react'
-import { Badge } from '@/components/ui/badge'
 import { countLabel, stateLook, stateWords, type CardState, type Counted } from '@/lib/card'
 import { cn } from '@/lib/utils'
 import type { SessionStop, Stall } from '../../../shared/types'
 
 export type { CardState }
 
-/** A state as a colored chip with its icon and its name in words; `short` shows Done, session open as Done, `stop` adds a limit's reset time and the failure as a tooltip, and `labelClassName` styles the words. */
+const chipClass = 'inline-flex w-fit shrink-0 items-center gap-1.5 text-xs whitespace-nowrap'
+
+const wordClass = (state: CardState): string =>
+  state === 'needsYou' ? 'font-medium text-fg' : 'font-normal text-fg-2'
+
+function StateDot({
+  state,
+  className
+}: {
+  state: CardState
+  className?: string
+}): React.JSX.Element {
+  return (
+    <span
+      aria-hidden
+      data-slot="state-dot"
+      className={cn(
+        'mx-0.5 size-2 shrink-0 rounded-full',
+        stateLook[state].color || 'inset-ring-[1.5px] inset-ring-fg-3',
+        state === 'reviewing' && 'soft-pulse',
+        className
+      )}
+    />
+  )
+}
+
+function StateDisc({
+  state,
+  className
+}: {
+  state: CardState
+  className?: string
+}): React.JSX.Element {
+  const { icon: Icon, color } = stateLook[state]
+  return (
+    <span
+      aria-hidden
+      data-slot="state-disc"
+      className={cn(
+        'grid size-4 shrink-0 place-items-center rounded-full',
+        color ? ['state-glyph text-surface', color] : 'text-fg-3',
+        className
+      )}
+    >
+      {color ? <Icon className="size-[11px]" strokeWidth={2.6} /> : <Icon className="size-4" />}
+    </span>
+  )
+}
+
+/** A state as a dot in its color and its name in words; `short`, for sidebar rows, shows Done, session open as Done and swaps the dot and words for a disc in a narrow sidebar, and `stop` adds a limit's reset time and the failure as a tooltip. */
 export function SessionBadge({
   state,
   stop,
   stall,
-  short = false,
-  labelClassName
+  short = false
 }: {
   state: CardState
   stop?: SessionStop
   stall?: Stall
   short?: boolean
-  labelClassName?: string
 }): React.JSX.Element {
-  const { icon: Icon, className } = stateLook[state]
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const resetsAt = state === 'limitReached' ? stop?.resetsAt : undefined
   useEffect(() => {
@@ -45,42 +90,41 @@ export function SessionBadge({
       label
     )
   return (
-    <Badge
-      className={className}
+    <span
+      className={cn(chipClass, wordClass(state))}
       title={
         (state === 'limitReached' || state === 'apiError') && stop?.message
           ? stop.message
           : undefined
       }
     >
-      <Icon aria-hidden />
-      {labelClassName ? <span className={labelClassName}>{words}</span> : words}
-      {state === 'apiError' && stop?.message && <span className="sr-only">: {stop.message}</span>}
-    </Badge>
+      <StateDot state={state} className={short ? '@max-[263px]/sidebar:hidden' : undefined} />
+      {short && <StateDisc state={state} className="hidden @max-[263px]/sidebar:grid" />}
+      <span className={short ? '@max-[263px]/sidebar:sr-only' : undefined}>
+        {words}
+        {state === 'apiError' && stop?.message && <span className="sr-only">: {stop.message}</span>}
+      </span>
+    </span>
   )
 }
 
-/** A state's session count in words, after its icon with `icon`, or as its icon and the number labeled in words: "2 running". */
+/** A state's session count: as a dot and words with `words`, or as a disc and the number, labeled in words: "2 running". */
 export function SessionCount({
   state,
   count,
   words = false,
-  icon = false,
   className,
   ...props
 }: React.ComponentProps<'span'> & {
   state: Counted
   count: number
   words?: boolean
-  icon?: boolean
 }): React.JSX.Element {
   const label = countLabel[state](count)
-  const { icon: Icon, className: colors } = stateLook[state]
-  const chip = cn('inline-flex shrink-0 items-center rounded-full text-xs', colors, className)
   return words ? (
-    <span className={cn(chip, 'px-2', icon && 'gap-1')}>
-      {icon && <Icon aria-hidden className="size-3" />}
-      {label}
+    <span className={cn(chipClass, wordClass(state), className)}>
+      <StateDot state={state} />
+      <span>{label}</span>
     </span>
   ) : (
     <span
@@ -88,9 +132,12 @@ export function SessionCount({
       {...props}
       role="img"
       aria-label={label}
-      className={cn(chip, 'gap-0.5 px-1.5')}
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-soft py-0.5 pr-1.5 pl-0.5 text-xs text-fg-2',
+        className
+      )}
     >
-      <Icon aria-hidden className="size-3" />
+      <StateDisc state={state} />
       {count}
     </span>
   )

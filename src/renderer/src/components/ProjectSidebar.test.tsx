@@ -331,10 +331,10 @@ describe('ProjectSidebar', () => {
     expect(onOpenTicket).toHaveBeenCalledWith('p1', 'o/shop#147')
   })
 
-  it('shows Reviewing on its row with a pulsing icon and no Clear Needs you', () => {
+  it('shows Reviewing on its row with a pulsing dot and no Clear Needs you', () => {
     render(sidebar({ sessions: [adhoc({ name: 'Rate limits', state: 'reviewing' })] }))
     const row = screen.getByRole('button', { name: /Rate limits.*Reviewing/ })
-    expect(within(row).getByText('Reviewing').parentElement).toHaveClass('[&>svg]:soft-pulse')
+    expect(row.querySelector('[data-slot=state-dot]')).toHaveClass('soft-pulse')
     expect(screen.queryByRole('button', { name: /Clear Needs you/ })).toBeNull()
   })
 

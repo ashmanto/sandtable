@@ -1260,7 +1260,7 @@ describe('App on a phone', () => {
     const count = await within(await screen.findByRole('banner')).findByRole('img', {
       name: '3 need you'
     })
-    expect(count).toHaveClass('bg-amber-soft', 'text-amber')
+    expect(count.querySelector('[data-slot=state-disc]')).toHaveClass('bg-amber')
     expect(count).toHaveTextContent('3')
     expect(count.querySelector('svg')).toBeInTheDocument()
   })

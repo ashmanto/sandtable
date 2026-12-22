@@ -48,7 +48,7 @@ export function ViewHeader({
             </Button>
           </Tip>
           {nav && <NavButtons {...nav} />}
-          {needsYou > 0 && <NeedsYouCount count={needsYou} icon={phone} bare={narrow} />}
+          {needsYou > 0 && <NeedsYouCount count={needsYou} bare={narrow} />}
           <HeaderRule />
         </>
       )}
@@ -123,21 +123,17 @@ export function BackView({
   )
 }
 
-/** The Needs you count in amber: in words, with `icon` after its icon, or `bare` as an icon and the number, labeled in words. */
+/** The Needs you count: a dot and words, or `bare` as a disc and the number, labeled in words. */
 export function NeedsYouCount({
   count,
   bare = false,
-  icon = false,
   className
 }: {
   count: number
   bare?: boolean
-  icon?: boolean
   className?: string
 }): React.JSX.Element {
-  return (
-    <SessionCount state="needsYou" count={count} words={!bare} icon={icon} className={className} />
-  )
+  return <SessionCount state="needsYou" count={count} words={!bare} className={className} />
 }
 
 /** A header's More actions button, 44 px against the screen's edge on a touch screen, and its menu of `children`. */

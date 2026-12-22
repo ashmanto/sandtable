@@ -214,6 +214,18 @@ body:has([data-slot='chip-sheet'][data-state='open']) [data-slot='start-sheet'] 
   }
 }
 
+@utility state-glyph {
+  & circle[r='10'],
+  & .lucide-circle-check-big path:first-child,
+  & .lucide-octagon-pause path:last-child {
+    display: none;
+  }
+  & .lucide-circle-dot circle[r='1'] {
+    r: 4px;
+    fill: currentColor;
+  }
+}
+
 @utility soft-pulse {
   animation: soft-pulse 1.6s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) {
