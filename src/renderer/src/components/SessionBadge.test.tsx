@@ -59,7 +59,7 @@ describe('SessionBadge stop', () => {
 
 const dot = (el: Element): Element | null => el.querySelector('[data-slot=state-dot]')
 const disc = (el: Element): Element | null => el.querySelector('[data-slot=state-disc]')
-const narrow = '@max-[263px]/sidebar'
+const narrow = '@max-[264px]/sidebar'
 
 describe('SessionBadge look', () => {
   it.each<[CardState, string]>([

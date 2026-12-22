@@ -98,9 +98,9 @@ export function SessionBadge({
           : undefined
       }
     >
-      <StateDot state={state} className={short ? '@max-[263px]/sidebar:hidden' : undefined} />
-      {short && <StateDisc state={state} className="hidden @max-[263px]/sidebar:grid" />}
-      <span className={short ? '@max-[263px]/sidebar:sr-only' : undefined}>
+      <StateDot state={state} className={short ? '@max-[264px]/sidebar:hidden' : undefined} />
+      {short && <StateDisc state={state} className="hidden @max-[264px]/sidebar:grid" />}
+      <span className={short ? '@max-[264px]/sidebar:sr-only' : undefined}>
         {words}
         {state === 'apiError' && stop?.message && <span className="sr-only">: {stop.message}</span>}
       </span>
