@@ -178,20 +178,17 @@ export function Composer({
           onSend()
         }}
       />
-      <div className="flex items-center gap-2">
-        {attachments}
-        {children}
+      <div className="flex items-end gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+          {attachments}
+          {children}
+        </div>
         {onStop ? (
-          <Button size="sm" className="ml-auto" onClick={(e) => e.detail < 2 && onStop()}>
+          <Button size="sm" onClick={(e) => e.detail < 2 && onStop()}>
             Stop
           </Button>
         ) : (
-          <Button
-            size="sm"
-            className="ml-auto"
-            disabled={disabled || !canSend}
-            onClick={() => onSend()}
-          >
+          <Button size="sm" disabled={disabled || !canSend} onClick={() => onSend()}>
             Send
           </Button>
         )}

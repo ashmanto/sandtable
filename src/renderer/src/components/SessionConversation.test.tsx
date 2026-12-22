@@ -1419,6 +1419,17 @@ describe('SessionConversation', () => {
   const scrolled = (): Element =>
     vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1) as Element
 
+  it('wraps the chips beside Send, so they never push it out of the composer', async () => {
+    loaded([])
+    show(idle)
+    await screen.findByText('No messages yet')
+    const send = screen.getByRole('button', { name: 'Send' })
+    const chips = screen.getByRole('button', { name: /Change model or effort/ }).parentElement!
+    expect(chips).not.toContainElement(send)
+    expect(chips).toHaveClass('min-w-0', 'flex-1', 'flex-wrap')
+    expect(chips.nextElementSibling).toBe(send)
+  })
+
   it('lists your messages and scrolls to the one you pick', async () => {
     vi.spyOn(Element.prototype, 'scrollIntoView')
     loaded(mine)

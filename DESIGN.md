@@ -1458,6 +1458,9 @@ them through Tailwind classes and never name a raw color.
     Claude asks you something, the box is disabled and its placeholder reads
     "Answer Claude's question to send a message" while the question card shows, or "Answer Claude
     in the terminal first" without it.
+  - In the composer's bottom bar, attached images, **Terminal**, and the chips sit 6 px apart and wrap
+    onto more lines when they don't fit, on a phone for example. **Send** or **Stop** keeps its place at
+    the bottom right, so nothing pushes it out of the field.
   - Chips follow **Terminal** in the composer's bottom bar, each a 24 px pill in 11 px tabular
     figures on `fg` at 5% in `fg-2` (8% and `fg` on hover), 4 px between their parts. The model
     chip reads the model Claude Code reports, or the session's picked one until it does, or

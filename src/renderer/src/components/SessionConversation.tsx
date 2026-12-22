@@ -880,7 +880,10 @@ export function SessionConversation({
                   canSend={(text.trim() !== '' || images.length > 0) && !reading}
                   attachments={
                     images.length > 0 && (
-                      <ul aria-label="Images" className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                      <ul
+                        aria-label="Images"
+                        className="flex min-w-0 grow basis-55 flex-wrap gap-1.5"
+                      >
                         {images.map((im, i) => (
                           <li
                             key={im.id}
