@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PhoneStatus, TailscaleState } from '../../../shared/types'
@@ -34,18 +34,26 @@ afterEach(() => {
 
 const homeScreen = (
   permission: NotificationPermission,
-  asked: NotificationPermission = permission
-): { register: ReturnType<typeof vi.fn>; subscribe: ReturnType<typeof vi.fn> } => {
+  asked: NotificationPermission = permission,
+  subscribed = false
+): Record<'register' | 'subscribe' | 'unsubscribe', ReturnType<typeof vi.fn>> => {
+  let current: object | null = null
+  const unsubscribe = vi.fn(async () => {
+    current = null
+    return true
+  })
   const register = vi.fn(async () => ({}))
-  const subscribe = vi.fn(async () => ({ toJSON: () => sub }))
+  const subscribe = vi.fn(async () => (current = { toJSON: () => sub, unsubscribe }))
+  if (subscribed) current = { toJSON: () => sub, unsubscribe }
+  const getSubscription = async (): Promise<object | null> => current
   Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
   Object.defineProperty(navigator, 'serviceWorker', {
-    value: { register, ready: Promise.resolve({ pushManager: { subscribe } }) },
+    value: { register, ready: Promise.resolve({ pushManager: { subscribe, getSubscription } }) },
     configurable: true
   })
   vi.stubGlobal('Notification', { permission, requestPermission: vi.fn(async () => asked) })
   vi.stubGlobal('PushManager', class {})
-  return { register, subscribe }
+  return { register, subscribe, unsubscribe }
 }
 const sub = { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'BA', auth: 'AA' } }
 
@@ -195,26 +203,72 @@ describe('PhoneAccess', () => {
     web.on = true
     fakeSandtable()
     render(<PhoneAccess />)
-    const row = await screen.findByRole('group', { name: 'Notifications' })
-    expect(row).toHaveTextContent('Add Sandtable to your Home Screen first')
-    expect(within(row).queryByRole('button')).toBeNull()
+    expect(await screen.findByText('Add Sandtable to your Home Screen first')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).toBeNull()
   })
 
-  it('on the Home Screen, Turn on asks to notify, subscribes with the push key, and hands the subscription to the Mac', async () => {
+  it('on the Home Screen, turning notifications on asks to notify, subscribes with the push key, and hands the subscription to the Mac', async () => {
     web.on = true
     const api = fakeSandtable()
     const { register, subscribe } = homeScreen('default', 'granted')
     vi.mocked(api.phone.pushKey).mockResolvedValue('BAEC')
     render(<PhoneAccess />)
-    const row = await screen.findByRole('group', { name: 'Notifications' })
-    await userEvent.click(within(row).getByRole('button', { name: 'Turn on' }))
+    const toggle = await screen.findByRole('switch', { name: 'Notifications' })
+    expect(toggle).not.toBeChecked()
+    await userEvent.click(toggle)
     expect(register).toHaveBeenCalledWith('/sw.js')
     expect(subscribe).toHaveBeenCalledWith({
       userVisibleOnly: true,
       applicationServerKey: new Uint8Array([4, 1, 2])
     })
     expect(api.phone.subscribe).toHaveBeenCalledWith(sub)
-    expect(await within(row).findByText('On')).toBeInTheDocument()
+    expect(toggle).toBeChecked()
+  })
+
+  it('turns notifications off on the phone, and they stay off when Settings opens again', async () => {
+    web.on = true
+    const api = fakeSandtable()
+    const { subscribe, unsubscribe } = homeScreen('granted', 'granted', true)
+    const { unmount } = render(<PhoneAccess />)
+    const toggle = await screen.findByRole('switch', { name: 'Notifications' })
+    await waitFor(() => expect(toggle).toBeChecked())
+    await userEvent.click(toggle)
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    expect(toggle).not.toBeChecked()
+    unmount()
+    vi.mocked(api.phone.subscribe).mockClear()
+    render(<PhoneAccess />)
+    await act(async () => {})
+    expect(screen.getByRole('switch', { name: 'Notifications' })).not.toBeChecked()
+    expect(subscribe).not.toHaveBeenCalled()
+    expect(api.phone.subscribe).not.toHaveBeenCalled()
+  })
+
+  it('stays on with the reason when turning notifications off fails', async () => {
+    web.on = true
+    fakeSandtable()
+    const { unsubscribe } = homeScreen('granted', 'granted', true)
+    unsubscribe.mockRejectedValue(new Error('push is unavailable'))
+    render(<PhoneAccess />)
+    const toggle = await screen.findByRole('switch', { name: 'Notifications' })
+    await waitFor(() => expect(toggle).toBeChecked())
+    await userEvent.click(toggle)
+    expect(await screen.findByRole('alert')).toHaveTextContent('push is unavailable')
+    expect(toggle).toBeChecked()
+  })
+
+  it("drops the phone's subscription when the Mac can't save it", async () => {
+    web.on = true
+    const api = fakeSandtable()
+    const { unsubscribe } = homeScreen('default', 'granted')
+    vi.mocked(api.phone.pushKey).mockResolvedValue('BAEC')
+    vi.mocked(api.phone.subscribe).mockRejectedValue(new Error('connection lost'))
+    render(<PhoneAccess />)
+    const toggle = await screen.findByRole('switch', { name: 'Notifications' })
+    await userEvent.click(toggle)
+    expect(await screen.findByRole('alert')).toHaveTextContent('connection lost')
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    expect(toggle).not.toBeChecked()
   })
 
   it('says how to allow notifications when the phone refuses them', async () => {
@@ -222,18 +276,18 @@ describe('PhoneAccess', () => {
     const api = fakeSandtable()
     homeScreen('default', 'denied')
     render(<PhoneAccess />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Notifications' }))
     expect(await screen.findByText(/Allow notifications for Sandtable/)).toBeInTheDocument()
     expect(api.phone.subscribe).not.toHaveBeenCalled()
   })
 
-  it('hands the subscription to the Mac again when notifications are already allowed', async () => {
+  it('hands the subscription to the Mac again when notifications are already on', async () => {
     web.on = true
     const api = fakeSandtable()
-    homeScreen('granted')
+    homeScreen('granted', 'granted', true)
     render(<PhoneAccess />)
-    const row = await screen.findByRole('group', { name: 'Notifications' })
-    expect(await within(row).findByText('On')).toBeInTheDocument()
+    const toggle = await screen.findByRole('switch', { name: 'Notifications' })
+    await waitFor(() => expect(toggle).toBeChecked())
     expect(api.phone.subscribe).toHaveBeenCalledWith(sub)
   })
 
@@ -242,7 +296,7 @@ describe('PhoneAccess', () => {
     const api = fakeSandtable()
     Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
     render(<PhoneAccess />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Notifications' }))
     expect(await screen.findByText('Notifications need iOS 16.4 or later.')).toBeInTheDocument()
     expect(api.phone.subscribe).not.toHaveBeenCalled()
   })
@@ -271,6 +325,6 @@ describe('PhoneAccess', () => {
     fakeSandtable()
     render(<PhoneAccess />)
     await screen.findByRole('switch')
-    expect(screen.queryByRole('group', { name: 'Notifications' })).toBeNull()
+    expect(screen.queryByText('Notifications')).toBeNull()
   })
 })

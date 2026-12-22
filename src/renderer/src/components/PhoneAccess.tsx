@@ -60,18 +60,27 @@ const standalone = (): boolean => (navigator as { standalone?: boolean }).standa
 const fromBase64url = (key: string): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 
+const pushHere = async (): Promise<PushManager> => {
+  await navigator.serviceWorker.register('/sw.js')
+  return (await navigator.serviceWorker.ready).pushManager
+}
+
 async function subscribeHere(phone: SandtableApi['phone']): Promise<void> {
   if (!('PushManager' in window && 'Notification' in window))
     throw new Error('Notifications need iOS 16.4 or later.')
   if ((await Notification.requestPermission()) !== 'granted')
     throw new Error('Allow notifications for Sandtable in Settings > Notifications on this phone.')
-  await navigator.serviceWorker.register('/sw.js')
-  const { pushManager } = await navigator.serviceWorker.ready
-  const sub = await pushManager.subscribe({
+  const push = await pushHere()
+  const sub = await push.subscribe({
     userVisibleOnly: true,
     applicationServerKey: fromBase64url(await phone.pushKey())
   })
-  await phone.subscribe(sub.toJSON() as WebPushSubscription)
+  try {
+    await phone.subscribe(sub.toJSON() as WebPushSubscription)
+  } catch (err) {
+    await sub.unsubscribe()
+    throw err
+  }
 }
 
 /** Settings' Phone access: the switch, Tailscale setup, pairing, and paired phones; in a browser, notifications and the paired phones. */
@@ -83,14 +92,27 @@ export function PhoneAccess(): React.JSX.Element {
   const [code, setCode] = useState<Code | null>(null)
   const [notifying, setNotifying] = useState(false)
   const { error, pending, busy, run } = useRun()
-  const notifyHere = (): Promise<boolean> =>
-    run(() => subscribeHere(api).then(() => setNotifying(true)))
+  const notifyHere = (on: boolean): Promise<boolean> =>
+    run(async () => {
+      if (on) await subscribeHere(api)
+      else {
+        const push = await pushHere()
+        await (await push.getSubscription())?.unsubscribe()
+      }
+      setNotifying(on)
+    })
 
   useEffect(() => {
     void run(async () => setDevices(await api.devices()))
     if (!web) void run(async () => setStatus(await api.status()))
     else if (standalone() && globalThis.Notification?.permission === 'granted')
-      void run(() => subscribeHere(api).then(() => setNotifying(true)))
+      void run(async () => {
+        const push = await pushHere()
+        const sub = await push.getSubscription()
+        if (!sub) return
+        setNotifying(true)
+        await api.subscribe(sub.toJSON() as WebPushSubscription)
+      })
   }, [api, web, run])
 
   useEffect(() => {
@@ -200,29 +222,25 @@ export function PhoneAccess(): React.JSX.Element {
           </div>
         ))}
       {web && (
-        <div role="group" aria-label="Notifications" className={card}>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span>Notifications</span>
-            <span className="text-xs text-fg-2">
-              {standalone()
-                ? "Get the Mac's notifications on this phone"
-                : 'Add Sandtable to your Home Screen first'}
-            </span>
-          </span>
-          {standalone() &&
-            (notifying ? (
-              <span className="text-fg-2">On</span>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pending}
-                onClick={() => void notifyHere()}
-              >
-                Turn on
-              </Button>
-            ))}
-        </div>
+        <Row
+          id="phone-notifications"
+          label="Notifications"
+          help={
+            standalone()
+              ? "Get the Mac's notifications on this phone"
+              : 'Add Sandtable to your Home Screen first'
+          }
+        >
+          {standalone() && (
+            <Switch
+              id="phone-notifications"
+              aria-describedby="phone-notifications-help"
+              checked={notifying}
+              disabled={pending}
+              onCheckedChange={(on) => void notifyHere(on)}
+            />
+          )}
+        </Row>
       )}
       {devices.map((d) => (
         <div key={d.id} role="group" aria-label={d.name} className={card}>

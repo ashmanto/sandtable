@@ -2361,12 +2361,12 @@ them through Tailwind classes and never name a raw color.
     under them.
   - While it's off, a failure to stop publishing the address shows what Tailscale said in `danger`
     on `danger-soft` under the switch.
-  - In a browser the section holds a **Notifications** `card` and that phone's own card. The card
-    reads **Notifications** in `fg` with an 11 px `fg-2` line under it: "Add Sandtable to your
-    Home Screen first" outside the Home Screen app, else "Get the Mac's notifications on this
-    phone" and an outline small **Turn on**, which reads **On** in `fg-2` once the phone
-    subscribed. A refusal shows in `danger` on `danger-soft` under the phones, and on iOS before
-    16.4 **Turn on** shows "Notifications need iOS 16.4 or later." there.
+  - In a browser the section holds a **Notifications** row in the **Sleep** style and that phone's
+    own card. The line under **Notifications** reads "Add Sandtable to your Home Screen first",
+    with no switch, outside the Home Screen app, else "Get the Mac's notifications on this phone",
+    with a switch that's on while the phone is subscribed. A refusal or a failure shows in
+    `danger` on `danger-soft` under the phones, and on iOS before 16.4 turning it on shows
+    "Notifications need iOS 16.4 or later." there.
 
 ## Usage
 
