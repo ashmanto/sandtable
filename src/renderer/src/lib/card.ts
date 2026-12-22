@@ -30,54 +30,22 @@ import type {
 
 export type { CardState }
 
-/** Each card state's word, icon, and chip colors. */
+/** Each card state's word, icon, and fill color, empty for the hollow Done, session open. */
 export const stateLook: Record<
   CardState,
-  { label: string; icon: typeof CircleDot; className: string }
+  { label: string; icon: typeof CircleDot; color: string }
 > = {
-  needsYou: {
-    label: STATE_LABELS.needsYou,
-    icon: CircleAlert,
-    className: 'bg-amber-soft text-amber'
-  },
-  idle: { label: STATE_LABELS.idle, icon: CirclePause, className: 'bg-neutral-soft text-fg-2' },
-  running: { label: STATE_LABELS.running, icon: CircleDot, className: 'bg-blue-soft text-blue' },
-  reviewing: {
-    label: STATE_LABELS.reviewing,
-    icon: ScanSearch,
-    className: 'bg-blue-soft text-blue [&>svg]:soft-pulse'
-  },
-  done: { label: STATE_LABELS.done, icon: CircleCheckBig, className: 'bg-added-soft text-added' },
-  finished: {
-    label: STATE_LABELS.finished,
-    icon: CircleCheck,
-    className: 'bg-neutral-soft text-neutral'
-  },
-  limitReached: {
-    label: STATE_LABELS.limitReached,
-    icon: Hourglass,
-    className: 'bg-neutral-soft text-fg-2'
-  },
-  apiError: {
-    label: STATE_LABELS.apiError,
-    icon: TriangleAlert,
-    className: 'bg-danger-soft text-danger'
-  },
-  doneOpen: {
-    label: STATE_LABELS.doneOpen,
-    icon: CircleDashed,
-    className: 'bg-neutral-soft text-foreground ring-1 ring-line-2 ring-inset'
-  },
-  cantStart: {
-    label: STATE_LABELS.cantStart,
-    icon: CircleX,
-    className: 'bg-danger-soft text-danger'
-  },
-  stalled: {
-    label: STATE_LABELS.stalled,
-    icon: OctagonPause,
-    className: 'bg-danger-soft text-danger'
-  }
+  needsYou: { label: STATE_LABELS.needsYou, icon: CircleAlert, color: 'bg-amber' },
+  idle: { label: STATE_LABELS.idle, icon: CirclePause, color: 'bg-fg-2' },
+  running: { label: STATE_LABELS.running, icon: CircleDot, color: 'bg-blue' },
+  reviewing: { label: STATE_LABELS.reviewing, icon: ScanSearch, color: 'bg-blue' },
+  done: { label: STATE_LABELS.done, icon: CircleCheckBig, color: 'bg-added' },
+  finished: { label: STATE_LABELS.finished, icon: CircleCheck, color: 'bg-neutral' },
+  limitReached: { label: STATE_LABELS.limitReached, icon: Hourglass, color: 'bg-fg-2' },
+  apiError: { label: STATE_LABELS.apiError, icon: TriangleAlert, color: 'bg-danger' },
+  doneOpen: { label: STATE_LABELS.doneOpen, icon: CircleDashed, color: '' },
+  cantStart: { label: STATE_LABELS.cantStart, icon: CircleX, color: 'bg-danger' },
+  stalled: { label: STATE_LABELS.stalled, icon: OctagonPause, color: 'bg-danger' }
 }
 
 /** A state's words, with a plan limit's reset time when the session has one, or how long it has stalled. */

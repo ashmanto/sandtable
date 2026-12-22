@@ -14,19 +14,12 @@ import {
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useAfterMenu } from '@/hooks/useAfterMenu'
 import { onRunHistoryAsk, skipReason } from '@/lib/runHistory'
-import { stateLook } from '@/lib/card'
 import { cardUsage, hasPrice, money, pricedTotal } from '@/lib/usage'
 import { cn, errorMessage, plural } from '@/lib/utils'
 import { scheduleLabel } from '../../../shared/routines'
 import { isLive } from '../../../shared/sessions'
 import { shortTime } from '../../../shared/time'
-import type {
-  Project,
-  Routine,
-  RoutineRun,
-  SessionRecord,
-  SessionState
-} from '../../../shared/types'
+import type { Project, Routine, RoutineRun, SessionRecord } from '../../../shared/types'
 import type { OpenRoutine } from './RoutineEditor'
 import { SessionBadge } from './SessionBadge'
 import { SheetBar } from './SheetBar'
@@ -42,13 +35,6 @@ const startedBy = (run: RoutineRun): string =>
       : run.scheduled
         ? 'On schedule'
         : 'Started by you'
-
-const openPill: Partial<Record<SessionState, string>> = {
-  running: 'bg-blue-soft text-blue inset-ring-blue/40 hover:bg-blue-soft',
-  needsYou: 'bg-amber-soft text-amber hover:bg-amber-soft',
-  idle: 'bg-neutral-soft text-fg-2 hover:bg-neutral-soft',
-  done: 'bg-added-soft text-added hover:bg-added-soft'
-}
 
 /** The board's Routines section: a pill per routine that starts it, with Edit routine, Copy to project, and Run history, and New routine. */
 export function Routines({
@@ -102,8 +88,6 @@ export function Routines({
           const pending = starting.includes(r.id)
           const open = pending ? undefined : (live.find((s) => s.state !== 'done') ?? live.at(-1))
           const busy = !!open && open.state !== 'done'
-          const look = open && stateLook[open.state]
-          const status = pending ? 'Starting' : look?.label
           const runs =
             r.schedule &&
             `Runs ${scheduleLabel(r.schedule).replace(/^(Every|Week)/, (w) => w.toLowerCase())}`
@@ -117,10 +101,7 @@ export function Routines({
           return (
             <span
               key={r.id}
-              className={cn(
-                'inline-flex h-6 items-stretch rounded-full bg-surface text-fg-2 inset-ring inset-ring-line-2 hover:bg-card',
-                open && openPill[open.state]
-              )}
+              className="inline-flex h-6 items-stretch rounded-full bg-surface text-fg-2 inset-ring inset-ring-line-2 hover:bg-card"
             >
               <Tip label={runs ? `${action}. ${runs}.` : open && !busy ? `${action}.` : action}>
                 <button
@@ -132,14 +113,11 @@ export function Routines({
                   )}
                   onClick={() => !busy && !pending && start(r)}
                 >
-                  {look ? (
-                    <look.icon aria-hidden />
-                  ) : (
-                    <Play aria-hidden className="text-accent-bright" />
-                  )}
+                  {!busy && <Play aria-hidden className="text-accent-bright" />}
                   {r.name}
                   {runs && <Clock role="img" aria-label={runs} className="text-fg-3" />}
-                  {status && <span className="text-xs text-fg-3">{status}</span>}
+                  {pending && <span className="text-xs text-fg-3">Starting</span>}
+                  {open && <SessionBadge state={open.state} />}
                 </button>
               </Tip>
               <DropdownMenu>

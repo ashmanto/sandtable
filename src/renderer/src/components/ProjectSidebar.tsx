@@ -110,17 +110,11 @@ function SessionButton({
       >
         <span className="flex w-full items-center gap-2">
           <SessionName session={s} />
-          <span className="ml-auto shrink-0">
-            <SessionBadge
-              state={stateOf(s)}
-              stop={s.stop}
-              stall={s.stall}
-              short
-              labelClassName="@max-[263px]/sidebar:sr-only"
-            />
+          <span className="ml-auto flex shrink-0">
+            <SessionBadge state={stateOf(s)} stop={s.stop} stall={s.stall} short />
           </span>
           {s.state === 'needsYou' && !s.done && (s.asking || s.capped) && (
-            <span className="shrink-0 text-fg-3 @max-[263px]/sidebar:sr-only">
+            <span className="shrink-0 text-fg-3 @max-[264px]/sidebar:sr-only">
               {s.asking ? 'asking' : 'capped'}
             </span>
           )}

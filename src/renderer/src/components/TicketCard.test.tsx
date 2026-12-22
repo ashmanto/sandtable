@@ -573,7 +573,7 @@ describe('TicketCard activity', () => {
     })
     expect(strip).toHaveTextContent('Running npm test4m')
     expect(strip).toHaveAttribute('title', 'Running npm test')
-    expect(screen.getByText('Running', { selector: '.bg-blue-soft' })).toBeInTheDocument()
+    expect(screen.getByText('Running', { selector: '[data-slot=state-dot] + *' })).toBeVisible()
     expect(api.sessions.activity).toHaveBeenCalledWith(running.id)
   })
 

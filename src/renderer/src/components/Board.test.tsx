@@ -368,11 +368,11 @@ describe('Board', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(tip)
   })
 
-  it('shows the state as an icon and a word, and leaves out empty properties', () => {
+  it('shows the state as a dot and a word, and leaves out empty properties', () => {
     const t = ticket(1)
     renderBoard(boardView({ tickets: [t], sessions: [session(t.key, { state: 'running' })] }))
     const chip = within(card('Ticket 1')).getByText('Running')
-    expect(chip.querySelector('svg')).not.toBeNull()
+    expect(chip.previousElementSibling).toHaveAttribute('data-slot', 'state-dot')
     expect(within(card('Ticket 1')).queryAllByRole('img')).toHaveLength(0)
     expect(within(card('Ticket 1')).queryByText('0/0')).toBeNull()
   })
