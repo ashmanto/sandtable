@@ -1028,7 +1028,8 @@ refusal, a notification title, or a format example.
 - Outside Autopilot, you tell Claude to open the pull request. In an Autopilot project, a sync
   asks Claude to open it, one time per session, once the gate is open and no pull request is,
   under the same conditions as the automatic sends of pull request findings. It asks again when a
-  later round that a denied push started ends clean and there's still no pull request.
+  later round that a denied pull request or push started ends clean and there's still no pull
+  request.
 - In an Autopilot project, a round's **Medium** and **Low** proposals, and any left undecided by
   an earlier round, become unchecked findings right away, so they don't hold the gate. You can
   still send them. A **High** one left undecided is sent with the round's.

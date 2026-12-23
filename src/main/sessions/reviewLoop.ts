@@ -400,8 +400,7 @@ export function createReviewLoop(ctx: {
     })
 
   const askForPr = async (s: SessionRecord): Promise<void> => {
-    const asked = (): boolean => !!s.autoReview?.prAsked && !s.autoReview.pushWanted
-    if (asked() || s.autoReview?.stopped === 'rounds' || s.mergedAt) return
+    if (s.autoReview?.prAsked || s.autoReview?.stopped === 'rounds' || s.mergedAt) return
     const gate = await gateText(s)
     if (gate === null || gate === 'open') return
     await typeWhenQuiet(
@@ -412,7 +411,7 @@ export function createReviewLoop(ctx: {
         delete autoOf(s).pushWanted
       },
       'needsYou',
-      () => asked() || !autoOn(s)
+      () => !!s.autoReview?.prAsked || !autoOn(s)
     )
   }
 
@@ -740,6 +739,8 @@ export function createReviewLoop(ctx: {
             auto.rounds = 0
           }
           delete auto.declined
+          // Without a fingerprint, the switch turned on again and this is the denial already asked about.
+          if (auto.fingerprint) delete auto.prAsked
         }
         round = {
           ...(at !== undefined && { at }),
