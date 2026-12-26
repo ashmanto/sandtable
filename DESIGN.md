@@ -521,7 +521,8 @@ them through Tailwind classes and never name a raw color.
   room for window controls.
 - On a touch screen, while the keyboard is open, the window fits the area above it, with no bottom
   safe area, so a composer at the bottom stays in view. It fills the screen again when the keyboard
-  closes, and pinch zoom doesn't change its size.
+  closes, and pinch zoom doesn't change its size. This holds in a browser tab and in the app on the
+  Home Screen, where iOS shrinks the page itself, and after you rotate the phone.
 - On a touch screen, a phone's or an iPad's, every view's header is 56 px tall with 16 px text,
   and a menu's rows are at least 44 px tall.
 - The sidebar leaves the layout. On a touch screen, every view's header starts with a ghost 44 px
