@@ -157,7 +157,8 @@ export function createReviewLoop(ctx: {
   const gateText = async (s: SessionRecord): Promise<string | null> => {
     if (!autoOn(s)) return 'open'
     const reviewed = s.autoReview?.fingerprint
-    if (!reviewed || waitingFor(s) || s.reviewRounds?.at(-1)?.error) return null
+    if (!reviewed || waitingFor(s)) return null
+    if (s.reviewRounds?.at(-1)?.error && s.autoReview?.stopped !== 'clean') return null
     const now = await ctx.fingerprint(s).catch(() => null)
     return now === reviewed && autoOn(s) ? now : null
   }
@@ -477,11 +478,16 @@ export function createReviewLoop(ctx: {
     if (!ready.length) return void unmatched.delete(s.id)
     const gate = await gateText(s)
     if (gate === 'open') return
-    const held = unread.has(s.id) || waitingFor(s) || s.reviewRounds?.at(-1)?.error
-    if (gate === null && held) return
+    if (gate === null && (unread.has(s.id) || waitingFor(s))) return
+    const told = unmatched.get(s.id)
+    if (gate === null && told?.told && ready.some(({ pr }) => pr.head === told.head)) return
     const found = await deps.autoMerge(repo)
     if (!('method' in found) || found.auto) return
-    if (gate === null) return tellUnmatched(s, repo, ready[0].pr)
+    if (gate === null) {
+      const files = await ctx.fingerprint(s).catch(() => '')
+      if (files && !pushedAs(ready, files)) tellUnmatched(s, repo, ready[0].pr)
+      return
+    }
     const pr =
       pushedAs(ready, gate) ?? pushedAs(ready, await ctx.fingerprint(s, true).catch(() => ''))
     if (!pr) return tellUnmatched(s, repo, ready[0].pr)
@@ -491,10 +497,11 @@ export function createReviewLoop(ctx: {
   }
   const unmatched = new Map<string, { head: string; at: number; told?: true }>()
   const tellUnmatched = (s: SessionRecord, repo: string, pr: PullRequestState): undefined => {
+    if (s.state !== 'needsYou') return void unmatched.delete(s.id)
     const at = now().getTime()
     const seen = unmatched.get(s.id)
     if (seen?.head !== pr.head) return void unmatched.set(s.id, { head: pr.head, at })
-    if (seen.told || s.state !== 'needsYou' || at - seen.at < MERGE_WAIT_MS) return
+    if (seen.told || at - seen.at < MERGE_WAIT_MS) return
     seen.told = true
     ctx.notifyWaiting(
       s,
@@ -502,13 +509,11 @@ export function createReviewLoop(ctx: {
       `Can't merge ${repo}#${pr.number}: the worktree's files differ from the pushed commit`
     )
   }
-  const unread = new Set<string>()
+  const unread = new Map<string, number>()
   const recheck = async (s: SessionRecord, read: PrsOf): Promise<void> => {
-    unread.delete(s.id)
     const auto = s.autoReview
     const failed = !!s.reviewRounds?.at(-1)?.error
-    if (s.state !== 'needsYou' || !auto?.fingerprint) return
-    if (auto.stopped !== 'clean' && !(failed && !auto.stopped)) return
+    if (s.state !== 'needsYou' || !auto?.fingerprint || auto.stopped !== 'clean') return
     const repo = sessionRepo(projectById(s.projectId).repos, s)
     const open = read.flatMap(({ worktree, prs }) =>
       prs
@@ -525,8 +530,9 @@ export function createReviewLoop(ctx: {
     if (!pr) return
     const found = await deps.autoMerge(repo)
     if (!('method' in found) || found.auto || pr.base !== found.base) return
-    unread.add(s.id)
-    if (auto.rechecked?.head === pr.head && auto.rechecked.tries >= RECHECK_TRIES) return
+    const tries = auto.rechecked?.head === pr.head ? auto.rechecked.tries : 0
+    unread.set(s.id, tries)
+    if (tries >= RECHECK_TRIES) return
     void loop.autoRound(s, pr.head)
   }
   const mergeWhenReady = async (s: SessionRecord, read: PrsOf): Promise<void> => {
@@ -563,6 +569,7 @@ export function createReviewLoop(ctx: {
   const addPrFindings = async (s: SessionRecord): Promise<void> => {
     const read = await pullRequestsOf(s)
     lastRead.set(s.id, read)
+    unread.delete(s.id)
     const prs = read.flatMap((w) => w.prs)
     const add = async (ref: string, read: () => Promise<Finding>): Promise<void> => {
       if (!autoOn(s) || s.autoReview?.added?.includes(ref)) return
@@ -682,7 +689,7 @@ export function createReviewLoop(ctx: {
           reason: "Claude didn't change the code after the review's High finding",
           next: 'If you accept the code, tell Claude to go ahead. Or record your decision in the ticket, and turn Automatic review off and on to review it again.'
         }
-      if (unread.has(s.id) && (s.autoReview?.rechecked?.tries ?? 0) >= RECHECK_TRIES)
+      if ((unread.get(s.id) ?? 0) >= RECHECK_TRIES)
         return {
           reason: `The review of the pull request's changes failed ${RECHECK_TRIES} times`,
           next: 'Turn Automatic review off and on, then send Claude a message.'
@@ -787,11 +794,10 @@ export function createReviewLoop(ctx: {
           }
           // Without a fingerprint, the switch turned on again and this is the denial already asked about.
           if (auto.fingerprint) delete auto.prAsked
+          delete auto.rechecked
         }
         if (recheckedHead) {
           const { head, tries } = auto.rechecked ?? {}
-          delete auto.stopped
-          auto.rounds = 0
           auto.rechecked = {
             head: recheckedHead,
             tries: head === recheckedHead ? (tries ?? 0) + 1 : 1
@@ -800,7 +806,7 @@ export function createReviewLoop(ctx: {
         if (due) delete auto.declined
         round = {
           ...(at !== undefined && { at }),
-          round: auto.rounds + 1,
+          round: (recheckedHead ? 0 : auto.rounds) + 1,
           startedAt: now().toISOString(),
           files: changes.reduce((n, c) => n + c.files.length, 0)
         }
@@ -818,7 +824,7 @@ export function createReviewLoop(ctx: {
             : 'Automatic review was turned off.'
           return
         }
-        auto.rounds += 1
+        auto.rounds = round.round
         auto.reviewed = hash
         if (fingerprint) auto.fingerprint = fingerprint
         unread.delete(s.id)
@@ -855,6 +861,7 @@ export function createReviewLoop(ctx: {
         else if (gated) delete auto.pushWanted
         if (!high.length) auto.stopped = 'clean'
         else if (auto.rounds >= AUTO_REVIEW_ROUNDS) auto.stopped = 'rounds'
+        else delete auto.stopped
         if (gated) auto.gateFrom = high.length && !auto.stopped ? from : size
         await persist()
         changed(s.projectId)
