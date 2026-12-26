@@ -519,6 +519,9 @@ them through Tailwind classes and never name a raw color.
   layout at any width and zoom. The panel fills the screen on `panel` with no margin,
   border, or rounded corners, padded in from the safe areas on every side, and no header leaves
   room for window controls.
+- On a touch screen, while the keyboard is open, the window fits the area above it, with no bottom
+  safe area, so a composer at the bottom stays in view. It fills the screen again when the keyboard
+  closes, and pinch zoom doesn't change its size.
 - On a touch screen, a phone's or an iPad's, every view's header is 56 px tall with 16 px text,
   and a menu's rows are at least 44 px tall.
 - The sidebar leaves the layout. On a touch screen, every view's header starts with a ghost 44 px

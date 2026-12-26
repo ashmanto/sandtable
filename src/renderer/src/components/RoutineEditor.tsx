@@ -322,7 +322,6 @@ export function RoutineEditor({
               </FieldHeading>
               <Input
                 id="routine-name"
-                autoComplete="off"
                 autoFocus
                 value={name}
                 onChange={(e) => {

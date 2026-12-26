@@ -339,6 +339,7 @@ export function ComposerMessage({
     <textarea
       id={id}
       aria-label={label}
+      autoComplete="off"
       placeholder={placeholder}
       autoFocus={!phone}
       value={value}

@@ -1718,6 +1718,8 @@ refusal, a notification title, or a format example.
   without a ticket. **Search tickets** and **View** in the header replace the toolbar; **View**
   holds the view switch, **Display**, the filters, **Sync**, and on an Autopilot project **Plan
   queue**.
+- On a phone or an iPad, Sandtable fits the area above the keyboard while you type, so the composer
+  stays in view, and text fields turn off autofill, apart from the pairing code.
 - On a phone, **Usage** opens on the project list; tap **All projects** or a project to see its
   use, and **Back** returns to the list.
 - On a phone, a ticket or session keeps **Back**, its title, and its state in the header and the

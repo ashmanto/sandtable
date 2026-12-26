@@ -21,6 +21,7 @@ import { isWeb } from '@/lib/webTransport'
 import { useBoard } from './hooks/useBoard'
 import { usePhone, useTouch } from './hooks/usePhone'
 import { useEdgeSwipe } from './hooks/useEdgeSwipe'
+import { useVisibleArea } from './hooks/useVisibleArea'
 import { SIDEBAR_WIDTH, type BoardView, type WindowFrame } from '../../shared/api'
 import {
   TICKET_TABS,
@@ -125,6 +126,10 @@ function App(): React.JSX.Element | null {
   const touch = useTouch()
   const drawerOnly = phone || isWeb()
   const shellClass = cn(shell, drawerOnly && 'safe-areas', phone && 'bg-panel')
+  const area = useVisibleArea(touch)
+  const aboveKeyboard: React.CSSProperties | undefined = area?.keyboard
+    ? { position: 'fixed', insetInline: 0, top: area.top, height: area.height, paddingBottom: 0 }
+    : undefined
   const [drawer, setDrawer] = useState<boolean | 'away'>(false)
   const opener = useRef<HTMLElement | null>(null)
   const leave = (): void => setDrawer(away)
@@ -357,7 +362,7 @@ function App(): React.JSX.Element | null {
     )
   if (guide)
     return (
-      <div className={shellClass}>
+      <div className={shellClass} style={aboveKeyboard}>
         <HeaderFrame value={{ inset: !phone && !frame.fullScreen, needsYou: 0, width, phone }}>
           <main ref={measure} className={cn(panel, phone && phonePanel)}>
             <div hidden={page === 'settings'} className="contents">
@@ -442,7 +447,7 @@ function App(): React.JSX.Element | null {
     />
   )
   return (
-    <div className={shellClass}>
+    <div className={shellClass} style={aboveKeyboard}>
       {drawerOnly ? (
         <Sheet open={drawer === true} onOpenChange={setDrawer}>
           <SheetContent

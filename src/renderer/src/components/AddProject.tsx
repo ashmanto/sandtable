@@ -624,7 +624,6 @@ export function AddProject({
       <Input
         id="project-name"
         autoFocus
-        autoComplete="off"
         spellCheck={false}
         placeholder="Acme"
         value={name}
@@ -719,7 +718,6 @@ export function AddProject({
             <Input
               id="typed-repo"
               autoFocus
-              autoComplete="off"
               spellCheck={false}
               className="w-55 font-mono"
               placeholder="owner/name"
@@ -1185,7 +1183,6 @@ export function AddProject({
                 <Input
                   aria-label="Allowed domains"
                   aria-describedby="sandbox-domains-help"
-                  autoComplete="off"
                   spellCheck={false}
                   className="font-mono"
                   placeholder="pypi.org, *.example.com"

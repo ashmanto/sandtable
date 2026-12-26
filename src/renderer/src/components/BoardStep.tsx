@@ -17,7 +17,6 @@ export function BoardStep({ source }: { source: BoardStepState }): React.JSX.Ele
           <Input
             id="board-url"
             autoFocus
-            autoComplete="off"
             spellCheck={false}
             className="font-mono"
             placeholder="https://github.com/users/you/projects/1"

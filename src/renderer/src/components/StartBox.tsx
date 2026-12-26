@@ -5,29 +5,9 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { SheetClose, SheetContent } from '@/components/ui/sheet'
 import { usePhone, useTouch } from '@/hooks/usePhone'
 import { useSheetDrag } from '@/hooks/useSheetDrag'
+import { useVisibleArea } from '@/hooks/useVisibleArea'
 import { cn } from '@/lib/utils'
 import { Tip } from './Tip'
-
-function useAboveKeyboard(on: boolean): React.CSSProperties | undefined {
-  const [fit, setFit] = useState<React.CSSProperties>()
-  useEffect(() => {
-    const vv = window.visualViewport
-    if (!on || !vv) return
-    const update = (): void =>
-      setFit({
-        bottom: Math.max(0, innerHeight - vv.height - vv.offsetTop),
-        maxHeight: `calc(${vv.height}px - max(24px, env(safe-area-inset-top)))`
-      })
-    update()
-    vv.addEventListener('resize', update)
-    vv.addEventListener('scroll', update)
-    return () => {
-      vv.removeEventListener('resize', update)
-      vv.removeEventListener('scroll', update)
-    }
-  }, [on])
-  return fit
-}
 
 function AfterExit({ open, onClose }: { open: boolean; onClose: () => void }): null {
   const exited = useEffectEvent(() => {
@@ -113,7 +93,7 @@ export function StartBox({
     else onClose()
   }
   const { sheet, handle } = useSheetDrag<HTMLDivElement>(shut)
-  const fit = useAboveKeyboard(phone)
+  const area = useVisibleArea(phone)
   const submitKey = (e: React.KeyboardEvent): void => {
     if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || busy || e.defaultPrevented) return
     if (!open || !e.currentTarget.contains(e.target as Node)) return
@@ -132,7 +112,12 @@ export function StartBox({
           scrim
           data-slot="start-sheet"
           aria-describedby={undefined}
-          style={fit}
+          style={
+            area && {
+              bottom: area.below,
+              maxHeight: `calc(${area.height}px - max(24px, env(safe-area-inset-top)))`
+            }
+          }
           className="data-[state=closed]:pointer-events-none"
           onKeyDown={submitKey}
         >
