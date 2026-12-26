@@ -449,6 +449,11 @@ export function createReviewLoop(ctx: {
     }
   }
 
+  const pushedAs = (
+    prs: { pr: PullRequestState; line: number }[],
+    trees: string
+  ): PullRequestState | undefined =>
+    prs.find(({ pr, line }) => trees.split('\n')[line] === pr.tree)?.pr
   const mergeable = async (
     s: SessionRecord,
     read: PrsOf
@@ -473,9 +478,8 @@ export function createReviewLoop(ctx: {
     if (gate === null || gate === 'open') return
     const found = await deps.autoMerge(repo)
     if (!('method' in found) || found.auto) return
-    const matching = (trees: string): PullRequestState | undefined =>
-      ready.find(({ pr, line }) => trees.split('\n')[line] === pr.tree)?.pr
-    const pr = matching(gate) ?? matching(await ctx.fingerprint(s, true).catch(() => ''))
+    const pr =
+      pushedAs(ready, gate) ?? pushedAs(ready, await ctx.fingerprint(s, true).catch(() => ''))
     if (!pr) return tellUnmatched(s, repo, ready[0].pr)
     unmatched.delete(s.id)
     if (pr.base === found.base) return { repo, pr, method: found.method }
@@ -493,6 +497,30 @@ export function createReviewLoop(ctx: {
       s.ticketKey!,
       `Can't merge ${repo}#${pr.number}: the worktree's files differ from the pushed commit`
     )
+  }
+  const recheck = async (s: SessionRecord, read: PrsOf): Promise<void> => {
+    const auto = s.autoReview
+    if (s.state !== 'needsYou' || !auto?.fingerprint || auto.stopped !== 'clean') return
+    const repo = sessionRepo(projectById(s.projectId).repos, s)
+    const open = read.flatMap(({ worktree, prs }) =>
+      prs
+        .filter((pr) => sameRepo(pr.repo, repo) && pr.head && pr.head !== auto.rechecked)
+        .map((pr) => ({ pr, line: s.worktrees.indexOf(worktree) }))
+    )
+    if (!open.length || pushedAs(open, auto.fingerprint)) return
+    const files = await ctx.fingerprint(s).catch(() => '')
+    if (!files || files === auto.fingerprint) return
+    const pr =
+      pushedAs(open, files) ?? pushedAs(open, await ctx.fingerprint(s, true).catch(() => ''))
+    if (!pr) return
+    const found = await deps.autoMerge(repo)
+    if (!('method' in found) || pr.base !== found.base) return
+    if (s.autoReview !== auto || auto.stopped !== 'clean' || !autoOn(s)) return
+    delete auto.stopped
+    auto.rounds = 0
+    auto.rechecked = pr.head
+    await persist()
+    void loop.autoRound(s)
   }
   const mergeWhenReady = async (s: SessionRecord, read: PrsOf): Promise<void> => {
     const next = await mergeable(s, read)
@@ -590,6 +618,7 @@ export function createReviewLoop(ctx: {
     const ids = [...conflicts, ...(capped ? [] : checks)]
     if (!ids.length) {
       await askToPush(s)
+      await recheck(s, read)
       return mergeWhenReady(s, read)
     }
     const sent = await sendTo(s, ids, true).catch(() => [])
@@ -646,6 +675,12 @@ export function createReviewLoop(ctx: {
           reason: "Claude didn't change the code after the review's High finding",
           next: 'If you accept the code, tell Claude to go ahead. Or record your decision in the ticket, and turn Automatic review off and on to review it again.'
         }
+      const { rechecked, stopped } = s.autoReview ?? {}
+      if (autoOn(s) && rechecked && !stopped && prs.some((pr) => pr.head === rechecked))
+        return {
+          reason: "The pull request has changes that the review hasn't read",
+          next: 'Send or clear any message in the composer. Autopilot tries the review again at each sync.'
+        }
       if (unmatched.get(s.id)?.told)
         return {
           reason: "The worktree's files differ from the pushed commit",
@@ -660,7 +695,9 @@ export function createReviewLoop(ctx: {
     async retryRound(s) {
       if (s.state !== 'needsYou' || !autoOn(s) || autoRunning.has(s.id)) return
       if (!projectById(s.projectId).autopilot) return
-      if (await hasEvent(s.eventsFile, 'SandtableGate', gateFrom(s))) await loop.autoRound(s)
+      const due = s.autoReview?.rechecked && !s.autoReview.stopped
+      if (due || (await hasEvent(s.eventsFile, 'SandtableGate', gateFrom(s))))
+        await loop.autoRound(s)
     },
 
     async autoRound(s) {
@@ -699,16 +736,17 @@ export function createReviewLoop(ctx: {
           )
         }
         if (stopped === 'rounds' || (stopped === 'clean' && !gated)) return
-        if (!gated && !(await pullRequestsOf(s)).some((w) => w.prs.length)) return
+        const due = gated || !!s.autoReview?.rechecked
+        if (!due && !(await pullRequestsOf(s)).some((w) => w.prs.length)) return
         const fingerprint = await ctx.fingerprint(s).catch(() => undefined)
-        if (gated && !fingerprint) {
+        if (due && !fingerprint) {
           reviewErrors.set(s.id, GATE_UNCHECKED)
           changed(s.projectId)
           return
         }
         const changes = await changesOf(s.id)
         if (!diffText(changes)) {
-          if (gated) {
+          if (due) {
             reviewErrors.set(s.id, changes.find((c) => c.error)?.error ?? 'No changes to review')
             changed(s.projectId)
           }
@@ -716,7 +754,7 @@ export function createReviewLoop(ctx: {
         }
         const hash = createHash('sha256').update(JSON.stringify(changes)).digest('hex')
         const auto = autoOf(s)
-        if (gated && fingerprint && fingerprint === auto.fingerprint) {
+        if (due && fingerprint && fingerprint === auto.fingerprint) {
           auto.gateFrom = size
           const declined =
             !auto.stopped && !!s.reviewRounds?.at(-1)?.sent && auto.declined !== fingerprint
@@ -730,7 +768,7 @@ export function createReviewLoop(ctx: {
             )
           return
         }
-        if ((!gated && auto.reviewed === hash) || reviewing.has(s.id)) return
+        if ((!due && auto.reviewed === hash) || reviewing.has(s.id)) return
         const at = await ctx.entryCount(s.id).catch(() => undefined)
         if (reviewing.has(s.id)) return
         if (gated) {
@@ -738,10 +776,10 @@ export function createReviewLoop(ctx: {
             delete auto.stopped
             auto.rounds = 0
           }
-          delete auto.declined
           // Without a fingerprint, the switch turned on again and this is the denial already asked about.
           if (auto.fingerprint) delete auto.prAsked
         }
+        if (due) delete auto.declined
         round = {
           ...(at !== undefined && { at }),
           round: auto.rounds + 1,

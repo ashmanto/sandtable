@@ -541,6 +541,10 @@ refusal, a notification title, or a format example.
 - It merges when every check on the head commit passes, no thread is unresolved, GitHub reports it
   ready to merge, and the last review round ended clean on exactly that commit's files, untracked files aside, at two
   syncs at least 2 minutes apart. A failed merge notifies you with the reason.
+- When that pull request gets files that the last clean round didn't read, such as from one command
+  that commits and pushes, a sync at **Needs you** starts another round, one time per head commit,
+  and Sandtable merges only after a round ends clean. Each sync tries a held-back or failed round
+  again.
 - When that pull request is ready but the worktree's files stay different from its head commit
   for 2 minutes at **Needs you**, such as with an untracked file, Sandtable notifies you one time
   per head commit: "Can't merge octo/shop#12: the worktree's files differ from the pushed commit".
@@ -549,7 +553,8 @@ refusal, a notification title, or a format example.
   sync marks it, a failed sync included, and the state ends when the session leaves **Needs you**.
 - A stalled card gives the reason and what you can do, with **Open session**: Claude asks you
   something, the token cap, the review stopped after 3 rounds, Claude didn't change the code after
-  the review's **High** finding, the worktree's files differ from the pushed commit, "Sandtable
+  the review's **High** finding, the review hasn't read the pull request's
+  changes, the worktree's files differ from the pushed commit, "Sandtable
   can't sync: <error>", or else "No activity for 10 minutes".
 - Each stall notifies you one time, as "Stalled: shop#147" with the reason. A session with a
   merged pull request or a ticket in **Done** never stalls. One with a pending check, or one that
