@@ -39,6 +39,7 @@ export const LIMIT_CONTINUE = 'Your plan limit has reset. Continue where you sto
 
 const LIMIT_WAIT_MS = 120_000
 const MERGE_WAIT_MS = 120_000
+const RECHECK_TRIES = 3
 
 /** What an Autopilot project's sync types to ask Claude to open the pull request after the gate opens. */
 export const PR_ASK =
@@ -69,7 +70,7 @@ type ReviewLoop = Pick<
   | 'addThread'
   | 'setAutoReview'
 > & {
-  autoRound(s: SessionRecord): Promise<void>
+  autoRound(s: SessionRecord, recheckedHead?: string): Promise<void>
   retryRound(s: SessionRecord): Promise<void>
   autoPrFindings(s: SessionRecord): Promise<void>
   autoOn(s: SessionRecord): boolean
@@ -475,9 +476,12 @@ export function createReviewLoop(ctx: {
     )
     if (!ready.length) return void unmatched.delete(s.id)
     const gate = await gateText(s)
-    if (gate === null || gate === 'open') return
+    if (gate === 'open') return
+    const held = unread.has(s.id) || waitingFor(s) || s.reviewRounds?.at(-1)?.error
+    if (gate === null && held) return
     const found = await deps.autoMerge(repo)
     if (!('method' in found) || found.auto) return
+    if (gate === null) return tellUnmatched(s, repo, ready[0].pr)
     const pr =
       pushedAs(ready, gate) ?? pushedAs(ready, await ctx.fingerprint(s, true).catch(() => ''))
     if (!pr) return tellUnmatched(s, repo, ready[0].pr)
@@ -498,13 +502,19 @@ export function createReviewLoop(ctx: {
       `Can't merge ${repo}#${pr.number}: the worktree's files differ from the pushed commit`
     )
   }
+  const unread = new Set<string>()
   const recheck = async (s: SessionRecord, read: PrsOf): Promise<void> => {
+    unread.delete(s.id)
     const auto = s.autoReview
-    if (s.state !== 'needsYou' || !auto?.fingerprint || auto.stopped !== 'clean') return
+    const failed = !!s.reviewRounds?.at(-1)?.error
+    if (s.state !== 'needsYou' || !auto?.fingerprint) return
+    if (auto.stopped !== 'clean' && !(failed && !auto.stopped)) return
     const repo = sessionRepo(projectById(s.projectId).repos, s)
     const open = read.flatMap(({ worktree, prs }) =>
       prs
-        .filter((pr) => sameRepo(pr.repo, repo) && pr.head && pr.head !== auto.rechecked)
+        .filter(
+          (pr) => sameRepo(pr.repo, repo) && pr.head && (failed || pr.head !== auto.rechecked?.head)
+        )
         .map((pr) => ({ pr, line: s.worktrees.indexOf(worktree) }))
     )
     if (!open.length || pushedAs(open, auto.fingerprint)) return
@@ -514,13 +524,10 @@ export function createReviewLoop(ctx: {
       pushedAs(open, files) ?? pushedAs(open, await ctx.fingerprint(s, true).catch(() => ''))
     if (!pr) return
     const found = await deps.autoMerge(repo)
-    if (!('method' in found) || pr.base !== found.base) return
-    if (s.autoReview !== auto || auto.stopped !== 'clean' || !autoOn(s)) return
-    delete auto.stopped
-    auto.rounds = 0
-    auto.rechecked = pr.head
-    await persist()
-    void loop.autoRound(s)
+    if (!('method' in found) || found.auto || pr.base !== found.base) return
+    unread.add(s.id)
+    if (auto.rechecked?.head === pr.head && auto.rechecked.tries >= RECHECK_TRIES) return
+    void loop.autoRound(s, pr.head)
   }
   const mergeWhenReady = async (s: SessionRecord, read: PrsOf): Promise<void> => {
     const next = await mergeable(s, read)
@@ -675,8 +682,12 @@ export function createReviewLoop(ctx: {
           reason: "Claude didn't change the code after the review's High finding",
           next: 'If you accept the code, tell Claude to go ahead. Or record your decision in the ticket, and turn Automatic review off and on to review it again.'
         }
-      const { rechecked, stopped } = s.autoReview ?? {}
-      if (autoOn(s) && rechecked && !stopped && prs.some((pr) => pr.head === rechecked))
+      if (unread.has(s.id) && (s.autoReview?.rechecked?.tries ?? 0) >= RECHECK_TRIES)
+        return {
+          reason: `The review of the pull request's changes failed ${RECHECK_TRIES} times`,
+          next: 'Turn Automatic review off and on, then send Claude a message.'
+        }
+      if (unread.has(s.id))
         return {
           reason: "The pull request has changes that the review hasn't read",
           next: 'Send or clear any message in the composer. Autopilot tries the review again at each sync.'
@@ -695,12 +706,10 @@ export function createReviewLoop(ctx: {
     async retryRound(s) {
       if (s.state !== 'needsYou' || !autoOn(s) || autoRunning.has(s.id)) return
       if (!projectById(s.projectId).autopilot) return
-      const due = s.autoReview?.rechecked && !s.autoReview.stopped
-      if (due || (await hasEvent(s.eventsFile, 'SandtableGate', gateFrom(s))))
-        await loop.autoRound(s)
+      if (await hasEvent(s.eventsFile, 'SandtableGate', gateFrom(s))) await loop.autoRound(s)
     },
 
-    async autoRound(s) {
+    async autoRound(s, recheckedHead) {
       const { ticketKey } = s
       if (!autoOn(s) || !ticketKey || autoRunning.has(s.id)) return
       if (s.state !== 'needsYou' || s.capped || reviewing.has(s.id)) return
@@ -735,8 +744,8 @@ export function createReviewLoop(ctx: {
             `${pushed ? 'The push' : 'The pull request'} waits for you: the review stopped after ${AUTO_REVIEW_ROUNDS} rounds`
           )
         }
-        if (stopped === 'rounds' || (stopped === 'clean' && !gated)) return
-        const due = gated || !!s.autoReview?.rechecked
+        if (stopped === 'rounds' || (stopped === 'clean' && !gated && !recheckedHead)) return
+        const due = gated || !!recheckedHead || (!!s.autoReview?.rechecked && !stopped)
         if (!due && !(await pullRequestsOf(s)).some((w) => w.prs.length)) return
         const fingerprint = await ctx.fingerprint(s).catch(() => undefined)
         if (due && !fingerprint) {
@@ -779,6 +788,15 @@ export function createReviewLoop(ctx: {
           // Without a fingerprint, the switch turned on again and this is the denial already asked about.
           if (auto.fingerprint) delete auto.prAsked
         }
+        if (recheckedHead) {
+          const { head, tries } = auto.rechecked ?? {}
+          delete auto.stopped
+          auto.rounds = 0
+          auto.rechecked = {
+            head: recheckedHead,
+            tries: head === recheckedHead ? (tries ?? 0) + 1 : 1
+          }
+        }
         if (due) delete auto.declined
         round = {
           ...(at !== undefined && { at }),
@@ -803,6 +821,7 @@ export function createReviewLoop(ctx: {
         auto.rounds += 1
         auto.reviewed = hash
         if (fingerprint) auto.fingerprint = fingerprint
+        unread.delete(s.id)
         const autopilot = projectById(s.projectId).autopilot
         const undecided = autopilot
           ? ctx

@@ -2999,8 +2999,14 @@ describe('automatic review', () => {
 
       it('reviews a pull request whose files changed after a clean round, then merges it', async () => {
         const t = await pushedMore()
+        let during: string | undefined = 'unset'
+        t.deps.claude.print.mockImplementation(async () => {
+          during = t.orch.session('s1')!.autoReview?.stopped
+          return reply()
+        })
         await syncOnce(t)
         await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+        expect(during).toBeUndefined()
         expect(reviews(t)).toBe(2)
         expect(merges(t)).toHaveLength(0)
         expect((await auto(t))?.rounds).toBe(1)
@@ -3020,14 +3026,69 @@ describe('automatic review', () => {
 
       it('reviews a changed pull request one time per head commit while files keep changing', async () => {
         const t = await pushedMore()
-        await syncOnce(t)
-        await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+        let log = 0
         t.deps.fingerprint.mockImplementation(async (_script, _trees, tracked) =>
-          tracked ? 'tree2\n' : 'log\n'
+          tracked ? 'tree2\n' : `log${log++}\n`
         )
+        await syncOnce(t)
+        await vi.waitFor(() => expect(reviews(t)).toBe(2))
         await syncOnce(t)
         await syncOnce(t)
         expect(reviews(t)).toBe(2)
+      })
+
+      it('merges a pull request whose files went back to the reviewed ones while a draft held the round', async () => {
+        const t = await pushedMore()
+        t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+        await syncOnce(t)
+        t.deps.draft.mockResolvedValue(null)
+        t.deps.fingerprint.mockResolvedValue('tree\n')
+        t.deps.pullRequests.mockResolvedValue([{ ...ready, head: 'back' }])
+        await settled(t)
+        expect(merges(t)).toEqual([['octo/shop', 12, 'rebase', 'back']])
+        expect(reviews(t)).toBe(1)
+      })
+
+      it('stops after 3 failed reviews of a changed pull request and says so', async () => {
+        const t = await pushedMore()
+        t.deps.claude.print.mockResolvedValue({ stdout: '', stderr: 'limit', code: 1 })
+        for (let i = 0; i < 5; i++) await syncOnce(t)
+        expect(reviews(t)).toBe(4)
+        at(t, 600_000)
+        await syncOnce(t)
+        await vi.waitFor(() =>
+          expect(t.orch.session('s1')!.stall?.reason).toBe(
+            "The review of the pull request's changes failed 3 times"
+          )
+        )
+        expect(merges(t)).toHaveLength(0)
+      })
+
+      it("doesn't say the changes are unread when a High from their review waits unsent", async () => {
+        const t = await pushedMore()
+        t.deps.claude.print.mockImplementation(async () => {
+          t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+          return reply('high')
+        })
+        await syncOnce(t)
+        await vi.waitFor(() => expect(reviews(t)).toBe(2))
+        at(t, 600_000)
+        await syncOnce(t)
+        await vi.waitFor(() => expect(t.orch.session('s1')!.stall?.reason).toBeDefined())
+        expect(t.orch.session('s1')!.stall?.reason).not.toContain("hasn't read")
+      })
+
+      it.each([
+        ['a changed file the push left out', 'tree2'],
+        ['a file that appeared after the reviewed push', 'tree']
+      ])('names %s as the reason nothing merges', async (_, tree) => {
+        const t = await reviewed(autopilot, [{ ...ready, tree }])
+        t.deps.fingerprint.mockResolvedValue('dirty\n')
+        await settled(t)
+        expect(reviewNotices(t)).toContain(
+          "Can't merge octo/shop#12: the worktree's files differ from the pushed commit"
+        )
+        expect(reviews(t)).toBe(1)
       })
 
       it('runs the round for a changed pull request at a later sync after a draft held it back', async () => {
@@ -3079,6 +3140,13 @@ describe('automatic review', () => {
           autopilot,
           (t) => t.deps.autoMerge.mockResolvedValue({ problem: 'Needs push access' })
         ],
+        [
+          "when GitHub's auto-merge merges it",
+          {},
+          autopilot,
+          (t) => t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: true })
+        ],
+        ['while Claude works', {}, autopilot, (t) => t.emit('s1', 'running')],
         [
           "when the worktree's files can't be read",
           {},
