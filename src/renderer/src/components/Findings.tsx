@@ -53,12 +53,12 @@ const heading = 'flex items-center gap-2 px-2.5 pt-3 pb-1.5 text-xs font-medium 
 const autoStatus = (a: AutoReview, reviewing: boolean): string =>
   a.on === false
     ? 'Automatic review is off for this session.'
-    : a.stopped === 'clean'
+    : a.stopped === 'clean' && !reviewing
       ? 'Automatic review stopped: the last review had no High line proposals.'
       : a.stopped === 'rounds'
         ? `Automatic review stopped after ${a.rounds} rounds.`
         : reviewing
-          ? `Automatic review: round ${a.rounds + 1} of ${AUTO_REVIEW_ROUNDS}.`
+          ? `Automatic review: round ${a.stopped ? 1 : a.rounds + 1} of ${AUTO_REVIEW_ROUNDS}.`
           : a.rounds === 0
             ? 'Automatic review: waiting for Claude to end its turn with an open pull request.'
             : `Automatic review: ${a.rounds} of ${AUTO_REVIEW_ROUNDS} rounds done.`

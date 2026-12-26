@@ -533,6 +533,7 @@ describe('Changes findings rail', () => {
         'Automatic review: waiting for Claude to end its turn with an open pull request.'
       ],
       [{ rounds: 0 }, true, 'Automatic review: round 1 of 3.'],
+      [{ rounds: 2, stopped: 'clean' }, true, 'Automatic review: round 1 of 3.'],
       [
         { rounds: 0 },
         false,

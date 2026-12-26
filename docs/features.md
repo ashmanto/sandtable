@@ -541,6 +541,9 @@ refusal, a notification title, or a format example.
 - It merges when every check on the head commit passes, no thread is unresolved, GitHub reports it
   ready to merge, and the last review round ended clean on exactly that commit's files, untracked files aside, at two
   syncs at least 2 minutes apart. A failed merge notifies you with the reason.
+- When that pull request gets files that the last clean round didn't read, such as from one command
+  that commits and pushes, a sync at **Needs you** starts another round, and Sandtable merges only
+  after a round ends clean. It starts one time per head commit, or up to 3 times when it fails.
 - When that pull request is ready but the worktree's files stay different from its head commit
   for 2 minutes at **Needs you**, such as with an untracked file, Sandtable notifies you one time
   per head commit: "Can't merge octo/shop#12: the worktree's files differ from the pushed commit".
@@ -549,7 +552,8 @@ refusal, a notification title, or a format example.
   sync marks it, a failed sync included, and the state ends when the session leaves **Needs you**.
 - A stalled card gives the reason and what you can do, with **Open session**: Claude asks you
   something, the token cap, the review stopped after 3 rounds, Claude didn't change the code after
-  the review's **High** finding, the worktree's files differ from the pushed commit, "Sandtable
+  the review's **High** finding, the review hasn't read the pull request's
+  changes or failed 3 times on them, the worktree's files differ from the pushed commit, "Sandtable
   can't sync: <error>", or else "No activity for 10 minutes".
 - Each stall notifies you one time, as "Stalled: shop#147" with the reason. A session with a
   merged pull request or a ticket in **Done** never stalls. One with a pending check, or one that
@@ -968,7 +972,8 @@ refusal, a notification title, or a format example.
   session with the side panel's switch, which starts from the project's setting.
 - With it on, when Claude ends its turn while its branch has an open pull request and its diff
   differs from the last one reviewed, or after the pull request gate held one back, Sandtable
-  runs **Claude review** on its own.
+  runs **Claude review** on its own. In Autopilot, a pull request that changed after a clean round
+  starts one too.
 - The automatic run uses the same tools, deny rules, and timeout as **Claude review**.
 - It keeps the **High** proposals on lines of the diff and sends them to the session as one
   message, which then shows them **Sent**. **Done when** proposals wait for you outside Autopilot.
@@ -988,14 +993,14 @@ refusal, a notification title, or a format example.
 - Sandtable doesn't start a round while Claude asks you something, while the session starts, or
   while it's capped.
 - When the composer holds a draft or a review you started is running, Sandtable skips that turn
-  end and tries again the next time Claude ends its turn. After a gate denial in an Autopilot
-  project, each sync also tries again.
+  end and tries again the next time Claude ends its turn. In an Autopilot project, after a
+  gate denial or when a pull request changed after a clean round, each sync also tries again.
 - It sends only while the session still needs you and isn't capped, with no draft in the composer
   and no text typed at the terminal prompt. Otherwise the **High** findings stay kept and unsent.
 - Turning the session's switch off, or the project's setting for a session that follows it, stops
   the rounds, even one under way, and the pull request findings for that session.
 - Turning the session's switch on again starts stopped rounds over, and so does a pull request or
-  push the gate denies after a clean stop. Turning the project's setting off and on again doesn't.
+  push the gate denies after a clean stop, or an Autopilot pull request that changed after one. Turning the project's setting off and on again doesn't.
 - A round turned off and on again during its review says so.
 
 ### Pull request gate

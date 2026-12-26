@@ -2986,6 +2986,272 @@ describe('automatic review', () => {
         expect(merges(t)).toHaveLength(1)
       })
 
+      const pushedMore = async (
+        over: Partial<PullRequestState> = {},
+        project: Partial<Project> = autopilot
+      ): Promise<ReturnType<typeof setup>> => {
+        const t = await reviewed(project)
+        t.deps.fingerprint.mockResolvedValue('tree2\n')
+        t.deps.pullRequests.mockResolvedValue([{ ...ready, tree: 'tree2', head: 'f00d', ...over }])
+        return t
+      }
+      const reviews = (t: ReturnType<typeof setup>): number => t.deps.claude.print.mock.calls.length
+
+      it('reviews a pull request whose files changed after a clean round, then merges it', async () => {
+        const t = await pushedMore()
+        await syncOnce(t)
+        await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+        expect(reviews(t)).toBe(2)
+        expect(merges(t)).toHaveLength(0)
+        expect((await auto(t))?.rounds).toBe(1)
+        await settled(t)
+        expect(merges(t)).toEqual([['octo/shop', 12, 'rebase', 'f00d']])
+        expect(reviews(t)).toBe(2)
+      })
+
+      it('reviews the changed pull request even when its diff reads the same, as after a merge of the base branch', async () => {
+        const t = await pushedMore()
+        const { reviewed: hash } = (await auto(t))!
+        await syncOnce(t)
+        await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+        expect((await auto(t))?.reviewed).toBe(hash)
+        expect(reviews(t)).toBe(2)
+      })
+
+      it('reviews a changed pull request one time per head commit while files keep changing', async () => {
+        const t = await pushedMore()
+        let log = 0
+        t.deps.fingerprint.mockImplementation(async (_script, _trees, tracked) =>
+          tracked ? 'tree2\n' : `log${log++}\n`
+        )
+        await syncOnce(t)
+        await vi.waitFor(() => expect(reviews(t)).toBe(2))
+        await syncOnce(t)
+        await syncOnce(t)
+        expect(reviews(t)).toBe(2)
+      })
+
+      it('merges a pull request whose files went back to the reviewed ones while a draft held the round', async () => {
+        const t = await pushedMore()
+        t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+        await syncOnce(t)
+        t.deps.draft.mockResolvedValue(null)
+        t.deps.fingerprint.mockResolvedValue('tree\n')
+        t.deps.pullRequests.mockResolvedValue([{ ...ready, head: 'back' }])
+        await settled(t)
+        expect(merges(t)).toEqual([['octo/shop', 12, 'rebase', 'back']])
+        expect(reviews(t)).toBe(1)
+      })
+
+      it('stops after 3 failed reviews of a changed pull request and says so', async () => {
+        const t = await pushedMore()
+        t.deps.claude.print.mockResolvedValue({ stdout: '', stderr: 'limit', code: 1 })
+        for (let i = 0; i < 5; i++) await syncOnce(t)
+        expect(reviews(t)).toBe(4)
+        at(t, 600_000)
+        await syncOnce(t)
+        await vi.waitFor(() =>
+          expect(t.orch.session('s1')!.stall?.reason).toBe(
+            "The review of the pull request's changes failed 3 times"
+          )
+        )
+        expect(merges(t)).toHaveLength(0)
+      })
+
+      it('merges a pull request whose files went back to the reviewed ones after a failed round', async () => {
+        const t = await pushedMore()
+        t.deps.claude.print.mockResolvedValue({ stdout: '', stderr: 'limit', code: 1 })
+        await syncOnce(t)
+        await vi.waitFor(() => expect(reviews(t)).toBe(2))
+        t.deps.fingerprint.mockResolvedValue('tree\n')
+        t.deps.pullRequests.mockResolvedValue([{ ...ready, head: 'back' }])
+        await settled(t)
+        expect(merges(t)).toEqual([['octo/shop', 12, 'rebase', 'back']])
+      })
+
+      it('counts failed reviews for the current head commit only', async () => {
+        const t = await pushedMore()
+        t.deps.claude.print.mockResolvedValueOnce({ stdout: '', stderr: 'limit', code: 1 })
+        t.deps.claude.print.mockResolvedValueOnce({ stdout: '', stderr: 'limit', code: 1 })
+        for (let i = 0; i < 3; i++) await syncOnce(t)
+        await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+        t.deps.fingerprint.mockResolvedValue('tree3\n')
+        t.deps.pullRequests.mockResolvedValue([{ ...ready, tree: 'tree3', head: 'beef' }])
+        t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+        await syncOnce(t)
+        at(t, 1_200_000)
+        await syncOnce(t)
+        await vi.waitFor(() =>
+          expect(t.orch.session('s1')!.stall?.reason).toBe(
+            "The pull request has changes that the review hasn't read"
+          )
+        )
+      })
+
+      it.each<[string, Partial<SessionRecord>]>([
+        ['after the rounds stopped at the cap', { autoReview: { rounds: 3, stopped: 'rounds' } }],
+        [
+          'after a round failed in a batch that found a High',
+          {
+            autoReview: { rounds: 2 },
+            reviewRounds: [
+              {
+                round: 3,
+                startedAt: '2026-10-24T11:00:00.000Z',
+                endedAt: '2026-10-24T11:01:00.000Z',
+                files: 1,
+                error: 'The review failed: limit'
+              }
+            ]
+          }
+        ]
+      ])("doesn't restart the round count for a changed pull request %s", async (_, own) => {
+        const autoReview = { ...own.autoReview!, reviewed: 'old', fingerprint: 'old\n' }
+        const { t } = await gated({ state: 'needsYou', ...own, autoReview }, autopilot)
+        t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: false })
+        t.deps.pullRequests.mockResolvedValue([ready])
+        await settled(t)
+        expect(reviews(t)).toBe(0)
+        expect((await auto(t))?.rounds).toBe(autoReview.rounds)
+      })
+
+      it('drops the unread reason when the pull request closes', async () => {
+        const t = await pushedMore()
+        t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+        await syncOnce(t)
+        t.deps.pullRequests.mockResolvedValue([])
+        await syncOnce(t)
+        at(t, 600_000)
+        await syncOnce(t)
+        await vi.waitFor(() =>
+          expect(t.orch.session('s1')!.stall?.reason).toBe('No activity for 10 minutes')
+        )
+      })
+
+      it.each<[string, Partial<PullRequestState>, string]>([
+        ['against another base whose files match the worktree', { base: 'dev' }, 'tree2\n'],
+        ["while the worktree's files can't be read", {}, '']
+      ])("doesn't say the files differ for a pull request %s", async (_, over, files) => {
+        const t = await pushedMore(over)
+        t.deps.fingerprint.mockResolvedValue(files)
+        await settled(t)
+        expect(reviewNotices(t).join()).not.toContain("Can't merge")
+      })
+
+      it('waits 2 minutes at Needs you before it says the files differ', async () => {
+        const t = await reviewed()
+        t.deps.fingerprint.mockResolvedValue('dirty\n')
+        t.emit('s1', 'running')
+        await settled(t)
+        t.emit('s1', 'needsYou')
+        await settle()
+        await syncOnce(t)
+        expect(reviewNotices(t).join()).not.toContain("Can't merge")
+      })
+
+      it("doesn't say the changes are unread when a High from their review waits unsent", async () => {
+        const t = await pushedMore()
+        t.deps.claude.print.mockImplementation(async () => {
+          t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+          return reply('high')
+        })
+        await syncOnce(t)
+        await vi.waitFor(() => expect(reviews(t)).toBe(2))
+        at(t, 600_000)
+        await syncOnce(t)
+        await vi.waitFor(() => expect(t.orch.session('s1')!.stall?.reason).toBeDefined())
+        expect(t.orch.session('s1')!.stall?.reason).not.toContain("hasn't read")
+      })
+
+      it.each([
+        ['a changed file the push left out', 'tree2'],
+        ['a file that appeared after the reviewed push', 'tree']
+      ])('names %s as the reason nothing merges', async (_, tree) => {
+        const t = await reviewed(autopilot, [{ ...ready, tree }])
+        t.deps.fingerprint.mockResolvedValue('dirty\n')
+        let ms = 0
+        await vi.waitFor(
+          async () => {
+            at(t, (ms += 120_000))
+            await syncOnce(t)
+            expect(reviewNotices(t)).toContain(
+              "Can't merge octo/shop#12: the worktree's files differ from the pushed commit"
+            )
+          },
+          { timeout: 4000 }
+        )
+        expect(reviews(t)).toBe(1)
+      })
+
+      it('runs the round for a changed pull request at a later sync after a draft held it back', async () => {
+        const t = await pushedMore()
+        t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+        await syncOnce(t)
+        expect(reviews(t)).toBe(1)
+        at(t, 600_000)
+        await syncOnce(t)
+        await vi.waitFor(() =>
+          expect(t.orch.session('s1')!.stall?.reason).toBe(
+            "The pull request has changes that the review hasn't read"
+          )
+        )
+        t.deps.draft.mockResolvedValue(null)
+        await syncOnce(t)
+        await vi.waitFor(() => expect(gateOf(t)).toBe('tree2\n'))
+        expect(reviews(t)).toBe(2)
+      })
+
+      it('sends a High from the review of a changed pull request, and tells you when Claude leaves the code', async () => {
+        const t = await pushedMore()
+        t.deps.claude.print.mockResolvedValue(reply('high'))
+        const pasted = t.deps.tmux.pasteTmux.mock.calls.length
+        await syncOnce(t)
+        await vi.waitFor(() => expect(t.deps.tmux.pasteTmux.mock.calls.length).toBe(pasted + 1))
+        await settled(t)
+        expect(merges(t)).toHaveLength(0)
+        t.emit('s1', 'running')
+        t.emit('s1', 'needsYou')
+        await vi.waitFor(() =>
+          expect(reviewNotices(t)).toContain(
+            "Claude waits for you: it didn't change the code after the review's High finding"
+          )
+        )
+        expect(reviews(t)).toBe(2)
+      })
+
+      it.each<
+        [string, Partial<PullRequestState>, Partial<Project>, (t: ReturnType<typeof setup>) => void]
+      >([
+        ['outside an Autopilot project', {}, {}, () => undefined],
+        ["whose files aren't the worktree's", { tree: 'other' }, autopilot, () => undefined],
+        ["in another repo than the ticket's", { repo: 'octo/api' }, autopilot, () => undefined],
+        ["against another branch than the repo's default", { base: 'dev' }, autopilot, () => {}],
+        [
+          'that nothing merges automatically',
+          {},
+          autopilot,
+          (t) => t.deps.autoMerge.mockResolvedValue({ problem: 'Needs push access' })
+        ],
+        [
+          "when GitHub's auto-merge merges it",
+          {},
+          autopilot,
+          (t) => t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: true })
+        ],
+        ['while Claude works', {}, autopilot, (t) => t.emit('s1', 'running')],
+        [
+          "when the worktree's files can't be read",
+          {},
+          autopilot,
+          (t) => t.deps.fingerprint.mockResolvedValue('')
+        ]
+      ])("doesn't review a changed pull request %s", async (_, pull, over, arrange) => {
+        const t = await pushedMore(pull, over)
+        arrange(t)
+        await settled(t)
+        expect(reviews(t)).toBe(1)
+      })
+
       it('waits again from the start when the head commit changes', async () => {
         const t = await reviewed()
         await syncOnce(t)
