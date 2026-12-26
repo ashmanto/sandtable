@@ -1192,6 +1192,35 @@ describe('App on a phone', () => {
     vi.unstubAllGlobals()
   })
 
+  it('fits the area above the keyboard, and fills the screen without it or while zoomed', async () => {
+    const vv = Object.assign(new EventTarget(), {
+      height: innerHeight,
+      offsetTop: 0,
+      scale: 1
+    })
+    vi.stubGlobal('visualViewport', vv)
+    const { container } = render(<App />)
+    await screen.findByRole('button', { name: 'Show sidebar' })
+    const shell = container.firstElementChild as HTMLElement
+    const show = (area: Partial<typeof vv>, event = 'resize'): void =>
+      act(() => {
+        Object.assign(vv, area)
+        vv.dispatchEvent(new Event(event))
+      })
+    expect(shell.style.height).toBe('')
+    show({ height: innerHeight - 300 })
+    expect(shell).toHaveStyle({ position: 'fixed', top: '0px', height: `${innerHeight - 300}px` })
+    show({ offsetTop: 120 }, 'scroll')
+    expect(shell.style.top).toBe('120px')
+    show({ height: innerHeight / 2, offsetTop: 0, scale: 2 })
+    expect(shell.style.height).toBe('')
+    show({ height: innerHeight - 300, scale: 1 })
+    expect(shell.style.height).not.toBe('')
+    show({ height: innerHeight, offsetTop: 24 })
+    expect(shell.style.position).toBe('')
+    expect(shell.style.height).toBe('')
+  })
+
   const openDrawer = async (): Promise<HTMLElement> => {
     await userEvent.click(await screen.findByRole('button', { name: 'Show sidebar' }))
     return screen.findByRole('dialog', { name: 'Sidebar' })

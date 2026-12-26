@@ -33,6 +33,7 @@ export function NoteComposer({
     >
       <textarea
         aria-label="Note for this session"
+        autoComplete="off"
         placeholder="Add a note for this session…"
         rows={3}
         autoFocus

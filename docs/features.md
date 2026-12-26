@@ -1028,7 +1028,8 @@ refusal, a notification title, or a format example.
 - Outside Autopilot, you tell Claude to open the pull request. In an Autopilot project, a sync
   asks Claude to open it, one time per session, once the gate is open and no pull request is,
   under the same conditions as the automatic sends of pull request findings. It asks again when a
-  later round that a denied push started ends clean and there's still no pull request.
+  later round that a denied pull request or push started ends clean and there's still no pull
+  request.
 - In an Autopilot project, a round's **Medium** and **Low** proposals, and any left undecided by
   an earlier round, become unchecked findings right away, so they don't hold the gate. You can
   still send them. A **High** one left undecided is sent with the round's.
@@ -1717,6 +1718,8 @@ refusal, a notification title, or a format example.
   without a ticket. **Search tickets** and **View** in the header replace the toolbar; **View**
   holds the view switch, **Display**, the filters, **Sync**, and on an Autopilot project **Plan
   queue**.
+- On a phone or an iPad, Sandtable fits the area above the keyboard while you type, so the composer
+  stays in view, and text fields turn off autofill, apart from the pairing code.
 - On a phone, **Usage** opens on the project list; tap **All projects** or a project to see its
   use, and **Back** returns to the list.
 - On a phone, a ticket or session keeps **Back**, its title, and its state in the header and the

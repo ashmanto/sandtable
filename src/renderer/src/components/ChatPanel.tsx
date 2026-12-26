@@ -361,6 +361,7 @@ export const ChatPanel = memo(function ChatPanel({
             <textarea
               ref={draftBox}
               id={draftId}
+              autoComplete="off"
               rows={6}
               placeholder="Write a comment"
               className={cn(

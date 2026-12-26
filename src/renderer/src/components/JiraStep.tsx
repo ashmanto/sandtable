@@ -79,7 +79,6 @@ export function JiraStep({ source }: { source: JiraSource }): React.JSX.Element 
                 <Input
                   id="jira-site"
                   autoFocus
-                  autoComplete="off"
                   spellCheck={false}
                   className="font-mono"
                   placeholder="yourteam.atlassian.net"
@@ -92,7 +91,6 @@ export function JiraStep({ source }: { source: JiraSource }): React.JSX.Element 
                 <Label htmlFor="jira-email">Atlassian email</Label>
                 <Input
                   id="jira-email"
-                  autoComplete="off"
                   spellCheck={false}
                   placeholder="you@company.com"
                   value={adding.email}
@@ -106,7 +104,6 @@ export function JiraStep({ source }: { source: JiraSource }): React.JSX.Element 
               <Input
                 id="jira-token"
                 type="password"
-                autoComplete="off"
                 spellCheck={false}
                 className="font-mono"
                 placeholder="Paste a token from id.atlassian.com"
@@ -169,7 +166,6 @@ export function JiraStep({ source }: { source: JiraSource }): React.JSX.Element 
           <Input
             ref={jiraFilterRef}
             id="jira-filter"
-            autoComplete="off"
             spellCheck={false}
             placeholder={`Filter ${plural(jiraList!.length, 'project')}`}
             value={jiraFilter}

@@ -44,6 +44,7 @@ export function FindBar({
     >
       <input
         ref={inputRef}
+        autoComplete="off"
         autoFocus
         aria-label="Find in conversation"
         placeholder="Find in conversation"

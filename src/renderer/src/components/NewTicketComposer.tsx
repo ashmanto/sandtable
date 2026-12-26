@@ -147,6 +147,7 @@ export function NewTicketComposer({
       />
       <textarea
         aria-label="Description"
+        autoComplete="off"
         placeholder="Add a description…"
         rows={3}
         readOnly={created}

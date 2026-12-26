@@ -154,6 +154,7 @@ export function Composer({
         {...box}
         ref={boxRef}
         aria-label="Message"
+        autoComplete="off"
         placeholder={placeholder}
         rows={3}
         className={cn(

@@ -137,7 +137,6 @@ function Accounts(): React.JSX.Element {
             <Input
               id="account-name"
               autoFocus
-              autoComplete="off"
               spellCheck={false}
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -147,7 +146,6 @@ function Accounts(): React.JSX.Element {
             <Label htmlFor="account-folder">Folder</Label>
             <Input
               id="account-folder"
-              autoComplete="off"
               spellCheck={false}
               className="font-mono"
               placeholder="~/.claude-work"

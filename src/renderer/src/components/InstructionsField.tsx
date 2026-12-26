@@ -99,7 +99,6 @@ export function InstructionsField({
             <Input
               aria-label="Label name"
               placeholder="Label name"
-              autoComplete="off"
               spellCheck={false}
               value={typed}
               onChange={(e) => setTyped(e.target.value)}

@@ -119,7 +119,6 @@ export function SessionView({
             <Input
               aria-label="Session name"
               autoFocus
-              autoComplete="off"
               spellCheck={false}
               className="h-7 w-0 max-w-60 min-w-24 grow"
               value={draft}
