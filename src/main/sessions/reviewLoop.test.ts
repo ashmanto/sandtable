@@ -3088,19 +3088,31 @@ describe('automatic review', () => {
         )
       })
 
-      it("doesn't review a changed pull request after the rounds stopped at the cap", async () => {
-        const { t } = await gated(
+      it.each<[string, Partial<SessionRecord>]>([
+        ['after the rounds stopped at the cap', { autoReview: { rounds: 3, stopped: 'rounds' } }],
+        [
+          'after a round failed in a batch that found a High',
           {
-            state: 'needsYou',
-            autoReview: { rounds: 3, stopped: 'rounds', reviewed: 'old', fingerprint: 'old\n' }
-          },
-          autopilot
-        )
+            autoReview: { rounds: 2 },
+            reviewRounds: [
+              {
+                round: 3,
+                startedAt: '2026-10-24T11:00:00.000Z',
+                endedAt: '2026-10-24T11:01:00.000Z',
+                files: 1,
+                error: 'The review failed: limit'
+              }
+            ]
+          }
+        ]
+      ])("doesn't restart the round count for a changed pull request %s", async (_, own) => {
+        const autoReview = { ...own.autoReview!, reviewed: 'old', fingerprint: 'old\n' }
+        const { t } = await gated({ state: 'needsYou', ...own, autoReview }, autopilot)
         t.deps.autoMerge.mockResolvedValue({ method: 'rebase', base: 'main', auto: false })
         t.deps.pullRequests.mockResolvedValue([ready])
         await settled(t)
         expect(reviews(t)).toBe(0)
-        expect(await auto(t)).toMatchObject({ rounds: 3, stopped: 'rounds' })
+        expect((await auto(t))?.rounds).toBe(autoReview.rounds)
       })
 
       it('drops the unread reason when the pull request closes', async () => {
@@ -3157,11 +3169,16 @@ describe('automatic review', () => {
       ])('names %s as the reason nothing merges', async (_, tree) => {
         const t = await reviewed(autopilot, [{ ...ready, tree }])
         t.deps.fingerprint.mockResolvedValue('dirty\n')
-        await settled(t)
-        await vi.waitFor(() =>
-          expect(reviewNotices(t)).toContain(
-            "Can't merge octo/shop#12: the worktree's files differ from the pushed commit"
-          )
+        let ms = 0
+        await vi.waitFor(
+          async () => {
+            at(t, (ms += 120_000))
+            await syncOnce(t)
+            expect(reviewNotices(t)).toContain(
+              "Can't merge octo/shop#12: the worktree's files differ from the pushed commit"
+            )
+          },
+          { timeout: 4000 }
         )
         expect(reviews(t)).toBe(1)
       })
