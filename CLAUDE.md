@@ -93,7 +93,8 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
   session got no message after that sync.
 - External programs run with `execFile` or `spawn` and an argument array, never a shell string.
   The exceptions are the hook and status-line commands Claude Code runs, the `command -v` tool
-  probe, the login-shell `PATH` read, and the worktree setup command.
+  probe, the login-shell `PATH` read, the worktree setup command, and the fixed `sh` line that
+  changes to a session's folder in tmux, which takes the folder and the command as arguments.
 - Sandtable merges a pull request only in an Autopilot project with **Automatic review** on for the
   session, only its ticket session's pull request in the session's repo against the default branch,
   only where GitHub's auto-merge can't be used, and only when every check on its head commit

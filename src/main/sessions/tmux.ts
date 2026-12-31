@@ -30,6 +30,9 @@ const failure = (
   { code, stderr }: { code: number; stderr: string }
 ): Error => new Error(`tmux ${verb} failed for ${name}: ${stderr.trim() || `exit ${code}`}`)
 
+// tmux ignores `-c` when its server's own folder was deleted, so the session changes folder itself.
+const IN_CWD = ['/bin/sh', '-c', 'cd "$0" && exec "$@"']
+
 /** Starts a detached tmux session running the command in cwd, tagged with the data folder that owns it. */
 export async function startTmux(
   name: string,
@@ -39,7 +42,8 @@ export async function startTmux(
   owner?: string
 ): Promise<void> {
   const vars = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`])
-  const args = ['new-session', '-d', '-s', name, '-c', cwd, ...vars, '--', ...command]
+  const inCwd = [...IN_CWD, cwd, ...command]
+  const args = ['new-session', '-d', '-s', name, '-c', cwd, ...vars, '--', ...inCwd]
   // tmux reads an argument ending in `;` as a command separator unless it ends in `\;`.
   const created = await tmux(args.map((a) => a.replace(/;$/, '\\;')))
   if (created.code === -1) await killTmux(name)

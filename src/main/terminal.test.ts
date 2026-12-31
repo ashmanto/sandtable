@@ -1,4 +1,5 @@
-import type { IPty, spawn as ptySpawn } from 'node-pty'
+import { spawnSync } from 'node:child_process'
+import { spawn as realSpawn, type IPty, type spawn as ptySpawn } from 'node-pty'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionRecord } from '../shared/types'
 import { createTerminals } from './terminal'
@@ -55,5 +56,24 @@ describe('createTerminals', () => {
     expect(ptys.map((p) => vi.mocked(p.kill).mock.calls.length)).toEqual([1, 1])
     terminals.write('s1', 'a')
     expect(ptys[0].write).not.toHaveBeenCalled()
+  })
+})
+
+describe('node-pty', () => {
+  it('leaves no pseudo-terminal open after its process exits', async () => {
+    const held = (): number =>
+      spawnSync('/usr/sbin/lsof', ['-a', '-p', String(process.pid), '/dev/ptmx'], {
+        encoding: 'utf8'
+      })
+        .stdout.split('\n')
+        .filter((line) => line.includes('/dev/ptmx')).length
+    const before = held()
+    for (let i = 0; i < 3; i++)
+      await new Promise<void>((done) => {
+        const pty = realSpawn('/bin/echo', ['hi'], {})
+        pty.onData(() => undefined)
+        pty.onExit(() => done())
+      })
+    expect(held()).toBe(before)
   })
 })
