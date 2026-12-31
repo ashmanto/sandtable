@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -154,6 +154,25 @@ describe('tmux sessions', () => {
     const name = unique()
     await startTmux(`${name}2`, tmpdir(), ['sleep', '30'])
     expect(await hasTmux(name)).toBe(false)
+  })
+
+  it('starts in cwd when the tmux server sits in a deleted folder', async () => {
+    const socket = `${SOCKET}-deleted`
+    const gone = mkdtempSync(join(tmpdir(), 'st-gone-'))
+    const out = outFile()
+    execFileSync('tmux', ['-L', socket, 'new-session', '-d', '--', 'sleep', '30'], { cwd: gone })
+    rmSync(gone, { recursive: true })
+    setTmuxSocket(socket)
+    try {
+      await startTmux(unique(), tmpdir(), ['sh', '-c', 'pwd -P > "$0" 2>&1', out])
+      await vi.waitFor(
+        () => expect(readFileSync(out, 'utf8').trim()).toBe(realpathSync(tmpdir())),
+        { timeout: 3000 }
+      )
+    } finally {
+      execFileSync('tmux', ['-L', socket, 'kill-server'], { stdio: 'ignore' })
+      setTmuxSocket(SOCKET)
+    }
   })
 
   it('passes the last argument through unchanged', async () => {

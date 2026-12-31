@@ -1158,6 +1158,7 @@ refusal, a notification title, or a format example.
   no draft in the composer or text at the terminal prompt. A limit with no reset time, and **API
   error**, wait for you.
 - Sessions live in tmux, so they survive closing Sandtable; on start Sandtable reconnects to them.
+- A session starts in its own folder even when the folder the tmux server runs in was deleted.
 
 ### Activity
 
