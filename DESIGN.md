@@ -1917,8 +1917,12 @@ them through Tailwind classes and never name a raw color.
   `/remote-control`; turning it off restarts Claude Code in the same conversation, which comes back
   as **Needs you**, or **Done** for a routine's session, without a notification. On a **Finished**
   session it only saves what **Resume** starts. It's disabled while it works, and a refusal shows
-  under it in `danger`. On a ticket session, an **Automatic review** row follows in the same
-  layout, with "Review the changes when Claude ends its turn with an open pull request" in `fg-3`
+  under it in `danger`. A **Continue after limit resets** row follows in the same layout, with "Ask
+  Claude to continue 2 minutes after the reset" in `fg-3` under the name, also the switch's
+  description. The switch starts from the project's **Continue after limit resets** and saves the
+  session's own choice. On a ticket session in an Autopilot project it's on and disabled, and the
+  line reads "Autopilot continues this session". On a ticket session, an **Automatic review** row
+  follows in the same layout, with "Review the changes when Claude ends its turn with an open pull request" in `fg-3`
   under the name, also the switch's description. The switch starts from the project's
   **Automatic review** and saves the session's own choice. While an automatic review round runs,
   a `blue-soft` callout follows the switch, the look of **Callout on top** in the place of **Under
@@ -2631,8 +2635,13 @@ them through Tailwind classes and never name a raw color.
   **Edit**: a switch named "Automatic review", off unless the project saved it on, beside "When
   Claude ends its turn with an open pull request, Claude reviews the changes, Sandtable sends the
   High proposals to the session, and the rest wait for you. Up to 3 rounds at a time. You can turn it on or
-  off for each session in its side panel." in 11 px `fg-2`, its description. An **Autopilot** row
-  follows, also with no **Edit**: a switch named "Autopilot", off unless the project saved it on,
+  off for each session in its side panel." in 11 px `fg-2`, its description. A **Continue after
+  limit resets** row follows, also with no **Edit**: a switch named "Continue after limit resets",
+  off unless the project saved it on, beside "When a session stops at a plan limit, Sandtable asks
+  Claude to continue 2 minutes or more after the limit resets, one time per limit. Works only while
+  Sandtable is open and the Mac is awake. Keep your Mac awake while sessions run, in Settings,
+  holds it awake only while a session runs. You can turn it on or off for each session in its side
+  panel." in 11 px `fg-2`, its description. An **Autopilot** row follows, also with no **Edit**: a switch named "Autopilot", off unless the project saved it on,
   beside "Starts To do tickets that have its label, after the Start checks pass, asks their
   sessions to open the pull request or push after review, sends them pull request conflicts and failing
   checks, continues them after a plan limit resets, and ends them and removes their clean

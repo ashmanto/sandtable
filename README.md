@@ -35,6 +35,8 @@ The following list is an overview. For the full list, see [What works today](doc
   session needs you. **Reviewing** comes from automatic review while one of its rounds runs.
   **Limit reached**, with its reset time, and **API error** show when a turn fails on a plan limit
   or an API error.
+- With **Continue after limit resets** on for a project or a session, Sandtable asks Claude to
+  continue, one time per limit, after the plan limit resets.
 - A `sandtable` command in each ticket session, so Claude can start, check, and wait for other
   tickets' sessions in the same project and take their work with git. New sessions go through the
   same **Start** checks.
@@ -59,7 +61,7 @@ The following list is an overview. For the full list, see [What works today](doc
 - Sessions without a ticket, and routines: saved session starts you can run by hand, on a
   schedule, or when a ticket gets a label or its pull request checks fail.
 - Per-project settings for the Claude Code account, model, effort, token cap, automatic review,
-  Autopilot, allowed permission rules, sandboxed commands, worktree setup, and instructions for ticket sessions.
+  continuing after plan limits, Autopilot, allowed permission rules, sandboxed commands, worktree setup, and instructions for ticket sessions.
 - A **Usage** page with token use, estimated API cost, and ticket throughput by week, and live
   token use for running sessions.
 - Remote Control, so you can use a session from claude.ai or the Claude app.
@@ -181,7 +183,8 @@ Click **Add project**, the plus beside the sidebar's **Projects** heading, then 
    Sandtable stops its tool calls (**Token cap**: 10M, 25M, 50M, 100M, or 250M, off by default), whether **Start** first checks that a
    ticket is ready (**Readiness check**, on by default), whether Claude reviews a ticket
    session's changes when it ends its turn with an open pull request (**Automatic review**, off by
-   default), whether Sandtable starts its **To do** tickets that have a label on its own, asks
+   default), whether its sessions continue after a plan limit resets (**Continue after limit resets**,
+   off by default), whether Sandtable starts its **To do** tickets that have a label on its own, asks
    their sessions to open the pull request or push after review, sends them pull request conflicts and
    failing checks, continues them after a plan limit resets, merges their pull requests through GitHub auto-merge when the repo allows it and requires checks, or, with automatic review on, itself after the checks pass and the last review round ends clean, and ends them and removes their clean worktrees after the merge (**Autopilot**, off by default, with **Autopilot label** and **Work in progress**), which permission
    rules its ticket sessions use without asking (**Allowed without asking**; in an Autopilot project,
