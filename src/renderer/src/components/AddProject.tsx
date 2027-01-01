@@ -181,6 +181,7 @@ export function AddProject({
   const [editor, setEditor] = useState(isApp(project?.editor) ? project.editor : undefined)
   const [readyCheck, setReadyCheck] = useState(project?.readyCheck !== false)
   const [autoReview, setAutoReview] = useState(!!project?.autoReview)
+  const [continueAfterLimit, setContinueAfterLimit] = useState(!!project?.continueAfterLimit)
   const [autopilot, setAutopilot] = useState(!!project?.autopilot)
   const [autopilotLabel, setAutopilotLabel] = useState(project?.autopilotLabel ?? '')
   const [wipLimit, setWipLimit] = useState(project?.wipLimit ?? AUTOPILOT_WIP)
@@ -410,6 +411,7 @@ export function AddProject({
       ...(tokenCap > 0 && { tokenCap }),
       ...(!readyCheck && { readyCheck: false as const }),
       ...(autoReview && { autoReview: true as const }),
+      ...(continueAfterLimit && { continueAfterLimit: true as const }),
       ...(autopilot && {
         autopilot: true as const,
         ...(autopilotLabel.trim() && { autopilotLabel: autopilotLabel.trim() }),
@@ -1075,6 +1077,25 @@ export function AddProject({
               Sandtable sends the High proposals to the session, and the rest wait for you. Up to{' '}
               {AUTO_REVIEW_ROUNDS} rounds at a time. You can turn it on or off for each session in
               its side panel.
+            </span>
+          </div>
+        )}
+        {row(
+          'Continue after limit resets',
+          null,
+          <div className="flex items-start gap-3">
+            <Switch
+              aria-label="Continue after limit resets"
+              aria-describedby="continue-after-limit-help"
+              checked={continueAfterLimit}
+              onCheckedChange={setContinueAfterLimit}
+            />
+            <span id="continue-after-limit-help" className="text-xs text-fg-2">
+              When a session stops at a plan limit, Sandtable asks Claude to continue 2 minutes or
+              more after the limit resets, one time per limit. Works only while Sandtable is open
+              and the Mac is awake. Keep your Mac awake while sessions run, in Settings, holds it
+              awake only while a session runs. You can turn it on or off for each session in its
+              side panel.
             </span>
           </div>
         )}
