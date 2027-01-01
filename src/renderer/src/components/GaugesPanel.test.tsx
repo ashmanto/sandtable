@@ -352,6 +352,15 @@ describe('GaugesPanel', () => {
     expect(screen.queryByRole('switch', { name: 'Automatic review' })).toBeNull()
   })
 
+  it('has the Continue after limit resets switch with and without a ticket', async () => {
+    const name = 'Continue after limit resets'
+    await show(status())
+    expect(screen.getByRole('switch', { name })).toBeInTheDocument()
+    cleanup()
+    await show(status(), { session: adhoc({ state: 'running' }) })
+    expect(screen.getByRole('switch', { name })).toBeInTheDocument()
+  })
+
   it('says where a worktree session runs in Work, with the branch only there', async () => {
     const worktrees = ['/w/shop-wt.noindex/feat-147', '/w/api-wt.noindex/feat-147']
     await show(status(), {
