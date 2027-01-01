@@ -289,6 +289,7 @@ export function fakeSandtable(): SandtableApi {
       addCheck: vi.fn<SandtableApi['sessions']['addCheck']>(),
       addThread: vi.fn<SandtableApi['sessions']['addThread']>(),
       setAutoReview: vi.fn(async () => {}),
+      setContinueAfterLimit: vi.fn(async () => {}),
       summarize: vi.fn(async () => {}),
       end: vi.fn(async () => {}),
       setRemoteControl: vi.fn(async () => {}),

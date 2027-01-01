@@ -65,6 +65,7 @@ import { sections } from '../shared/projectGroups'
 import {
   AUTOPILOT,
   autopilotLabelOf,
+  continueOn,
   hasAutopilotLabel,
   isDoneOpen,
   isLive,
@@ -137,6 +138,7 @@ import type { SyncCache, SyncCacheStore } from './syncCache'
 import { messageOf } from '../shared/errors'
 
 const SYNC_MS = 60_000
+const CONTINUE_MS = 30_000
 const NOTIFY_WAIT_MS = 10_000
 const STOP_READS = 4
 const STOP_RETRY_MS = 500
@@ -1547,6 +1549,14 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       SYNC_MS
     )
     stoppers.push(() => clearInterval(syncTimer))
+    const continueTimer = setInterval(() => {
+      for (const s of sessions) {
+        const project = projects.find((p) => p.id === s.projectId)
+        if (project && isLive(s) && continueOn(project, s))
+          void reviewLoop.continueAfterLimit(s).catch(() => undefined)
+      }
+    }, CONTINUE_MS)
+    stoppers.push(() => clearInterval(continueTimer))
     if (tmuxAvailable) startPollingTmux()()
     void syncWatched()
   }

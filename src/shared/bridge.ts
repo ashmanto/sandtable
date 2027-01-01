@@ -103,6 +103,7 @@ export function buildApi(t: Transport): SandtableApi {
       addCheck: invoke('sessions.addCheck'),
       addThread: invoke('sessions.addThread'),
       setAutoReview: invoke('sessions.setAutoReview'),
+      setContinueAfterLimit: invoke('sessions.setContinueAfterLimit'),
       summarize: invoke('sessions.summarize'),
       end: invoke('sessions.end'),
       setRemoteControl: invoke('sessions.setRemoteControl'),
