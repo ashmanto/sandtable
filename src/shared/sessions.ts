@@ -91,6 +91,12 @@ export const autoReviewOn = (
   s?: Pick<SessionRecord, 'autoReview'>
 ): boolean => s?.autoReview?.on ?? !!p.autoReview
 
+/** Whether Continue after limit resets is on for a session: its own choice, or else its project's. */
+export const continueOn = (
+  p: Pick<Project, 'continueAfterLimit'>,
+  s: Pick<SessionRecord, 'continueAfterLimit'>
+): boolean => s.continueAfterLimit ?? !!p.continueAfterLimit
+
 /** The extra repos a new session on a ticket starts with: the previous session's, minus its old main and the new `mainRepo`. */
 export const previousExtras = (
   repos: ProjectRepo[],

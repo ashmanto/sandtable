@@ -79,6 +79,7 @@ export type Project = {
   tokenCap?: number
   readyCheck?: false
   autoReview?: true
+  continueAfterLimit?: true
   autopilot?: true
   allow?: string[]
   autopilotLabel?: string
@@ -246,6 +247,7 @@ export type SessionRecord = {
   state: SessionState
   stop?: SessionStop
   continuedFor?: number
+  continueAfterLimit?: boolean
   asking?: true
   /** The ISO time Sandtable saw Claude Code start compacting the conversation; unset once it ends. */
   compacting?: string

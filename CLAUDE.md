@@ -68,10 +68,11 @@ Start reading from `src/main/orchestrator.ts`, `src/shared/api.ts`, and
   composer, click **Stop** (Esc), turn on the **Remote Control** switch to type `/remote-control`, or click
   **Prepare to compact** or **Compact** above the composer, when an automatic review sends its
   **High** proposals, or when an Autopilot project's sync sends a **PR conflict** or **PR check**
-  finding, asks Claude to open the pull request after the gate opens, asks Claude to push after
-  a push waited for a review round that ended clean, or asks Claude to continue
-  2 minutes after a plan limit resets, and never while Claude asks you something or the session
-  starts; the automatic sends happen only at **Needs you** (the continue only at **Limit
+  finding, asks Claude to open the pull request after the gate opens, or asks Claude to push after
+  a push waited for a review round that ended clean, or when Sandtable asks Claude to continue, one
+  time per limit, 2 minutes or more after a plan limit resets, in an Autopilot project's ticket
+  session or one with **Continue after limit resets** on, for itself or from its project, and never
+  while Claude asks you something or the session starts; the automatic sends happen only at **Needs you** (the continue only at **Limit
   reached**), never to a capped session, and never while the composer holds a
   draft or the terminal prompt holds typed text. The one exception is the question card: while Claude asks,
   answering on it types the keys for that answer, only after checking that Claude still asks what

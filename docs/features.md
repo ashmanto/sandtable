@@ -887,8 +887,8 @@ refusal, a notification title, or a format example.
   the app you choose to the project. A missing app is refused.
 - A finished session's panel leaves out running agents.
 - In a view under 900 px wide, and on the **Details** and **Changes** tabs, the panel folds into a
-  **Context** button with the **View** and **Remote Control** switches, and on a ticket session
-  **Automatic review**.
+  **Context** button with the **View**, **Remote Control**, and **Continue after limit resets**
+  switches, and on a ticket session **Automatic review**.
 - On **Details** and **Changes**, the panel leaves out the **View** switch.
 
 ## Changes and review
@@ -1153,10 +1153,20 @@ refusal, a notification title, or a format example.
   when it ends on any other API failure after Claude Code's own retries, read from Claude Code's
   `StopFailure` hook and the transcript's error row. **API error** counts toward **Needs you** and
   notifies; **Limit reached** doesn't.
-- In an Autopilot project, a sync asks a ticket session at **Limit reached** to continue, one time
-  per limit, at the first sync 2 minutes or more after its reset time, when it isn't capped and has
-  no draft in the composer or text at the terminal prompt. A limit with no reset time, and **API
-  error**, wait for you.
+- **Continue after limit resets** is set per project on the **Review** step, off by default, and
+  per session, with or without a ticket, with the side panel's switch, which starts from the
+  project's setting.
+- With it on, Sandtable asks a session at **Limit reached** to continue, one time per limit,
+  2 minutes or more after its reset time. It checks every 30 s, even with the window hidden or while
+  syncs fail. A limit that reset before you turned it on counts too.
+- It works only while Sandtable is open and the Mac is awake. A Mac that sleeps at the reset
+  continues the session after it wakes, and **Keep your Mac awake while sessions run** doesn't hold
+  it awake for a session at **Limit reached**.
+- In an Autopilot project, a sync always does this for ticket sessions, so their switch shows on and
+  disabled.
+- Sandtable doesn't ask while the session is capped, Claude asks you something, the composer holds a
+  draft, or the terminal prompt holds text. A limit with no reset time, and **API error**, wait for
+  you.
 - Sessions live in tmux, so they survive closing Sandtable; on start Sandtable reconnects to them.
 - A session starts in its own folder even when the folder the tmux server runs in was deleted.
 

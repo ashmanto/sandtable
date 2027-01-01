@@ -1539,6 +1539,27 @@ describe('AddProject', () => {
     expect(api.projects.save).toHaveBeenLastCalledWith(project)
   })
 
+  it('leaves Continue after limit resets off by default, and saves it turned on and back off', async () => {
+    const name = 'Continue after limit resets'
+    const { rerender } = render(<AddProject {...props} project={project} />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    const row = screen.getByRole('switch', { name })
+    expect(row).not.toBeChecked()
+    expect(row).toHaveAccessibleDescription(
+      'When a session stops at a plan limit, Sandtable asks Claude to continue 2 minutes or more after the limit resets, one time per limit. Works only while Sandtable is open and the Mac is awake. Keep your Mac awake while sessions run, in Settings, holds it awake only while a session runs. You can turn it on or off for each session in its side panel.'
+    )
+    await userEvent.click(row)
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const on = { ...project, continueAfterLimit: true as const }
+    expect(api.projects.save).toHaveBeenCalledWith(on)
+    rerender(<AddProject {...props} project={on} key="again" />)
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    expect(screen.getByRole('switch', { name })).toBeChecked()
+    await userEvent.click(screen.getByRole('switch', { name }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.projects.save).toHaveBeenLastCalledWith(project)
+  })
+
   it('leaves Autopilot off by default, and saves it turned on and back off', async () => {
     const { rerender } = render(<AddProject {...props} project={project} />)
     await userEvent.click(screen.getByRole('button', { name: /Review/ }))

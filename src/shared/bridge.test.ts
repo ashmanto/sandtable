@@ -77,6 +77,7 @@ const keys = {
     'addCheck',
     'addThread',
     'setAutoReview',
+    'setContinueAfterLimit',
     'summarize',
     'end',
     'setRemoteControl',

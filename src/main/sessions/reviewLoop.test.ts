@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type {
   Finding,
   FindingsState,
@@ -2071,16 +2071,54 @@ describe('automatic review', () => {
       expect(continues(t)).toBe(1)
     })
 
-    it.each<
-      [string, Partial<Project>, Partial<SessionRecord>, (t: ReturnType<typeof setup>) => void]
-    >([
-      ['before 2 minutes pass', autopilot, limited(NOW - 60_000), () => undefined],
+    const chosen: Partial<Project> = { autoReview: true, continueAfterLimit: true }
+
+    type Blocked = [
+      string,
+      Partial<Project>,
+      Partial<SessionRecord>,
+      (t: ReturnType<typeof setup>) => void
+    ]
+    const blocked = (over: Partial<Project>): Blocked[] => [
+      ['before 2 minutes pass', over, limited(NOW - 60_000), () => undefined],
       [
         'without a reset time',
-        autopilot,
+        over,
         limited(undefined, { continuedFor: NOW - 900_000 }),
         () => undefined
       ],
+      ['at an API error', over, { ...limited(NOW - 120_000), state: 'apiError' }, () => undefined],
+      [
+        'while the session is capped',
+        over,
+        limited(NOW - 120_000, { capped: true }),
+        () => undefined
+      ],
+      [
+        'while Claude asks',
+        over,
+        limited(NOW - 120_000),
+        (t) => void t.askingFiles.add(session().eventsFile)
+      ],
+      [
+        'while the composer holds a draft',
+        over,
+        limited(NOW - 120_000),
+        (t) => t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
+      ],
+      [
+        'while the terminal prompt holds text',
+        over,
+        limited(NOW - 120_000),
+        (t) => t.deps.tmux.captureTmux.mockResolvedValue('────\n\x1b[39m❯ typed\n────')
+      ]
+    ]
+    it.each<Blocked>([
+      ...blocked(autopilot),
+      ...blocked(chosen).map(([name, ...rest]): Blocked => [
+        `${name}, with the setting on`,
+        ...rest
+      ]),
       [
         'outside an Autopilot project',
         { autoReview: true },
@@ -2088,34 +2126,10 @@ describe('automatic review', () => {
         () => undefined
       ],
       [
-        'at an API error',
-        autopilot,
-        { ...limited(NOW - 120_000), state: 'apiError' },
+        'when the session turned it off',
+        chosen,
+        limited(NOW - 120_000, { continueAfterLimit: false }),
         () => undefined
-      ],
-      [
-        'while the session is capped',
-        autopilot,
-        limited(NOW - 120_000, { capped: true }),
-        () => undefined
-      ],
-      [
-        'while Claude asks',
-        autopilot,
-        limited(NOW - 120_000),
-        (t) => void t.askingFiles.add(session().eventsFile)
-      ],
-      [
-        'while the composer holds a draft',
-        autopilot,
-        limited(NOW - 120_000),
-        (t) => t.deps.draft.mockResolvedValue({ text: 'wait', images: [] })
-      ],
-      [
-        'while the terminal prompt holds text',
-        autopilot,
-        limited(NOW - 120_000),
-        (t) => t.deps.tmux.captureTmux.mockResolvedValue('────\n\x1b[39m❯ typed\n────')
       ]
     ])("doesn't ask Claude to continue %s", async (_, over, own, arrange) => {
       const t = await ready(over, undefined, { ...own, stop: { message: 'later' } }, [])
@@ -2123,6 +2137,114 @@ describe('automatic review', () => {
       t.orch.session('s1')!.stop = own.stop
       await syncOnce(t)
       expect(continues(t)).toBe(0)
+    })
+
+    it.each<[string, Partial<Project>, Partial<SessionRecord>]>([
+      ['the session turns it on', { autoReview: true }, { continueAfterLimit: true }],
+      ['the project turns it on', chosen, {}],
+      ['the session has no ticket', chosen, { ticketKey: undefined }],
+      ['the session is a routine run', chosen, { ticketKey: undefined, routineId: 'r1' }],
+      ['Autopilot runs it, whatever the session chose', autopilot, { continueAfterLimit: false }]
+    ])('continues once when %s', async (_, over, own) => {
+      const t = await ready(over, undefined, limited(NOW - 120_000, own), [])
+      await vi.waitFor(() => expect(continues(t)).toBe(1))
+      await t.orch.sync('p1')
+      await settle()
+      expect(continues(t)).toBe(1)
+    })
+
+    const timed = async (...args: Parameters<typeof ready>): Promise<ReturnType<typeof setup>> => {
+      const t = await ready(...args)
+      onTestFinished(() => t.orch.stop())
+      return t
+    }
+
+    it('continues from the 30 s check, without a sync', async () => {
+      const t = await timed({ continueAfterLimit: true }, undefined, limited(NOW), [])
+      t.orch.watch(null, false)
+      t.deps.now.mockReturnValue(new Date(NOW + 119_000))
+      await vi.advanceTimersByTimeAsync(30_000)
+      await settle()
+      expect(continues(t)).toBe(0)
+      t.deps.now.mockReturnValue(new Date(NOW + 120_000))
+      await vi.advanceTimersByTimeAsync(30_000)
+      await vi.waitFor(() => expect(continues(t)).toBe(1))
+      await vi.advanceTimersByTimeAsync(30_000)
+      await settle()
+      expect(continues(t)).toBe(1)
+    })
+
+    it('leaves Autopilot to its syncs', async () => {
+      const t = await timed({ autopilot: true }, undefined, limited(NOW), [])
+      t.deps.now.mockReturnValue(new Date(NOW + 120_000))
+      await vi.advanceTimersByTimeAsync(30_000)
+      await settle()
+      expect(continues(t)).toBe(0)
+      await t.orch.sync('p1')
+      await vi.waitFor(() => expect(continues(t)).toBe(1))
+    })
+
+    it('saves the choice, and continues a limit that has already reset', async () => {
+      const t = await timed({}, undefined, limited(NOW - 600_000), [])
+      await vi.advanceTimersByTimeAsync(30_000)
+      await settle()
+      expect(continues(t)).toBe(0)
+      await t.orch.setContinueAfterLimit('s1', true)
+      await t.orch.flush()
+      const saved = t.saved().sessions[0]
+      expect(saved.continueAfterLimit).toBe(true)
+      const again = await timed({}, undefined, { ...saved }, [])
+      await vi.advanceTimersByTimeAsync(30_000)
+      await vi.waitFor(() => expect(continues(again)).toBe(1))
+    })
+
+    it('stops when you turn it off while it checks the prompt', async () => {
+      const t = await timed({}, undefined, limited(NOW - 600_000), [])
+      let drafted: (d: null) => void = () => undefined
+      t.deps.draft.mockImplementationOnce(() => new Promise((r) => (drafted = r)))
+      await t.orch.setContinueAfterLimit('s1', true)
+      await vi.advanceTimersByTimeAsync(30_000)
+      await vi.waitFor(() => expect(t.deps.draft).toHaveBeenCalled())
+      await t.orch.setContinueAfterLimit('s1', false)
+      drafted(null)
+      await settle()
+      expect(continues(t)).toBe(0)
+    })
+
+    it.each<[string, Partial<SessionRecord>]>([
+      ['starts working', { state: 'running' }],
+      ['reaches its cap', { capped: true }]
+    ])('stops when the session %s while it checks the prompt', async (_, change) => {
+      const t = await timed({}, undefined, limited(NOW - 600_000), [])
+      let drafted: (d: null) => void = () => undefined
+      t.deps.draft.mockImplementationOnce(() => new Promise((r) => (drafted = r)))
+      await t.orch.setContinueAfterLimit('s1', true)
+      await vi.advanceTimersByTimeAsync(30_000)
+      await vi.waitFor(() => expect(t.deps.draft).toHaveBeenCalled())
+      Object.assign(t.orch.session('s1')!, change)
+      drafted(null)
+      await settle()
+      expect(continues(t)).toBe(0)
+    })
+
+    it('keeps the old choice when the save fails', async () => {
+      const t = await ready({}, undefined, limited(NOW), [])
+      t.deps.store.save.mockRejectedValueOnce(new Error('disk full'))
+      await expect(t.orch.setContinueAfterLimit('s1', true)).rejects.toThrow('disk full')
+      expect(t.orch.session('s1')!.continueAfterLimit).toBeUndefined()
+    })
+
+    it('refuses a choice that is not a boolean, or for a removed worktree', async () => {
+      const t = await ready({}, undefined, {
+        removedAt: '2026-10-24T11:00:00.000Z',
+        state: 'finished'
+      })
+      await expect(t.orch.setContinueAfterLimit('s1', 'yes' as unknown as boolean)).rejects.toThrow(
+        'Not a valid setting'
+      )
+      await expect(t.orch.setContinueAfterLimit('s1', true)).rejects.toThrow(
+        'The worktree was removed'
+      )
     })
   })
 

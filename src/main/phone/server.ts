@@ -109,6 +109,7 @@ const ON_PHONE = {
   'sessions.send': 'phone',
   'sessions.sendFindings': 'phone',
   'sessions.setAutoReview': 'phone',
+  'sessions.setContinueAfterLimit': 'phone',
   'sessions.setModel': 'phone',
   'sessions.setRemoteControl': 'phone',
   'sessions.status': 'phone',

@@ -1,11 +1,9 @@
 import { ScanSearch } from 'lucide-react'
-import { useId } from 'react'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
-import { useRun } from '@/hooks/useRun'
 import { plural } from '@/lib/utils'
 import { clock } from '../../../shared/time'
 import { AUTO_REVIEW_ROUNDS, type Project, type SessionRecord } from '../../../shared/types'
+import { SwitchRow } from './SwitchRow'
 
 /** The side panel's Automatic review switch for a ticket session, with the round that runs. */
 export function AutoReviewToggle({
@@ -17,31 +15,15 @@ export function AutoReviewToggle({
   project: Project
   onOpenChanges?: () => void
 }): React.JSX.Element {
-  const { error, pending, run } = useRun()
-  const id = useId()
   const on = session.autoReview?.on ?? !!project.autoReview
   const round = session.state === 'reviewing' ? session.reviewRounds?.at(-1) : undefined
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex flex-col">
-          <label htmlFor={id} className="text-sm">
-            Automatic review
-          </label>
-          <span id={`${id}-note`} className="text-fg-3">
-            Review the changes when Claude ends its turn with an open pull request
-          </span>
-        </span>
-        <Switch
-          id={id}
-          aria-describedby={`${id}-note`}
-          checked={on}
-          disabled={pending}
-          onCheckedChange={(next) =>
-            void run(() => window.sandtable.sessions.setAutoReview(session.id, next))
-          }
-        />
-      </div>
+    <SwitchRow
+      label="Automatic review"
+      note="Review the changes when Claude ends its turn with an open pull request"
+      checked={on}
+      save={(next) => window.sandtable.sessions.setAutoReview(session.id, next)}
+    >
       {round && (
         <div className="flex flex-col gap-1.5 rounded-card bg-blue-soft p-3">
           <p className="flex items-center gap-1.5 text-sm font-medium text-blue">
@@ -59,11 +41,6 @@ export function AutoReviewToggle({
           )}
         </div>
       )}
-      {error && (
-        <p role="alert" className="text-danger">
-          {error}
-        </p>
-      )}
-    </div>
+    </SwitchRow>
   )
 }

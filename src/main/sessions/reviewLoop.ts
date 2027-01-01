@@ -15,7 +15,13 @@ import type {
 } from '../../shared/types'
 import { AUTO_CHECK_SENDS, AUTO_REVIEW_ROUNDS } from '../../shared/types'
 import { anchorLine, findingsMessage } from '../../shared/findings'
-import { STALL_MS, autoReviewOn, sessionRepo, sessionRepos } from '../../shared/sessions'
+import {
+  STALL_MS,
+  autoReviewOn,
+  continueOn,
+  sessionRepo,
+  sessionRepos
+} from '../../shared/sessions'
 import { sameRepo, type Service } from '../../shared/repo'
 import { sessionDraft } from '../../shared/drafts'
 import type { Orchestrator, OrchestratorDeps } from '../orchestrator'
@@ -34,7 +40,7 @@ const MAX_ANCHOR_FILE_BYTES = 5_000_000
 export const GATE_UNCHECKED =
   "Sandtable couldn't check the worktree's files, so it can't open the pull request gate. Turn off Automatic review for this session to let Claude open it."
 
-/** What an Autopilot project's sync types to continue a session after its plan limit resets. */
+/** What Sandtable types to continue a session after its plan limit resets. */
 export const LIMIT_CONTINUE = 'Your plan limit has reset. Continue where you stopped.'
 
 const LIMIT_WAIT_MS = 120_000
@@ -69,6 +75,7 @@ type ReviewLoop = Pick<
   | 'addCheck'
   | 'addThread'
   | 'setAutoReview'
+  | 'setContinueAfterLimit'
 > & {
   autoRound(s: SessionRecord, recheckedHead?: string): Promise<void>
   retryRound(s: SessionRecord): Promise<void>
@@ -139,7 +146,7 @@ export function createReviewLoop(ctx: {
       () => false
     ))
   const quiet = async (s: SessionRecord, state: SessionState = 'needsYou'): Promise<boolean> =>
-    s.state === state && !s.capped && (await untouched(s))
+    (await untouched(s)) && s.state === state && !s.capped
 
   const waitingFor = (s: SessionRecord): number =>
     ctx
@@ -440,7 +447,7 @@ export function createReviewLoop(ctx: {
     if (done() || sending.has(s.id) || autoRunning.has(s.id)) return
     sending.add(s.id)
     try {
-      if (!(await quiet(s, state))) return
+      if (!(await quiet(s, state)) || done()) return
       await typeIntoTmux(deps.tmux, s.tmuxName, text, typed)
     } finally {
       sending.delete(s.id)
@@ -653,15 +660,19 @@ export function createReviewLoop(ctx: {
 
     async continueAfterLimit(s) {
       const at = s.stop?.resetsAt
-      if (s.state !== 'limitReached' || !s.ticketKey || at === undefined) return
+      if (s.state !== 'limitReached' || at === undefined) return
       if (s.continuedFor === at || at + LIMIT_WAIT_MS > now().getTime()) return
-      if (!projectById(s.projectId).autopilot) return
+      const wanted = (): boolean => {
+        const project = projectById(s.projectId)
+        return (!!project.autopilot && !!s.ticketKey) || continueOn(project, s)
+      }
+      if (!wanted()) return
       await typeWhenQuiet(
         s,
         LIMIT_CONTINUE,
         () => (s.continuedFor = at),
         'limitReached',
-        () => s.continuedFor === at
+        () => s.continuedFor === at || !wanted()
       )
     },
 
@@ -927,6 +938,19 @@ export function createReviewLoop(ctx: {
       await persist()
       changed(s.projectId)
       await syncGate(s)
+    },
+
+    async setContinueAfterLimit(sessionId, on) {
+      const s = sessionById(sessionId)
+      if (typeof on !== 'boolean') throw new Error('Not a valid setting')
+      if (s.removedAt) throw new Error('The worktree was removed')
+      const before = s.continueAfterLimit
+      s.continueAfterLimit = on
+      await persist().catch((err) => {
+        s.continueAfterLimit = before
+        throw err
+      })
+      changed(s.projectId)
     },
 
     async findings(sessionId) {

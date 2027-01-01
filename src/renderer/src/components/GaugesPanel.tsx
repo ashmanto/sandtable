@@ -38,6 +38,7 @@ import type {
 import { ActivityPill } from './Activity'
 import { RemoteToggle } from './RemoteToggle'
 import { AutoReviewToggle } from './AutoReviewToggle'
+import { LimitToggle } from './LimitToggle'
 import { SandboxLabel } from './SandboxLabel'
 import { Tip } from './Tip'
 import { Segmented } from './Segmented'
@@ -295,6 +296,7 @@ function Panel({
             </div>
           )}
           {!session.removedAt && <RemoteToggle session={session} />}
+          {!session.removedAt && <LimitToggle session={session} project={project} />}
           {!session.removedAt && session.ticketKey && (
             <AutoReviewToggle session={session} project={project} onOpenChanges={onOpenChanges} />
           )}

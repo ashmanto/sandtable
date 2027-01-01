@@ -249,6 +249,8 @@ export type SandtableApi = {
     addThread(sessionId: string, repo: string, threadId: string): Promise<Finding>
     /** Turns the session's automatic review on, starting its rounds over, or off. */
     setAutoReview(sessionId: string, on: boolean): Promise<void>
+    /** Saves whether Sandtable asks Claude to continue the session after its plan limit resets. */
+    setContinueAfterLimit(sessionId: string, on: boolean): Promise<void>
     /** Drafts a summary of a ticket session into its ticket's chat draft. */
     summarize(sessionId: string): Promise<void>
     /** Types a message into the live session's terminal and presses Enter, with each image data URL saved and mentioned before it, and returns what it typed. */

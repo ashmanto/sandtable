@@ -83,6 +83,7 @@ export const ORCHESTRATOR_CHANNELS = {
   'sessions.addCheck': 'addCheck',
   'sessions.addThread': 'addThread',
   'sessions.setAutoReview': 'setAutoReview',
+  'sessions.setContinueAfterLimit': 'setContinueAfterLimit',
   'sessions.summarize': 'summarize',
   'sessions.send': 'send',
   'sessions.image': 'image',
