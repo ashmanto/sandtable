@@ -83,11 +83,14 @@ export function parseStatus(json: unknown): SessionStatus | null {
   }
 }
 
+/** A time as "16:00" on `now`'s day, or "Mon 09:00" on another. */
+export const dayClock = (at: Date, now: Date): string =>
+  at.toDateString() === now.toDateString()
+    ? clock(at)
+    : `${at.toLocaleDateString('en-US', { weekday: 'short' })} ${clock(at)}`
+
 /** "Resets 16:00" today, "Resets Mon 09:00" later, "Reset at 16:00" once past. */
 export function resetsText(resetsAt: number, now: Date): string {
   const at = new Date(resetsAt)
-  const time = clock(at)
-  if (resetsAt <= now.getTime()) return `Reset at ${time}`
-  if (at.toDateString() === now.toDateString()) return `Resets ${time}`
-  return `Resets ${at.toLocaleDateString('en-US', { weekday: 'short' })} ${time}`
+  return resetsAt <= now.getTime() ? `Reset at ${clock(at)}` : `Resets ${dayClock(at, now)}`
 }

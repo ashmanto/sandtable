@@ -89,6 +89,16 @@ describe('stateWord', () => {
     )
     expect(stateWord(session({ state: 'idle' }), ticket(), map)).toBe('Idle')
   })
+
+  it('names a snoozed session, even one that asks', () => {
+    const snoozed = session({
+      state: 'idle',
+      asking: true,
+      snooze: { until: '2026-10-24T13:00:00.000Z', state: 'needsYou' }
+    })
+    expect(stateWord(snoozed, ticket(), map)).toBe('Snoozed')
+    expect(stateWord(snoozed, done, map)).toBe('Done, session open')
+  })
 })
 
 describe('sandtable commands', () => {
@@ -382,6 +392,12 @@ describe('wait', () => {
   it('returns at Needs you', async () => {
     const run = make([caller, live({ state: 'needsYou' })], [target])
     expect(await run('c1', 'wait', '#12')).toEqual({ code: 0, text: 'Needs you' })
+  })
+
+  it('returns at once for a snoozed session', async () => {
+    const snooze = { until: '2026-10-24T13:00:00.000Z', state: 'needsYou' as const }
+    const run = make([caller, live({ state: 'idle', snooze })], [target])
+    expect(await run('c1', 'wait', '#12')).toEqual({ code: 0, text: 'Snoozed' })
   })
 
   it('keeps waiting while a review round is pending', async () => {

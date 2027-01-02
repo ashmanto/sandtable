@@ -80,7 +80,7 @@ export function SessionBadge({
     const timer = setInterval(rerender, 60_000)
     return () => clearInterval(timer)
   }, [since])
-  const label = stateWords(state, stop, stall)
+  const label = stateWords(state, { stop, stall })
   const words =
     short && state === 'doneOpen' ? (
       <>

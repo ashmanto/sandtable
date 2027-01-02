@@ -93,7 +93,7 @@ function SessionButton({
 }): React.JSX.Element {
   const usage = useLiveUsage(s.id)
   const label = [
-    `${s.name} — ${stateWords(stateOf(s), s.stop, s.stall)}`,
+    `${s.name} — ${stateWords(stateOf(s), s)}`,
     s.state === 'apiError' && s.stop?.message,
     usage && cardUsage(usage),
     s.capped && 'Reached its token cap'
