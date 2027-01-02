@@ -186,6 +186,8 @@ const json = (res: ServerResponse, status: number, body: unknown): void =>
 
 const TOO_LARGE = new Error('The request is too large.')
 
+const UNPAIRED = { error: "This phone isn't paired." }
+
 const readBody = async (req: IncomingMessage, limit = Infinity): Promise<string> => {
   const chunks: Buffer[] = []
   let size = 0
@@ -300,7 +302,9 @@ export function createPhoneServer(deps: {
     const streamGone = (): boolean => perClient(channel) && !clients.has(id)
     if (streamGone()) return json(res, 400, { error: 'Open the event stream first.' })
     try {
-      const { args = [], missing = [] } = JSON.parse(await readBody(req)) as {
+      const body = await readBody(req)
+      if (!deps.auth.deviceOf(req.headers.cookie)) return json(res, 401, UNPAIRED)
+      const { args = [], missing = [] } = JSON.parse(body) as {
         args?: unknown
         missing?: unknown
       }
@@ -346,16 +350,19 @@ export function createPhoneServer(deps: {
 
   const server = createServer((req, res) => {
     for (const [name, value] of Object.entries(HEADERS)) res.setHeader(name, value)
+    if ('tailscale-funnel-request' in req.headers)
+      return json(res, 403, { error: 'Sandtable answers only your tailnet.' })
     const host = req.headers.host ?? ''
     if (!deps.auth.allowedHost(host, deps.hosts()))
       return json(res, 403, { error: 'Sandtable answers only its own address.' })
     if (req.method !== 'GET' && !sameOrigin(req.headers.origin, host))
       return json(res, 403, { error: 'Sandtable answers only its own pages.' })
-    const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
+    const path = URL.parse(req.url ?? '/', 'http://127.0.0.1')?.pathname
+    if (path === undefined) return json(res, 400, { error: "That address isn't valid." })
     if (path === '/pair' && req.method === 'POST') return void pair(req, res)
     if (!path.startsWith('/api/')) return void serveFile(res, path)
     const device = deps.auth.deviceOf(req.headers.cookie)
-    if (!device) return json(res, 401, { error: "This phone isn't paired." })
+    if (!device) return json(res, 401, UNPAIRED)
     if (path === '/api/events' && req.method === 'GET') return openStream(res, device.id)
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST.' })
     void answer(req, res, path.slice('/api/'.length), device.id)

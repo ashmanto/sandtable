@@ -63,6 +63,30 @@ const raw = (
     req.end(opts.body)
   })
 
+const hold = async (
+  url: string,
+  headers: Record<string, string>,
+  body: string
+): Promise<(rest: string) => Promise<number>> => {
+  const req = request(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers }
+  })
+  const status = new Promise<number>((resolve, reject) => {
+    req.on('response', (res) => {
+      res.resume()
+      resolve(res.statusCode!)
+    })
+    req.on('error', reject)
+  })
+  req.write(body)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  return (rest) => {
+    req.end(rest)
+    return status
+  }
+}
+
 const start = async (
   opts: Partial<Omit<Parameters<typeof createPhoneServer>[0], 'handlers' | 'waiting'>> & {
     handlers?: Partial<Handlers>
@@ -552,20 +576,45 @@ describe('createPhoneServer', () => {
       handlers: { 'terminal.open': vi.fn() }
     })
     const a = await events(base)
-    let res: (status: number) => void = () => {}
-    const status = new Promise<number>((resolve) => (res = resolve))
-    const req = request(`${base}/api/terminal.open`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-sandtable-client': a.client }
-    })
-    req.on('response', (r) => res(r.statusCode!))
-    req.write('{"args":["s1",')
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    const finish = await hold(
+      `${base}/api/terminal.open`,
+      { 'x-sandtable-client': a.client },
+      '{"args":["s1",'
+    )
     a.drop()
     await vi.waitFor(() => expect(terminals.closeAll).toHaveBeenCalled())
-    req.end('80,24]}')
-    expect(await status).toBe(400)
+    expect(await finish('80,24]}')).toBe(400)
     expect(terminals.open).not.toHaveBeenCalled()
+  })
+
+  it('refuses a call whose body arrives after its device was removed', async () => {
+    const auth = realAuth()
+    const send = vi.fn()
+    const { base, dropDevice } = await start({ auth, handlers: { 'sessions.send': send } })
+    const cookie = `__Host-sandtable_device=${auth.pair(auth.newCode().code, 'iPhone')}`
+    const finish = await hold(`${base}/api/sessions.send`, { cookie }, '{"args":["s1",')
+    const { id } = auth.saved()[0]
+    auth.remove(id)
+    dropDevice(id)
+    expect(await finish('"hi"]}')).toBe(401)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('answers 400 to a path that is not a valid address', async () => {
+    const { base } = await start({ auth: realAuth() })
+    expect((await raw(base, '//')).status).toBe(400)
+    expect((await raw(base, '/')).status).toBe(200)
+  })
+
+  it('refuses a request from the public internet through Tailscale Funnel, even with the right code', async () => {
+    const auth = realAuth()
+    const { base } = await start({ auth })
+    const funnel = { 'tailscale-funnel-request': '?1' }
+    expect((await raw(base, '/', { headers: funnel })).status).toBe(403)
+    const body = JSON.stringify({ code: auth.newCode().code })
+    expect((await raw(base, '/pair', { method: 'POST', headers: funnel, body })).status).toBe(403)
+    expect(auth.saved()).toEqual([])
+    expect((await raw(base, '/pair', { method: 'POST', body })).status).toBe(204)
   })
 
   it('sends anti-framing and no-sniff headers on every response', async () => {
