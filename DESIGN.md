@@ -50,7 +50,7 @@ them through Tailwind classes and never name a raw color.
   the state's word, with no fill or padding. The word is `fg-2` at regular weight; **Needs you**
   is `fg` at weight 500. The dot carries no meaning on its own; the word does. The dot is `amber`
   (Linear's orange) for **Needs you**; `blue` for **Running** and **Reviewing**, while an automatic
-  review round runs; `fg-2` for **Idle** and **Limit reached**; `neutral` for **Finished**; `added`
+  review round runs; `fg-2` for **Idle**, **Snoozed**, and **Limit reached**; `neutral` for **Finished**; `added`
   for **Done**, a routine session that ended its turn without asking; and `danger` for **API
   error**, **Can't start**, and **Stalled**. **Done, session open** is a hollow dot, a 1.5 px
   `fg-3` ring. **Reviewing**'s dot pulses to 55% opacity and back every 1.6 s, and is still under
@@ -60,14 +60,16 @@ them through Tailwind classes and never name a raw color.
   `surface` at stroke 2.6, which keeps 3:1 against it in both schemes. The glyph is the state's
   icon without its outer shape: `CircleAlert` for **Needs you**, `CircleDot` for **Running**, its
   center dot grown to a radius of 4 of the icon's 24 units, `ScanSearch`, whole, for **Reviewing**,
-  `CirclePause` for **Idle**, `CircleCheckBig` for **Done**, `CircleCheck` for **Finished**,
+  `CirclePause` for **Idle**, `AlarmClock`, whole, for **Snoozed**, `CircleCheckBig` for **Done**, `CircleCheck` for **Finished**,
   `Hourglass` for **Limit reached**, `TriangleAlert`, whole, for **API error**, `CircleX` for
   **Can't start**, and `OctagonPause` for **Stalled**. **Done, session open** is a 16 px
   `CircleDashed` in `fg-3` with no fill. A disc never pulses, because a faded glyph falls under
   3:1. The state's words stay its accessible name and are in its tooltip.
 - A sidebar session row shortens **Done, session open** to **Done**, with "Done, session open" as
   its accessible name. **Limit reached** is followed by the reset time, as "Limit reached · Resets
-  16:00". On **API error**, Claude Code's one-line message is the chip's tooltip and, hidden, part of its
+  16:00". **Snoozed** is followed by when it ends, as "Snoozed · Until 16:10", or "Snoozed · Until
+  Sat 09:00" on another day; a sidebar row shows only "Snoozed", with the end in its tooltip and its
+  accessible name. On **API error**, Claude Code's one-line message is the chip's tooltip and, hidden, part of its
   accessible name. A **Needs you** sidebar row follows its badge with "asking" or "capped" in
   `fg-3`, hidden like the badge's word in a narrow sidebar but kept in its name. A sidebar session row's tooltip is its full title and state word, as
   "Rate limits — Idle", and a live session's usage on a line of its own. **Running** also covers a compaction: Claude Code's `PreCompact` hook sets it, and
@@ -76,9 +78,9 @@ them through Tailwind classes and never name a raw color.
   the state's disc, then, 4 px after it, the number in `fg-2`, padded 2 px on the left and 6 px on
   the right, with "3 need you" (or "1 needs you") as its accessible name and tooltip. The total
   beside **Show sidebar** is the **Needs you** dot and those words, like the state's chip. A
-  collapsed project's **Running**, **Reviewing**, **Idle**, **Done**, **Done, session open**, and
+  collapsed project's **Running**, **Reviewing**, **Idle**, **Snoozed**, **Done**, **Done, session open**, and
   **Limit reached** counts are the same pill with that state's disc, named "2 running",
-  "1 reviewing", "1 idle", "1 done", "1 done, session open", or "1 at its limit". A
+  "1 reviewing", "1 idle", "1 snoozed", "1 done", "1 done, session open", or "1 at its limit". A
   project's count chips take keyboard focus, and their tooltip is the count in words followed by
   the title of each session it counts, one per line; **Needs you** also names **API error** sessions.
 - A project's "3 couldn't start" line is a ghost row under the project row, indented like its
@@ -266,7 +268,7 @@ them through Tailwind classes and never name a raw color.
 - The ticket and session view headers share one layout of groups. What the view is about fills
   the left; only its title shrinks, truncating to a 48 px floor, and the Back button, key, and
   chips beside it keep their width. On the right sit only the session's state chip, the buttons
-  that need you (**Clear Needs you** and **Raise cap**), and the **Context** button while the
+  that need you (**Clear Needs you** with **Snooze**, **End snooze**, and **Raise cap**), and the **Context** button while the
   [Gauges panel](#gauges-panel) isn't on screen. Every other session detail lives in the
   composer (model, effort, context, and the 5-hour limit) or the panel (live tokens, latest step,
   branch and folders, and **Sandboxed**); only the **Context** button repeats the context
@@ -301,8 +303,9 @@ them through Tailwind classes and never name a raw color.
     in the header of the session view and of the ticket view, on every tab.
   - **Under 768 px:** a single outline action (**End session**, **Remove worktree**, or **Remove
     from list**) folds the same way, and **Resume** stays a button. **Clear Needs you** becomes a
-    ghost 20 px `CirclePause` icon button with the tooltip and name "Clear Needs you for <name>"
-    in the session view and "Clear Needs you" in the ticket view, and **Raise cap** likewise
+    ghost 20 px `CirclePause` icon button with the tooltip and name "Clear or snooze <name>"
+    in the session view and "Clear or snooze" in the ticket view, which opens the
+    [Snooze menu](#cards), **End snooze** a `BellRing` icon button, and **Raise cap** likewise
     becomes a `ChevronsUp` icon button, "Raise cap for <name>" or "Raise cap"; the ticket's Blocked by chips become one chip, "2 blockers", whose tooltip lists
     them; and the tab row's "⌘\
     to switch" hint hides.
@@ -408,8 +411,9 @@ them through Tailwind classes and never name a raw color.
   or ended session and a session whose ticket is off the synced board leave the list; **Leftover
   sessions** lists that last one. On a **Needs you** session, but not **Done, session open** or a
   session stopped at its token cap, a ghost 20 px icon button with `CirclePause`
-  ("Clear Needs you for <name>", the ticket's title on a ticket row) widens in after the chip on hover and focus, like **More**, and moves the
-  session to **Idle**.
+  ("Clear or snooze <name>", the ticket's title on a ticket row) widens in after the chip on hover and focus, like **More**, and opens
+  the Snooze menu with **Clear Needs you** first. On a **Snoozed** session it's `BellRing`, "End
+  snooze for <name>".
   A live session's tooltip adds its usage, "8.4M tokens · $12.30 API estimate", with "*" after
   the amount when it leaves out a model with no price and the tokens alone when no model has one,
   then, while it's stopped at its token cap, "Reached its token cap" on a line of its own.
@@ -591,7 +595,7 @@ them through Tailwind classes and never name a raw color.
   title, the state chip in words, and a 44 px **More actions** 4 px from the right edge, 8 px
   apart. The title gives up its whole width before anything else, so **More actions** stays on a
   320 px screen. **More actions** holds the rest of the desk header: **Rename session** in the
-  session view, **Clear Needs you** or **Raise cap**, **Session details**, which opens the
+  session view, **Clear Needs you** with the snooze times under it, **End snooze**, or **Raise cap**, **Session details**, which opens the
   [Gauges panel](#gauges-panel) as a dialog, then the session's actions and **Save as routine**.
   The ticket's `#number` leaves the header, and its **Blocked by** and pull request chips move
   under the title in **Details**.
@@ -635,7 +639,7 @@ them through Tailwind classes and never name a raw color.
   open, the start box behind it scales to 94% from its top edge and dims to 82% brightness over
   250 ms on `ease-drawer`, at once with reduced motion.
 - On a screen without hover, controls that otherwise show only on hover always show: the
-  sidebar's **More** and **Clear Needs you**, a session card's end button, a code block's
+  sidebar's **More** and **Clear or snooze**, a session card's end button, a code block's
   **Copy**, and a diff line's comment button.
 - In a browser, at every width, a control whose only action needs the Mac is left out: the
   **Appearance** section, which sets the Mac's theme, **Open Notification Settings** with its row,
@@ -794,6 +798,11 @@ them through Tailwind classes and never name a raw color.
     button; the switch is in the [Gauges panel](#gauges-panel).
   - A **Needs you** card, but not **Done, session open**, has **Clear Needs you** after the
     mark, when it shows, a 20 px outline button that moves the session to **Idle** without opening the card.
+    A 20 px `ChevronDown` button named "Snooze" joins its right edge and shares its border. It opens
+    the Snooze menu: "Snooze until" in 11 px `fg-3`, then **In 1 hour**, **In 3 hours**, **Tomorrow
+    morning** (**This morning** before 09:00), and **Monday morning**, each with its time in `fg-3`
+    at the right.
+  - A **Snoozed** card has **End snooze** there, a 20 px outline button.
   - A card whose session is stopped at its token cap has **Raise cap** after the mark in place
     of **Clear Needs you**, a 20 px outline button that lets the session use another cap's worth of
     tokens.
@@ -834,7 +843,7 @@ them through Tailwind classes and never name a raw color.
   strip, which makes the card that much taller than its neighbors in the strip, then a live
   session's usage row, as on a ticket card. Under them, a refusal in an 11 px
   `danger` line, then the card's Remote Control mark while it's on and the session isn't removed and, on
-  **Needs you**, **Clear Needs you**, or **Raise cap** while it's stopped at its token cap. After the state chip, an icon-only X with a **Tip**, **End
+  **Needs you**, **Clear Needs you** with **Snooze**, **End snooze** on **Snoozed**, or **Raise cap** while it's stopped at its token cap. After the state chip, an icon-only X with a **Tip**, **End
   session** or, for a finished session, **Remove session**, shows while you hover over the card or
   while anything in the card has focus. It opens a confirmation with **Cancel** and **End session and
   remove worktree** or **End session and remove** (main checkout); for a finished session,
@@ -1155,7 +1164,7 @@ them through Tailwind classes and never name a raw color.
   icon, its fill stepping up to `line-2` on hover, a link that opens the most recently merged one
   on GitHub, never the ticket under it), or the card's pull request stage chip on a ticket outside
   **Done** with an open pull request. When a session exists, the right side has the state chip,
-  **Clear Needs you** on **Needs you** (not on **Done, session open**), **Raise cap** while it's
+  **Clear Needs you** with **Snooze** on **Needs you**, **End snooze** on **Snoozed** (neither on **Done, session open**), **Raise cap** while it's
   stopped at its token cap, and the **Context** button whenever the
   [Gauges panel](#gauges-panel) isn't on screen: on **Details** and **Changes**, and on
   **Conversation** under 900 px wide, in the [shared header layout](#layout). Off
@@ -1992,7 +2001,7 @@ them through Tailwind classes and never name a raw color.
 - The session view keeps the sidebar and has no tabs. Its header has **Back to board** (the
   ticket view's icon button), the session's name (truncated), and a pencil icon button labeled
   **Rename session**. On the right, in the [shared header layout](#layout): the state chip,
-  **Clear Needs you** on **Needs you**, **Raise cap** while it's stopped at its token cap, the
+  **Clear Needs you** with **Snooze** on **Needs you**, **End snooze** on **Snoozed**, **Raise cap** while it's stopped at its token cap, the
   **Context** button under 900 px (see [Gauges panel](#gauges-panel)) while the session isn't
   removed, and, unless the session is removed, a rule and the
   actions: **End session** and, for a worktree,
