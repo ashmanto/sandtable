@@ -274,6 +274,8 @@ export type SandtableApi = {
     /** Restarts the live session in the same conversation on another model or effort, and saves it for **Resume**. */
     setModel(sessionId: string, choice: { model?: Model; effort?: Effort }): Promise<void>
     clearNeedsYou(sessionId: string): Promise<void>
+    /** Clears Needs you until an ISO time, when the session returns; null ends the snooze now. */
+    snooze(sessionId: string, until: string | null): Promise<void>
     leftovers(): Promise<Leftover[]>
     endUnknown(tmuxName: string): Promise<void>
   }

@@ -114,6 +114,7 @@ const ON_PHONE = {
   'sessions.setRemoteControl': 'phone',
   'sessions.status': 'phone',
   'sessions.suggestion': 'phone',
+  'sessions.snooze': 'phone',
   'sessions.summarize': 'phone',
   'sessions.unwatchConversation': 'phone',
   'sessions.updateFinding': 'phone',

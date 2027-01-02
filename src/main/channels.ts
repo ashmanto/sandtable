@@ -97,6 +97,7 @@ export const ORCHESTRATOR_CHANNELS = {
   'sessions.setRemoteControl': 'setRemoteControl',
   'sessions.setModel': 'setModel',
   'sessions.clearNeedsYou': 'clearNeedsYou',
+  'sessions.snooze': 'snooze',
   'sessions.leftovers': 'leftovers',
   'sessions.endUnknown': 'endUnknown',
   'routines.list': 'listRoutines',

@@ -553,6 +553,7 @@ export function createLaunch(ctx: LaunchContext): LaunchApi {
     setAsking(s, false)
     s.state = shownState(s, 'needsYou')
     delete s.stall
+    delete s.snooze
     await persist()
     changed(s.projectId)
   }

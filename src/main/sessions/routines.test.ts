@@ -560,6 +560,9 @@ describe('routine schedules', () => {
         expect.objectContaining({ kind: 'session', warning: NOT_STARTED })
       ])
       await expect(t.orch.clearNeedsYou(id)).rejects.toThrow('folder trust prompt')
+      await expect(t.orch.snooze(id, '2099-01-01T09:00:00.000Z')).rejects.toThrow(
+        'folder trust prompt'
+      )
       mkdirSync(dirname(eventsFile), { recursive: true })
       writeFileSync(eventsFile, startLine)
       await tick(t, local(24, 13, 2, 0))

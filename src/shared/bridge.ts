@@ -117,6 +117,7 @@ export function buildApi(t: Transport): SandtableApi {
       suggestion: invoke('sessions.suggestion'),
       answer: invoke('sessions.answer'),
       clearNeedsYou: invoke('sessions.clearNeedsYou'),
+      snooze: invoke('sessions.snooze'),
       leftovers: invoke('sessions.leftovers'),
       endUnknown: invoke('sessions.endUnknown')
     },

@@ -62,7 +62,13 @@ import {
   PUSH_RULE
 } from './sessions/claudeLaunch'
 import { compactText, prepareText } from '../shared/compact'
-import { ANSWERED_EVENT, IDLE_EVENT, stateFromEvent, STOPPED_EVENT } from './sessions/hookEvents'
+import {
+  ANSWERED_EVENT,
+  IDLE_EVENT,
+  snoozeEndEvent,
+  stateFromEvent,
+  STOPPED_EVENT
+} from './sessions/hookEvents'
 import { OVERLAP_SCHEMA, overlapPrompt } from './sessions/overlap'
 import { READINESS_QUESTION, READINESS_SCHEMA } from './sessions/readiness'
 import { TRIAGE_SCHEMA, triagePrompt } from './sessions/triage'
@@ -2303,6 +2309,201 @@ describe('clearNeedsYou', () => {
     t.lastState.set('/data/events/s1.jsonl', 'idle')
     await t.orch.reconnect()
     expect(t.orch.session('s1')?.state).toBe('idle')
+  })
+})
+
+describe('snooze', () => {
+  const until = '2026-10-24T13:00:00.000Z'
+  const later = new Date('2026-10-24T13:00:10.000Z')
+  const snooze = { until, state: 'needsYou' as const }
+  const lastLine = (file: string): string | undefined =>
+    readFileSync(file, 'utf8').trimEnd().split('\n').at(-1)
+  const open = async (
+    over: Partial<SessionRecord> = {},
+    tickets = [ticket()]
+  ): Promise<ReturnType<typeof setup> & { eventsFile: string }> => {
+    const eventsFile = join(tempDir('st-events-'), 's1.jsonl')
+    writeFileSync(eventsFile, '{"hook_event_name":"Stop"}\n')
+    const t = setup({ tickets, sessions: [session({ eventsFile, ...over })] })
+    t.live.add('st-p1-octo-shop-147')
+    await t.orch.reconnect()
+    await t.orch.sync('p1')
+    return { ...t, eventsFile }
+  }
+  const snoozed = async (): ReturnType<typeof open> => {
+    const t = await open({ state: 'needsYou' })
+    await t.orch.snooze('s1', until)
+    t.emit('s1', 'idle')
+    await settle()
+    return t
+  }
+  const pass = async (t: ReturnType<typeof setup>): Promise<void> => {
+    t.deps.now.mockReturnValue(later)
+    vi.advanceTimersByTime(30_000)
+    await settle()
+  }
+
+  it('clears the session and keeps the end time', async () => {
+    const t = await open({ state: 'needsYou' })
+    expect(t.orch.needsYouCount()).toBe(1)
+    await t.orch.snooze('s1', until)
+    expect(lastLine(t.eventsFile)).toBe(IDLE_EVENT)
+    t.emit('s1', 'idle')
+    await settle()
+    expect(t.orch.needsYouCount()).toBe(0)
+    expect((await t.orch.getBoard('p1')).needsYou).toEqual({})
+    expect(t.saved().sessions[0]).toMatchObject({ state: 'idle', snooze })
+    expect(t.deps.notify).not.toHaveBeenCalled()
+  })
+
+  it('returns with a notification when the time passes, and not before', async () => {
+    const t = await snoozed()
+    vi.advanceTimersByTime(30_000)
+    await settle()
+    expect(t.orch.session('s1')?.state).toBe('idle')
+    await pass(t)
+    expect(t.orch.session('s1')).toMatchObject({ state: 'needsYou' })
+    expect(t.orch.session('s1')?.snooze).toBeUndefined()
+    await vi.waitFor(() => expect(lastLine(t.eventsFile)).toBe(snoozeEndEvent('needsYou')))
+    expect(t.deps.notify).toHaveBeenCalledExactlyOnceWith(
+      'Needs you: shop#147',
+      expect.anything(),
+      {
+        projectId: 'p1',
+        ticketKey: 'octo/shop#147'
+      }
+    )
+  })
+
+  it.each([
+    ['returns when Sandtable opens after the end', '2026-10-24T11:00:00.000Z', 'needsYou', 1],
+    ['stays snoozed across a restart before the end', until, 'idle', 0]
+  ])('%s', async (_name, end, state, notified) => {
+    const eventsFile = join(tempDir('st-events-'), 's1.jsonl')
+    const t = setup({
+      sessions: [session({ eventsFile, state: 'idle', snooze: { ...snooze, until: end } })]
+    })
+    t.live.add('st-p1-octo-shop-147')
+    t.lastState.set(eventsFile, 'idle')
+    await t.orch.reconnect()
+    await settle()
+    expect(t.orch.session('s1')?.state).toBe(state)
+    expect(!!t.orch.session('s1')?.snooze).toBe(state === 'idle')
+    await vi.waitFor(() => expect(t.deps.notify).toHaveBeenCalledTimes(notified))
+  })
+
+  it('drops the snooze of a session that moved on or ended while Sandtable was closed', async () => {
+    const t = setup({
+      sessions: [
+        session({ state: 'idle', snooze }),
+        session({ id: 's2', tmuxName: 'gone', state: 'idle', snooze })
+      ]
+    })
+    t.live.add('st-p1-octo-shop-147')
+    t.lastState.set('/data/events/s1.jsonl', 'running')
+    await t.orch.reconnect()
+    expect(t.orch.session('s1')?.state).toBe('running')
+    expect(t.orch.session('s1')?.snooze).toBeUndefined()
+    expect(t.orch.session('s2')?.state).toBe('finished')
+    expect(t.orch.session('s2')?.snooze).toBeUndefined()
+  })
+
+  it('returns an API error with its message', async () => {
+    const stop = { message: 'Overloaded' }
+    const eventsFile = join(tempDir('st-events-'), 's1.jsonl')
+    const t = setup({
+      sessions: [session({ eventsFile, state: 'idle', snooze: { until, state: 'apiError', stop } })]
+    })
+    t.live.add('st-p1-octo-shop-147')
+    t.lastState.set(eventsFile, 'idle')
+    await t.orch.reconnect()
+    await pass(t)
+    expect(t.orch.session('s1')).toMatchObject({ state: 'apiError', stop })
+    await vi.waitFor(() => expect(lastLine(eventsFile)).toBe(snoozeEndEvent('apiError')))
+    expect(t.deps.notify).toHaveBeenCalledWith(
+      'Needs you: shop#147',
+      'API error: Overloaded',
+      expect.anything()
+    )
+  })
+
+  it('keeps the API error it snoozes', async () => {
+    const stop = { message: 'Overloaded' }
+    const t = await open({ state: 'needsYou' })
+    Object.assign(t.orch.session('s1')!, { state: 'apiError', stop })
+    await t.orch.snooze('s1', until)
+    t.emit('s1', 'idle')
+    await settle()
+    expect(t.saved().sessions[0].snooze).toEqual({ until, state: 'apiError', stop })
+  })
+
+  it('ends early without a notification', async () => {
+    const t = await snoozed()
+    await t.orch.snooze('s1', null)
+    await settle()
+    expect(t.orch.session('s1')?.state).toBe('needsYou')
+    expect(t.orch.session('s1')?.snooze).toBeUndefined()
+    expect(lastLine(t.eventsFile)).toBe(snoozeEndEvent('needsYou'))
+    expect(t.deps.notify).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['running', 0],
+    ['needsYou', 1]
+  ] as const)('ends when the session goes to %s', async (state, notified) => {
+    const t = await snoozed()
+    t.emit('s1', state)
+    await settle()
+    expect(t.orch.session('s1')?.snooze).toBeUndefined()
+    await pass(t)
+    expect(t.orch.session('s1')?.state).toBe(state)
+    expect(t.deps.notify).toHaveBeenCalledTimes(notified)
+  })
+
+  it('ends when you end the session', async () => {
+    const t = await snoozed()
+    await t.orch.end('s1')
+    await pass(t)
+    expect(t.orch.session('s1')?.state).toBe('finished')
+    expect(t.orch.session('s1')?.snooze).toBeUndefined()
+    expect(t.deps.notify).not.toHaveBeenCalled()
+  })
+
+  it("doesn't notify when its ticket is in Done by the end", async () => {
+    const t = await snoozed()
+    t.deps.board.tickets.mockResolvedValue([ticket({ status: 'Done' })])
+    await pass(t)
+    expect(t.orch.session('s1')?.state).toBe('needsYou')
+    expect(t.deps.notify).not.toHaveBeenCalled()
+  })
+
+  it.each(['2026-10-24T11:59:00.000Z', 'soon'])('refuses %s as an end', async (bad) => {
+    const t = await open({ state: 'needsYou' })
+    await expect(t.orch.snooze('s1', bad)).rejects.toThrow('Pick a time in the future')
+    expect(lastLine(t.eventsFile)).not.toBe(IDLE_EVENT)
+    expect(t.orch.session('s1')?.snooze).toBeUndefined()
+  })
+
+  it('refuses a session stopped at its token cap', async () => {
+    const t = await open({ state: 'needsYou', capped: true })
+    await expect(t.orch.snooze('s1', until)).rejects.toThrow('Raise its token cap first.')
+    expect(t.orch.session('s1')?.snooze).toBeUndefined()
+  })
+
+  it('leaves a session that does not need you alone', async () => {
+    const t = await open({ state: 'running' })
+    await t.orch.snooze('s1', until)
+    await t.orch.snooze('s1', null)
+    expect(t.orch.session('s1')?.state).toBe('running')
+    expect(t.orch.session('s1')?.snooze).toBeUndefined()
+  })
+
+  it('never moves the ticket or types into the session', async () => {
+    const t = await snoozed()
+    await pass(t)
+    expect(t.deps.board.setStatus).not.toHaveBeenCalled()
+    for (const type of ['pasteTmux', 'enterTmux', 'escapeTmux', 'keysTmux'] as const)
+      expect(t.deps.tmux[type]).not.toHaveBeenCalled()
   })
 })
 

@@ -91,6 +91,7 @@ const keys = {
     'suggestion',
     'answer',
     'clearNeedsYou',
+    'snooze',
     'leftovers',
     'endUnknown'
   ],
