@@ -1,7 +1,7 @@
 import { useEffect, useReducer } from 'react'
 import { countLabel, stateLook, stateWords, type CardState, type Counted } from '@/lib/card'
 import { cn } from '@/lib/utils'
-import type { SessionStop, Stall } from '../../../shared/types'
+import type { SessionStop, Snooze, Stall } from '../../../shared/types'
 
 export type { CardState }
 
@@ -54,16 +54,18 @@ function StateDisc({
   )
 }
 
-/** A state as a dot in its color and its name in words; `short`, for sidebar rows, shows Done, session open as Done and swaps the dot and words for a disc in a narrow sidebar, and `stop` adds a limit's reset time and the failure as a tooltip. */
+/** A state as a dot in its color and its name in words; `short`, for sidebar rows, shows Done, session open as Done and Snoozed without its end and swaps the dot and words for a disc in a narrow sidebar, `stop` adds a limit's reset time and the failure as a tooltip, and `snooze` adds when it ends. */
 export function SessionBadge({
   state,
   stop,
   stall,
+  snooze,
   short = false
 }: {
   state: CardState
   stop?: SessionStop
   stall?: Stall
+  snooze?: Snooze
   short?: boolean
 }): React.JSX.Element {
   const [, rerender] = useReducer((n: number) => n + 1, 0)
@@ -80,11 +82,15 @@ export function SessionBadge({
     const timer = setInterval(rerender, 60_000)
     return () => clearInterval(timer)
   }, [since])
-  const label = stateWords(state, { stop, stall })
+  const label = stateWords(state, { stop, stall, snooze })
   const words =
     short && state === 'doneOpen' ? (
       <>
         Done<span className="sr-only">, session open</span>
+      </>
+    ) : short && state === 'snoozed' ? (
+      <>
+        Snoozed <span className="sr-only">{label.slice('Snoozed '.length)}</span>
       </>
     ) : (
       label

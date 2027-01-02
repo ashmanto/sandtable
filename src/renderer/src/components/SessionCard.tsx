@@ -17,7 +17,7 @@ import { useRun } from '@/hooks/useRun'
 import { cardClass } from '@/lib/card'
 import { cleanUp } from '@/lib/cleanUp'
 import { cn } from '@/lib/utils'
-import { folderRepo, isLive, sessionDir } from '../../../shared/sessions'
+import { folderRepo, isLive, sessionDir, shownStateOf } from '../../../shared/sessions'
 import type { SessionRecord } from '../../../shared/types'
 import { ActivityStrip } from './Activity'
 import { ClearNeedsYou, RaiseCap } from './ClearNeedsYou'
@@ -74,7 +74,7 @@ export function SessionCard({
         <p className="min-w-0 truncate leading-snug">{session.name}</p>
         <span className="ml-auto flex shrink-0 items-center gap-2">
           <ModelName model={session.model} />
-          <SessionBadge state={session.state} stop={session.stop} />
+          <SessionBadge state={shownStateOf(session)} stop={session.stop} snooze={session.snooze} />
         </span>
         {!session.removedAt && <EndSession session={session} run={run} disabled={pending} />}
       </div>

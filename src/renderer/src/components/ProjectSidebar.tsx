@@ -66,7 +66,7 @@ import { Estimate, Num, ShareBar } from './Usage'
 import type { OpenRoutine } from './RoutineEditor'
 import { NavButtons, NeedsYouCount } from './ViewHeader'
 import { parseTicketKey, ticketLabel } from '../../../shared/repo'
-import { shownStateOf } from '../../../shared/sessions'
+import { isSnoozed, shownStateOf } from '../../../shared/sessions'
 import {
   SIDEBAR_WIDTH,
   sidebarWidth,
@@ -111,7 +111,13 @@ function SessionButton({
         <span className="flex w-full items-center gap-2">
           <SessionName session={s} />
           <span className="ml-auto flex shrink-0">
-            <SessionBadge state={stateOf(s)} stop={s.stop} stall={s.stall} short />
+            <SessionBadge
+              state={stateOf(s)}
+              stop={s.stop}
+              stall={s.stall}
+              snooze={s.snooze}
+              short
+            />
           </span>
           {s.state === 'needsYou' && !s.done && (s.asking || s.capped) && (
             <span className="shrink-0 text-fg-3 @max-[264px]/sidebar:sr-only">
@@ -618,9 +624,17 @@ export function ProjectSidebar({
           <span className="flex gap-0.5">
             {chip('needsYou', count)}
             {!expanded &&
-              (['running', 'reviewing', 'idle', 'done', 'doneOpen', 'limitReached'] as const).map(
-                (state) => chip(state, mine.filter((s) => stateOf(s) === state).length)
-              )}
+              (
+                [
+                  'running',
+                  'reviewing',
+                  'idle',
+                  'snoozed',
+                  'done',
+                  'doneOpen',
+                  'limitReached'
+                ] as const
+              ).map((state) => chip(state, mine.filter((s) => stateOf(s) === state).length))}
           </span>
         </DndRow>
         {!!couldntStart[p.id]?.length && (
@@ -644,7 +658,7 @@ export function ProjectSidebar({
                     s.ticketKey ? onOpenTicket(p.id, s.ticketKey) : onOpenSession(p.id, s.id)
                   }
                 />
-                {s.state === 'needsYou' && !s.done ? (
+                {(s.state === 'needsYou' || isSnoozed(s)) && !s.done ? (
                   <ClearNeedsYou
                     session={s}
                     run={(clear) => clear().catch(console.error)}

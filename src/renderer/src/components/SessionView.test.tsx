@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { SandtableApi } from '../../../shared/api'
@@ -341,7 +341,8 @@ describe('SessionView', () => {
   it('shows Clear Needs you as an icon below 768 px, and the state in words', async () => {
     renderView(adhoc({ ...worktree, state: 'needsYou' }), vi.fn(), 600)
     expect(screen.getByText('Needs you')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Clear Needs you for Oct 24, 10:00' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Clear or snooze Oct 24, 10:00' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Clear Needs you' }))
     expect(api.sessions.clearNeedsYou).toHaveBeenCalledWith('a1')
   })
 
@@ -373,7 +374,7 @@ describe('SessionView', () => {
       </HeaderFrame>
     )
     expect(screen.queryByRole('button', { name: 'End session' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Clear Needs you for Oct 24, 10:00' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Clear or snooze Oct 24, 10:00' })).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.getByRole('menuitem', { name: 'End session' })).toBeInTheDocument()
     expect(
@@ -483,9 +484,12 @@ describe('SessionView on a phone', () => {
     const items = within(await menu())
       .getAllByRole('menuitem')
       .map((i) => i.textContent)
+    const times = items.filter((i) => /^(In|This|Tomorrow|Monday) /.test(i ?? ''))
+    expect(times.length).toBeGreaterThan(2)
     expect(items).toEqual([
       'Rename session',
       'Clear Needs you',
+      ...times,
       'Session details',
       'End session',
       'End session and remove worktree',
@@ -518,6 +522,17 @@ describe('SessionView on a phone', () => {
     renderView(adhoc({ state: 'needsYou' }), vi.fn(), 767)
     await userEvent.click(within(await menu()).getByRole('menuitem', { name: 'Clear Needs you' }))
     expect(api.sessions.clearNeedsYou).toHaveBeenCalledWith('a1')
+  })
+
+  it('snoozes and ends a snooze from More actions', async () => {
+    renderView(adhoc({ state: 'needsYou' }), vi.fn(), 767)
+    await userEvent.click(within(await menu()).getByRole('menuitem', { name: /^In 1 hour/ }))
+    expect(api.sessions.snooze).toHaveBeenCalledWith('a1', expect.any(String))
+    cleanup()
+    const snooze = { until: '2099-01-01T09:00:00.000Z', state: 'needsYou' as const }
+    renderView(adhoc({ state: 'idle', snooze }), vi.fn(), 767)
+    await userEvent.click(within(await menu()).getByRole('menuitem', { name: 'End snooze' }))
+    expect(api.sessions.snooze).toHaveBeenLastCalledWith('a1', null)
   })
 
   it('raises the cap from More actions', async () => {
