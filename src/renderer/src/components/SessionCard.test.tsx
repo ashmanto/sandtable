@@ -54,6 +54,24 @@ describe('SessionCard', () => {
     expect(screen.queryByRole('button', { name: 'Clear Needs you' })).toBeNull()
   })
 
+  it('snoozes without opening the session, and reads when the snooze ends', async () => {
+    const api = fakeSandtable()
+    const onOpen = vi.fn()
+    const { rerender } = render(
+      <SessionCard session={adhoc({ state: 'needsYou' })} onOpen={onOpen} />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Snooze' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^In 1 hour/ }))
+    expect(api.sessions.snooze).toHaveBeenCalledWith('a1', expect.any(String))
+    expect(onOpen).not.toHaveBeenCalled()
+    const until = new Date()
+    until.setHours(23, 59)
+    const snooze = { until: until.toISOString(), state: 'needsYou' as const }
+    rerender(<SessionCard session={adhoc({ state: 'idle', snooze })} onOpen={onOpen} />)
+    expect(screen.getByText('Snoozed · Until 23:59')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'End snooze' })).toBeInTheDocument()
+  })
+
   it("shows its live usage against its cap, and raises a capped session's cap without opening it", async () => {
     const api = fakeSandtable()
     vi.mocked(api.sessions.liveUsage).mockResolvedValue({

@@ -191,6 +191,9 @@ export type SessionState =
 /** Why a session's turn failed: Claude Code's one-line message and, for a plan limit, its reset time in ms since the epoch. */
 export type SessionStop = { message: string; resetsAt?: number }
 
+/** When a snooze ends, and what the session returns to. */
+export type Snooze = { until: string; state: 'needsYou' | 'apiError'; stop?: SessionStop }
+
 /** What the Start check found. */
 export type StartCheck = {
   triage: boolean
@@ -246,6 +249,7 @@ export type SessionRecord = {
   startedAt: string
   state: SessionState
   stop?: SessionStop
+  snooze?: Snooze
   continuedFor?: number
   continueAfterLimit?: boolean
   asking?: true
@@ -426,6 +430,7 @@ export type RoutineRun = { at: string; scheduled: boolean; trigger?: RunTrigger 
       kind: 'session'
       sessionId: string
       state: SessionState
+      snooze?: Snooze
       removed: boolean
       place: string
       usage: ModelUsage[]

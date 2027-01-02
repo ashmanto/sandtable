@@ -4,7 +4,7 @@ import { basename, join } from 'node:path'
 import { parseJson } from '../../shared/json'
 import { readAppended } from './appended'
 import type { BackgroundTask } from '../../shared/sessionStatus'
-import type { SessionState } from '../../shared/types'
+import type { SessionState, Snooze } from '../../shared/types'
 
 interface HookInput {
   hook_event_name?: unknown
@@ -16,6 +16,7 @@ interface HookInput {
   agent_type?: unknown
   tool_name?: unknown
   tool_input?: unknown
+  state?: unknown
 }
 
 /** A subagent's request for permission to run a tool. */
@@ -62,6 +63,8 @@ export function stateFromEvent(input: HookInput, agentInFlight = false): Session
       return 'idle'
     case 'SandtableStopped':
       return 'needsYou'
+    case 'SandtableSnoozeEnd':
+      return input.state === 'apiError' ? 'apiError' : 'needsYou'
     case 'SandtableAnswered':
       return 'running'
     default:
@@ -90,6 +93,10 @@ const askingFromEvent = (input: HookInput): boolean | null => {
 
 /** The events-file line Sandtable appends when you clear Needs you. */
 export const IDLE_EVENT = JSON.stringify({ hook_event_name: 'SandtableIdle' })
+
+/** The events-file line Sandtable appends when a snooze ends, with the state the session returns to. */
+export const snoozeEndEvent = (state: Snooze['state']): string =>
+  JSON.stringify({ hook_event_name: 'SandtableSnoozeEnd', state })
 
 /** The events-file line Sandtable appends after it interrupts a session, since Claude Code fires no hook then. */
 export const STOPPED_EVENT = JSON.stringify({ hook_event_name: 'SandtableStopped' })
@@ -127,6 +134,7 @@ function stateFromLine(line: string, memory: Memory): SessionState | null {
   const failed = memory.last === 'apiError'
   const ignored =
     (name === 'SandtableIdle' && memory.last !== 'needsYou' && !failed) ||
+    (name === 'SandtableSnoozeEnd' && memory.last !== 'idle') ||
     (repeat && (memory.last === 'idle' || failed || memory.compacting))
   const gatedStop = name === 'Stop' && memory.gated && !agentsInFlight(input)
   const state = ignored
@@ -176,7 +184,8 @@ async function replay(eventsFile: string): Promise<{
   let needsYou = 0
   for (const line of text.split('\n')) {
     const next = stateFromLine(line, memory)
-    if (next === 'needsYou' && state !== 'needsYou' && memory.event !== 'PostCompact') needsYou++
+    const returns = memory.event === 'PostCompact' || memory.event === 'SandtableSnoozeEnd'
+    if (next === 'needsYou' && state !== 'needsYou' && !returns) needsYou++
     state = next ?? state
   }
   return { state, asking: memory.asking, compacting: memory.compacting, needsYou }

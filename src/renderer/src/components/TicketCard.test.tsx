@@ -8,6 +8,7 @@ import { SETUP_CANCELLED, SETUP_FAILED } from '../../../shared/worktreeSetup'
 import { fakeSandtable, project, session, ticket } from '../test/fixtures'
 import type { DragHandle } from '@/hooks/useTicketDrag'
 import { setStartFailures } from '@/hooks/startFlow'
+import type { CardState } from '@/lib/card'
 import { TicketCard } from './TicketCard'
 
 type StartFailure = Extract<CouldntStart, { kind: 'ticket' }>
@@ -87,6 +88,37 @@ describe('TicketCard usage', () => {
     expect(screen.getByText("Claude can't push or open the pull request.")).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Open session' }))
     expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('snoozes from the card without opening it, and ends the snooze', async () => {
+    const onOpen = vi.fn()
+    const shown = (over: Partial<SessionRecord>, state: CardState): React.JSX.Element => (
+      <TicketCard
+        project={project}
+        ticket={t}
+        session={session(t.key, over)}
+        state={state}
+        done={false}
+        onFolderFixed={vi.fn()}
+        onSetUp={vi.fn()}
+        tickets={[]}
+        onOpenTicket={vi.fn()}
+        stateOf={() => undefined}
+        onOpen={onOpen}
+      />
+    )
+    const { rerender } = render(shown({ state: 'needsYou' }, 'needsYou'))
+    await userEvent.click(screen.getByRole('button', { name: 'Snooze' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^In 3 hours/ }))
+    expect(api.sessions.snooze).toHaveBeenCalledWith(`s-${t.key}`, expect.any(String))
+    const until = new Date()
+    until.setHours(23, 59)
+    const snooze = { until: until.toISOString(), state: 'needsYou' as const }
+    rerender(shown({ state: 'idle', snooze }, 'snoozed'))
+    expect(screen.getByText('Snoozed · Until 23:59')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'End snooze' }))
+    expect(api.sessions.snooze).toHaveBeenLastCalledWith(`s-${t.key}`, null)
+    expect(onOpen).not.toHaveBeenCalled()
   })
 
   it('marks the estimate when a model has no price', async () => {

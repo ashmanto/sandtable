@@ -69,6 +69,7 @@ import {
   hasAutopilotLabel,
   isDoneOpen,
   isLive,
+  isSnoozed,
   listedSessions,
   sessionDir,
   STALL_MS
@@ -106,6 +107,7 @@ import {
   eventsSize,
   hasEvent,
   IDLE_EVENT,
+  snoozeEndEvent,
   readAgentRequests,
   STOPPED_EVENT
 } from './sessions/hookEvents'
@@ -641,13 +643,22 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     setCompacting(s, false)
   }
 
-  const setState = (s: SessionRecord, next: SessionState, warning?: string): void => {
+  const keepsSnooze = (s: SessionRecord): boolean =>
+    s.state === 'idle' || (s.state === 'running' && !!s.compacting)
+
+  const setState = (
+    s: SessionRecord,
+    next: SessionState,
+    warning?: string,
+    quiet = false
+  ): void => {
     const state = shownState(s, next)
     if (s.state === state) return
     s.state = state
     if (state === 'needsYou') s.stall = { since: now().toISOString() }
     else delete s.stall
     if (state !== 'limitReached' && state !== 'apiError') delete s.stop
+    if (!keepsSnooze(s)) delete s.snooze
     if (state === 'running') reviewLoop.leaveRound(s.id)
     if (state === 'finished') {
       endRun(s)
@@ -659,11 +670,30 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     if (state === 'finished' && s.ticketKey && !resuming.has(s.id))
       void summarize(s.id, true).catch(() => undefined)
     const project = projects.find((p) => p.id === s.projectId)
-    if (!['needsYou', 'apiError', 'done', 'reviewing'].includes(state) || !project) return
+    if (!['needsYou', 'apiError', 'done', 'reviewing'].includes(state) || !project || quiet) return
     const fresh = joinSync(s.projectId).catch(() => null)
     if (state === 'done') return
     if (state !== 'apiError') void reviewLoop.autoRound(s)
     notifyNeedsYou(s, project, fresh)
+  }
+
+  const assertClearable = (s: SessionRecord): void => {
+    if (s.capped) throw new Error('Raise its token cap first.')
+    if (notStarted(s))
+      throw new Error("Answer Claude Code's folder trust prompt in the terminal first.")
+  }
+  const wake = async (s: SessionRecord, quiet: boolean): Promise<void> => {
+    const { state, stop } = s.snooze!
+    if (stop) s.stop = stop
+    setState(s, state, undefined, quiet)
+    await appendFile(s.eventsFile, snoozeEndEvent(state) + '\n')
+  }
+  const wakeDue = (): void => {
+    for (const s of sessions)
+      if (isSnoozed(s) && Date.parse(s.snooze!.until) <= now().getTime())
+        void wake(s, false).catch((err) =>
+          console.error(`Sandtable could not record the end of session ${s.id}'s snooze`, err)
+        )
   }
 
   const failedState = async (
@@ -1199,7 +1229,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     ticketOf,
     serviceOf: (s) => serviceOf(projectById(s.projectId)),
     notifyWaiting: (s, ticketKey, body) => {
-      if (doneOpen(s)) return
+      if (doneOpen(s) || isSnoozed(s)) return
       deps.notify(`Review: ${shortName(ticketKey)}`, body, {
         projectId: s.projectId,
         ticketKey,
@@ -1543,13 +1573,16 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         if (s.state !== 'limitReached' && s.state !== 'apiError') delete s.stop
         if (alive && notStarted(s)) startBy.set(s.id, now().getTime())
       }
+    for (const s of sessions) if (!keepsSnooze(s)) delete s.snooze
     await persist()
+    wakeDue()
     const syncTimer = setInterval(
       unlessBusy(() => syncWatched(true)),
       SYNC_MS
     )
     stoppers.push(() => clearInterval(syncTimer))
     const continueTimer = setInterval(() => {
+      wakeDue()
       for (const s of sessions) {
         const project = projects.find((p) => p.id === s.projectId)
         if (project && isLive(s) && continueOn(project, s))
@@ -2002,10 +2035,30 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     async clearNeedsYou(sessionId: string): Promise<void> {
       const s = sessionById(sessionId)
       if (s.state !== 'needsYou' && s.state !== 'apiError') return
-      if (s.capped) throw new Error('Raise its token cap first.')
-      if (notStarted(s))
-        throw new Error("Answer Claude Code's folder trust prompt in the terminal first.")
+      assertClearable(s)
       await appendFile(s.eventsFile, IDLE_EVENT + '\n')
+    },
+
+    /** Clears Needs you until `until`, when the session returns; null ends the snooze without a notification. */
+    async snooze(sessionId: string, until: string | null): Promise<void> {
+      const s = sessionById(sessionId)
+      if (until === null) return isSnoozed(s) ? wake(s, true) : undefined
+      const at = Date.parse(until)
+      if (!(at > now().getTime())) throw new Error('Pick a time in the future')
+      if (s.state !== 'needsYou' && s.state !== 'apiError') return
+      assertClearable(s)
+      s.snooze = {
+        until: new Date(at).toISOString(),
+        state: s.state,
+        ...(s.stop && { stop: s.stop })
+      }
+      try {
+        await appendFile(s.eventsFile, IDLE_EVENT + '\n')
+      } catch (err) {
+        delete s.snooze
+        throw err
+      }
+      await persist()
     },
 
     async move(

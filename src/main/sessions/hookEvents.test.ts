@@ -16,6 +16,7 @@ import {
   readBackground,
   readCompacting,
   readLastState,
+  snoozeEndEvent,
   stateFromEvent,
   STOPPED_EVENT,
   watchEvents
@@ -351,6 +352,16 @@ describe('readLastState', () => {
     expect(await last(compact)).toBe('needsYou')
   })
 
+  it('returns to the snoozed state when a snooze ends, and only from idle', async () => {
+    const idle = IDLE_EVENT + '\n'
+    const end = snoozeEndEvent('needsYou') + '\n'
+    expect(await last(line('Stop') + idle + end)).toBe('needsYou')
+    expect(await last(line('StopFailure') + idle + snoozeEndEvent('apiError') + '\n')).toBe(
+      'apiError'
+    )
+    expect(await last(line('Stop') + idle + line('UserPromptSubmit') + end)).toBe('running')
+  })
+
   it('keeps the state from before the first PreCompact when a second one comes while compacting', async () => {
     expect(
       await last(line('Stop') + line('PreCompact') + line('PreCompact') + line('PostCompact'))
@@ -403,6 +414,11 @@ describe('readAsking', () => {
     await writeFile(file, text)
     return readAsking(file)
   }
+
+  it('still asks after a snooze ends', async () => {
+    const snoozed = notification('permission_prompt') + IDLE_EVENT + '\n'
+    expect(await asking(snoozed + snoozeEndEvent('needsYou') + '\n')).toBe(true)
+  })
 
   it('ends asking at a StopFailure', async () => {
     expect(await asking(notification('permission_prompt') + line('StopFailure'))).toBe(false)
@@ -468,6 +484,12 @@ describe('countNeedsYou', () => {
           notification('idle_prompt')
       )
     ).toBe(3)
+  })
+
+  it('does not count the return to Needs you after a snooze', async () => {
+    expect(await count(line('Stop') + IDLE_EVENT + '\n' + snoozeEndEvent('needsYou') + '\n')).toBe(
+      1
+    )
   })
 
   it('does not count the return to Needs you after a compaction', async () => {

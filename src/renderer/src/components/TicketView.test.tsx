@@ -336,7 +336,8 @@ describe('TicketView', () => {
     )
     expect(screen.getByText('Needs you')).toBeInTheDocument()
     expect(screen.queryByText('⌘\\ to switch')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Clear Needs you' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Clear or snooze' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Clear Needs you' }))
     expect(api.sessions.clearNeedsYou).toHaveBeenCalledWith(s.id)
   })
 
@@ -388,8 +389,8 @@ describe('TicketView', () => {
       }
     )
     expect(screen.getByText('2 blockers')).toBeInTheDocument()
-    const clear = screen.getByRole('button', { name: 'Clear Needs you' })
-    expect(clear).not.toHaveTextContent('Clear Needs you')
+    expect(screen.getByRole('button', { name: 'Clear or snooze' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Clear Needs you' })).toBeNull()
     expect(screen.getByText('⌘\\ to switch')).toBeInTheDocument()
   })
 
@@ -2240,10 +2241,9 @@ describe('TicketView on a phone', () => {
     expect(head.queryByText(/Blocked by|blocker|Checks failing/)).toBeNull()
     await userEvent.click(head.getByRole('button', { name: 'More actions' }))
     const menu = within(await screen.findByRole('menu'))
-    expect(menu.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Clear Needs you',
-      'Session details'
-    ])
+    const names = menu.getAllByRole('menuitem').map((i) => i.textContent)
+    expect([names[0], names.at(-1)]).toEqual(['Clear Needs you', 'Session details'])
+    expect(names[1]).toMatch(/^In 1 hour/)
     await userEvent.click(menu.getByRole('menuitem', { name: 'Clear Needs you' }))
     expect(api.sessions.clearNeedsYou).toHaveBeenCalledWith(s.id)
   })

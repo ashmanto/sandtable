@@ -4,6 +4,7 @@ import { isTrackerKey, ticketLabel } from '../../shared/repo'
 import {
   currentSession,
   isLive,
+  isSnoozed,
   previousExtras,
   sessionRepos,
   STATE_LABELS
@@ -46,8 +47,9 @@ export function stateWord(s: SessionRecord | undefined, ticket: Ticket, map: Sta
   const done = columnFor(ticket.status, map) === 'done'
   if (!s) return done ? 'Done' : 'No session'
   if (isLive(s)) {
-    if (s.asking) return 'Needs you (asking)'
-    return done ? STATE_LABELS.doneOpen : STATE_LABELS[s.state]
+    const snoozed = isSnoozed(s)
+    if (s.asking && !snoozed) return 'Needs you (asking)'
+    return done ? STATE_LABELS.doneOpen : STATE_LABELS[snoozed ? 'snoozed' : s.state]
   }
   return done ? 'Done' : STATE_LABELS[s.state]
 }

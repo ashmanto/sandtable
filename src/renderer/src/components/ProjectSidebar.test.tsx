@@ -215,13 +215,26 @@ describe('ProjectSidebar', () => {
         onOpenSession
       })
     )
-    const clear = screen.getByRole('button', { name: 'Clear Needs you for Oct 24, 10:00' })
+    const clear = screen.getByRole('button', { name: 'Clear or snooze Oct 24, 10:00' })
     expect(clear).not.toHaveAttribute('title')
-    expect(screen.queryByRole('button', { name: /Clear Needs you for Other/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Clear or snooze Other' })).toBeNull()
     expect(clear.parentElement?.closest('button')).toBeNull()
     await userEvent.click(clear)
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Clear Needs you' }))
     expect(api.sessions.clearNeedsYou).toHaveBeenCalledWith('a1')
     expect(onOpenSession).not.toHaveBeenCalled()
+  })
+
+  it('reads Snoozed on a session row, with the end time in its name, and ends the snooze', async () => {
+    const api = fakeSandtable()
+    const until = new Date()
+    until.setHours(23, 59)
+    const snooze = { until: until.toISOString(), state: 'needsYou' as const }
+    render(sidebar({ sessions: [adhoc({ state: 'idle', snooze })] }))
+    expect(screen.getByRole('button', { name: /Snoozed · Until 23:59$/ })).toBeInTheDocument()
+    expect(screen.getByText('· Until 23:59')).toHaveClass('sr-only')
+    await userEvent.click(screen.getByRole('button', { name: 'End snooze for Oct 24, 10:00' }))
+    expect(api.sessions.snooze).toHaveBeenCalledWith('a1', null)
   })
 
   it('keeps the same trailing slot on every session row, so the chips line up', () => {
@@ -240,7 +253,8 @@ describe('ProjectSidebar', () => {
     vi.mocked(api.sessions.clearNeedsYou).mockRejectedValue(failure)
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     render(sidebar({ sessions: [adhoc({ state: 'needsYou' })] }))
-    await userEvent.click(screen.getByRole('button', { name: /^Clear Needs you for/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Clear or snooze/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Clear Needs you' }))
     await vi.waitFor(() => expect(log).toHaveBeenCalledWith(failure))
     log.mockRestore()
   })
@@ -323,9 +337,7 @@ describe('ProjectSidebar', () => {
     expect(row).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: 'Shop' })).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('button', { name: /APP-7.*Rate limits/ })).toHaveTextContent('Idle')
-    expect(
-      screen.getByRole('button', { name: 'Clear Needs you for Dark mode toggle' })
-    ).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Clear or snooze Dark mode toggle' })).toBeVisible()
     row.focus()
     await userEvent.keyboard('{Enter}')
     expect(onOpenTicket).toHaveBeenCalledWith('p1', 'o/shop#147')
@@ -479,6 +491,11 @@ describe('ProjectSidebar', () => {
       adhoc({ id: 'a7', state: 'reviewing' }),
       adhoc({ id: 'a2', state: 'idle' }),
       adhoc({ id: 'a3', state: 'idle' }),
+      adhoc({
+        id: 'a9',
+        state: 'idle',
+        snooze: { until: '2099-01-01T09:00:00.000Z', state: 'needsYou' }
+      }),
       adhoc({ id: 'a5', routineId: 'r1', state: 'done' }),
       adhoc({ id: 'a8', state: 'limitReached' }),
       { ...adhoc({ id: 'a4', ticketKey: 'o/shop#2', state: 'needsYou' }), done: true as const }
@@ -491,6 +508,7 @@ describe('ProjectSidebar', () => {
       '1 running',
       '2 reviewing',
       '2 idle',
+      '1 snoozed',
       '1 done',
       '1 done, session open',
       '1 at its limit'

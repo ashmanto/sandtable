@@ -900,7 +900,12 @@ export function TicketView({
                     {sessions.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
                         {fullTime(s.startedAt)}
-                        <SessionBadge state={s.state} stop={s.stop} />
+                        <SessionBadge
+                          state={shownStateOf(s)}
+                          stop={s.stop}
+                          stall={s.stall}
+                          snooze={s.snooze}
+                        />
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1012,6 +1017,7 @@ export function TicketView({
                 state={doneOpen ? 'doneOpen' : shownStateOf(session)}
                 stop={session.stop}
                 stall={session.stall}
+                snooze={session.snooze}
               />
             )}
             {phone ? (

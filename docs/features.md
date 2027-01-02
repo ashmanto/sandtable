@@ -59,7 +59,8 @@ refusal, a notification title, or a format example.
   lines. An entry opens its ticket or **Run history**, and leaves when the ticket starts, is done
   or closed as not planned, leaves the board, or its folder passes the check, or when the routine runs again.
 - An open project lists its sessions without a ticket and its ticket sessions in **Running**,
-  **Needs you**, **Reviewing**, **Idle**, **Limit reached**, or **API error**, oldest first, then
+  **Needs you**, **Reviewing**, **Idle**, **Snoozed**, **Limit reached**, or **API error**, oldest
+  first, then
   those in **Done, session open**.
 - Each row shows its state as a word. A ticket session's row shows the ticket number and title,
   and hovering or focusing it shows the full title and state. A **Needs you** row adds "asking"
@@ -573,7 +574,7 @@ refusal, a notification title, or a format example.
   "A session can't use sandtable on its own ticket". A `#12` that matches issues in more than one
   repo is refused with "matches" and both keys; use the full `owner/name#12` key.
 - `status` prints the state word of the ticket's newest session, such as `Running`,
-  `Limit reached`, or `Done, session open`, or `Needs you (asking)` while Claude asks you
+  `Limit reached`, `Snoozed`, or `Done, session open`, or `Needs you (asking)` while Claude asks you
   something. It prints `Done` for a ticket in Done with no live session, `No session` for another
   ticket without one, `Starting` while a start runs its checks, and never `Can't start`.
 - `info` prints the branch and worktree paths. `summary` prints the saved summary draft of a
@@ -607,7 +608,7 @@ refusal, a notification title, or a format example.
 - The header shows **Blocked by #n** for each open blocker, or a count of blockers in a narrow
   view.
 - When the ticket has a session, the header shows only its state and the buttons that need you,
-  **Clear Needs you** and **Raise cap**. The model is in the composer, and the rest of the session
+  **Clear Needs you** with **Snooze**, **End snooze**, and **Raise cap**. The model is in the composer, and the rest of the session
   in the side panel.
 - The pull request chip beside the title is the ticket's own, from the board.
 - On a tab without the side panel, or in a view under 900 px wide, a **Context** button in the
@@ -1191,6 +1192,25 @@ refusal, a notification title, or a format example.
   resumed, which brings back **Needs you** and its notification, or **Done** for a routine's
   session that isn't asking.
 
+### Snooze
+
+- **Snooze** sits with **Clear Needs you** and clears the session until a time you pick: in 1 hour,
+  in 3 hours, tomorrow at 09:00 (today before 09:00), or Monday at 09:00, in your device's time. On
+  a card and in a wide header it's the arrow beside **Clear Needs you**; on a sidebar row, in a
+  narrow header, and in a phone's **More actions**, one menu holds both.
+- The session shows **Snoozed** and its end time. It doesn't count toward **Needs you** or the Dock
+  icon, **Next Needs You** skips it, and it sends no notification.
+- At the end time, or within 30 s of it, the session returns to **Needs you**, or to the
+  **API error** it had, and notifies you, unless its ticket is in **Done**.
+- A snooze survives a restart. If it ended while Sandtable was closed or the Mac slept, the session
+  returns when Sandtable opens or the Mac wakes.
+- **End snooze** returns the session right away, without a notification.
+- Compacting a snoozed session keeps its snooze.
+- A message you send, ending or restarting the session, a finished turn, a question, an API error,
+  or the token cap ends the snooze early. The ones that need you notify you as usual.
+- Autopilot sends nothing to a snoozed session, which still counts toward **Work in progress**.
+- A snooze never changes the ticket's status and never types into the session.
+
 ### Done, session open
 
 - A ticket in **Done** whose session is still open shows **Done, session open** in place of
@@ -1244,7 +1264,7 @@ refusal, a notification title, or a format example.
   ticket card, in the ticket or session view, and in a routine's **Run history**.
 - Until you answer the prompt in the terminal, **Send to session**, **Send all**, the composer,
   **Stop**, turning **Remote Control** on, switching the model or effort, **Prepare to compact**,
-  **Compact**, and **Clear Needs you** are refused. Then the session shows its real state again.
+  **Compact**, **Clear Needs you**, and **Snooze** are refused. Then the session shows its real state again.
 - A worktree is trusted when its repo is.
 
 ### Session rules
@@ -1349,7 +1369,7 @@ refusal, a notification title, or a format example.
   `claude --settings` stops each one.
 - **Raise cap**, on the card and in the ticket and session view headers, lets the session use
   another cap's worth of tokens from where it is.
-- While a session is capped, **Clear Needs you** is hidden and refused, and a message you send
+- While a session is capped, **Clear Needs you** and **Snooze** are hidden and refused, and a message you send
   keeps it at **Needs you**.
 - A higher cap, or none, set in **Edit project** lets it run on too.
 
@@ -1559,7 +1579,7 @@ refusal, a notification title, or a format example.
   Default. A session on an API key has no plan limits, so it sends none.
 - A count on the Dock icon, across all projects, of the sessions the sidebar lists that need you:
   the ones **Next Needs You** reaches.
-- **Idle** sessions, routine **Done** runs, and done tickets whose session is still open don't
+- **Idle** and **Snoozed** sessions, routine **Done** runs, and done tickets whose session is still open don't
   count toward the Dock icon.
 - The Dock count is hidden while Sandtable is the active app, clears at zero, and doesn't follow the
   **Notifications** settings.

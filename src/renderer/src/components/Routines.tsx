@@ -17,7 +17,7 @@ import { onRunHistoryAsk, skipReason } from '@/lib/runHistory'
 import { cardUsage, hasPrice, money, pricedTotal } from '@/lib/usage'
 import { cn, errorMessage, plural } from '@/lib/utils'
 import { scheduleLabel } from '../../../shared/routines'
-import { isLive } from '../../../shared/sessions'
+import { isLive, shownStateOf } from '../../../shared/sessions'
 import { shortTime } from '../../../shared/time'
 import type { Project, Routine, RoutineRun, SessionRecord } from '../../../shared/types'
 import type { OpenRoutine } from './RoutineEditor'
@@ -117,7 +117,14 @@ export function Routines({
                   {r.name}
                   {runs && <Clock role="img" aria-label={runs} className="text-fg-3" />}
                   {pending && <span className="text-xs text-fg-3">Starting</span>}
-                  {open && <SessionBadge state={open.state} />}
+                  {open && (
+                    <SessionBadge
+                      state={shownStateOf(open)}
+                      stop={open.stop}
+                      stall={open.stall}
+                      snooze={open.snooze}
+                    />
+                  )}
                 </button>
               </Tip>
               <DropdownMenu>
@@ -276,7 +283,7 @@ function RunHistory({
               <div className="flex items-center gap-2">
                 <span>{shortTime(run.at)}</span>
                 {run.kind === 'session' ? (
-                  <SessionBadge state={run.state} />
+                  <SessionBadge state={shownStateOf(run)} snooze={run.snooze} />
                 ) : (
                   <Badge className="bg-transparent text-fg-3 ring-1 ring-line-2 ring-inset">
                     <Clock aria-hidden />

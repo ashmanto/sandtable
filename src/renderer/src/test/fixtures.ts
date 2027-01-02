@@ -303,6 +303,7 @@ export function fakeSandtable(): SandtableApi {
       suggestion: vi.fn(async () => null),
       answer: vi.fn(async () => {}),
       clearNeedsYou: vi.fn(async () => {}),
+      snooze: vi.fn(async () => {}),
       leftovers: vi.fn<SandtableApi['sessions']['leftovers']>(async () => []),
       endUnknown: vi.fn(async () => {})
     },

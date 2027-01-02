@@ -35,6 +35,8 @@ The following list is an overview. For the full list, see [What works today](doc
   session needs you. **Reviewing** comes from automatic review while one of its rounds runs.
   **Limit reached**, with its reset time, and **API error** show when a turn fails on a plan limit
   or an API error.
+- **Snooze** quiets a session that needs you and brings it back, with a notification, in an hour or
+  three, tomorrow morning, or Monday morning.
 - With **Continue after limit resets** on for a project or a session, Sandtable asks Claude to
   continue, one time per limit, after the plan limit resets.
 - A `sandtable` command in each ticket session, so Claude can start, check, and wait for other

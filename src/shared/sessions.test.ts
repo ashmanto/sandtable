@@ -164,4 +164,11 @@ describe('shownStateOf', () => {
     expect(shownStateOf({ state: 'needsYou', stall: { since: stall.since } })).toBe('needsYou')
     expect(shownStateOf({ state: 'running', stall })).toBe('running')
   })
+
+  it('is snoozed only at Idle with a snooze', () => {
+    const snooze = { until: '2026-10-24T13:00:00.000Z', state: 'needsYou' as const }
+    expect(shownStateOf({ state: 'idle', snooze })).toBe('snoozed')
+    expect(shownStateOf({ state: 'needsYou', snooze })).toBe('needsYou')
+    expect(shownStateOf({ state: 'idle' })).toBe('idle')
+  })
 })

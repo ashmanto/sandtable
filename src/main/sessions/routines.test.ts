@@ -560,6 +560,9 @@ describe('routine schedules', () => {
         expect.objectContaining({ kind: 'session', warning: NOT_STARTED })
       ])
       await expect(t.orch.clearNeedsYou(id)).rejects.toThrow('folder trust prompt')
+      await expect(t.orch.snooze(id, '2099-01-01T09:00:00.000Z')).rejects.toThrow(
+        'folder trust prompt'
+      )
       mkdirSync(dirname(eventsFile), { recursive: true })
       writeFileSync(eventsFile, startLine)
       await tick(t, local(24, 13, 2, 0))
@@ -955,6 +958,8 @@ describe('routine schedules', () => {
       join(t.claudeDir, 'projects', 'x', 's1.jsonl'),
       [opusLine('a', 5), say('Checking'), say('All up to date')].join('\n')
     )
+    const snooze = { until: local(25, 9).toISOString(), state: 'needsYou' as const }
+    Object.assign(t.orch.session('s1')!, { snooze })
     expect(await t.orch.routineHistory('r1')).toEqual([
       { kind: 'skipped', at: local(24, 13).toISOString(), scheduled: true, reason: 'running' },
       {
@@ -963,6 +968,7 @@ describe('routine schedules', () => {
         scheduled: true,
         sessionId: 's1',
         state: 'finished',
+        snooze,
         removed: false,
         place: 'session-abc',
         usage: [expect.objectContaining({ model: 'claude-opus-5-5', input: 5 })],

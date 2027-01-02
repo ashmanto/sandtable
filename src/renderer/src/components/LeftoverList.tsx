@@ -1,7 +1,7 @@
 import { LoaderCircle, Square, Trash2 } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { actionLabels, isLive } from '../../../shared/sessions'
+import { actionLabels, isLive, shownStateOf } from '../../../shared/sessions'
 import type { Leftover } from '../../../shared/types'
 import {
   AlertDialog,
@@ -155,8 +155,10 @@ export function LeftoverList({
                       </span>
                       {l.kind === 'session' && (
                         <SessionBadge
-                          state={l.done && live ? 'doneOpen' : l.session.state}
+                          state={l.done && live ? 'doneOpen' : shownStateOf(l.session)}
                           stop={l.session.stop}
+                          stall={l.session.stall}
+                          snooze={l.session.snooze}
                         />
                       )}
                     </span>

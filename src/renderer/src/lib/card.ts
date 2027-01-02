@@ -1,4 +1,5 @@
 import {
+  AlarmClock,
   CircleAlert,
   CircleCheck,
   CircleCheckBig,
@@ -16,17 +17,10 @@ import {
 } from 'lucide-react'
 import { IN_PROGRESS_LABEL } from '../../../shared/columns'
 import { serviceOf } from '../../../shared/repo'
-import { resetsText } from '../../../shared/sessionStatus'
-import { STATE_LABELS, type CardState } from '../../../shared/sessions'
+import { dayClock, resetsText } from '../../../shared/sessionStatus'
+import { isSnoozed, STATE_LABELS, type CardState } from '../../../shared/sessions'
 import { duration } from './usage'
-import type {
-  PrStage,
-  Project,
-  SessionRecord,
-  SessionStop,
-  Stall,
-  Ticket
-} from '../../../shared/types'
+import type { PrStage, Project, SessionRecord, Ticket } from '../../../shared/types'
 
 export type { CardState }
 
@@ -45,29 +39,31 @@ export const stateLook: Record<
   apiError: { label: STATE_LABELS.apiError, icon: TriangleAlert, color: 'bg-danger' },
   doneOpen: { label: STATE_LABELS.doneOpen, icon: CircleDashed, color: '' },
   cantStart: { label: STATE_LABELS.cantStart, icon: CircleX, color: 'bg-danger' },
-  stalled: { label: STATE_LABELS.stalled, icon: OctagonPause, color: 'bg-danger' }
+  stalled: { label: STATE_LABELS.stalled, icon: OctagonPause, color: 'bg-danger' },
+  snoozed: { label: STATE_LABELS.snoozed, icon: AlarmClock, color: 'bg-fg-2' }
 }
 
-/** A state's words, with a plan limit's reset time when the session has one, or how long it has stalled. */
+/** A state's words, with a plan limit's reset time when the session has one, how long it has stalled, or when its snooze ends. */
 export const stateWords = (
   state: CardState,
-  stop?: SessionStop,
-  stall?: Stall,
+  { stop, stall, snooze }: Pick<SessionRecord, 'stop' | 'stall' | 'snooze'> = {},
   now = new Date()
 ): string =>
   state === 'limitReached' && stop?.resetsAt
     ? `${stateLook[state].label} · ${resetsText(stop.resetsAt, now)}`
     : state === 'stalled' && stall
       ? `${stateLook[state].label} · ${duration(now.getTime() - Date.parse(stall.since))}`
-      : stateLook[state].label
+      : state === 'snoozed' && snooze
+        ? `${stateLook[state].label} · Until ${dayClock(new Date(snooze.until), now)}`
+        : stateLook[state].label
 
 /** Another project's session state as this board shows it: Done, session open while the ticket is in Done here. */
 export const elsewhereState = (session: SessionRecord, done: boolean): CardState =>
-  done ? 'doneOpen' : session.state
+  done ? 'doneOpen' : isSnoozed(session) ? 'snoozed' : session.state
 
 /** A state that has a session count. */
 export type Counted =
-  'needsYou' | 'running' | 'reviewing' | 'idle' | 'done' | 'doneOpen' | 'limitReached'
+  'needsYou' | 'running' | 'reviewing' | 'idle' | 'done' | 'doneOpen' | 'limitReached' | 'snoozed'
 
 /** A state's session count in words: "2 running". */
 export const countLabel: Record<Counted, (n: number) => string> = {
@@ -77,7 +73,8 @@ export const countLabel: Record<Counted, (n: number) => string> = {
   idle: (n) => `${n} idle`,
   done: (n) => `${n} done`,
   doneOpen: (n) => `${n} done, session open`,
-  limitReached: (n) => `${n} at ${n === 1 ? 'its' : 'their'} limit`
+  limitReached: (n) => `${n} at ${n === 1 ? 'its' : 'their'} limit`,
+  snoozed: (n) => `${n} snoozed`
 }
 
 /** A ticket's labels without Sandtable's own `sandtable: in progress`. */

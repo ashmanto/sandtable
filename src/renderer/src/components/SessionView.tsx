@@ -12,7 +12,7 @@ import { useLiveConversation } from '@/hooks/useLiveConversation'
 import { useRun } from '@/hooks/useRun'
 import { cleanUp } from '@/lib/cleanUp'
 import { cn } from '@/lib/utils'
-import { isLive, sessionRepos } from '../../../shared/sessions'
+import { isLive, sessionRepos, shownStateOf } from '../../../shared/sessions'
 import type { Project, SessionRecord } from '../../../shared/types'
 import { ClearNeedsYou, NudgeItem, RaiseCap } from './ClearNeedsYou'
 import type { OpenRoutine } from './RoutineEditor'
@@ -132,7 +132,7 @@ export function SessionView({
             />
           )}
         </div>
-        <SessionBadge state={session.state} stop={session.stop} />
+        <SessionBadge state={shownStateOf(session)} stop={session.stop} snooze={session.snooze} />
         {!phone && (
           <>
             <ClearNeedsYou session={session} run={run} disabled={pending} icon={narrow} />
