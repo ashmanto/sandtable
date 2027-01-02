@@ -643,6 +643,9 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     setCompacting(s, false)
   }
 
+  const keepsSnooze = (s: SessionRecord): boolean =>
+    s.state === 'idle' || (s.state === 'running' && !!s.compacting)
+
   const setState = (
     s: SessionRecord,
     next: SessionState,
@@ -655,7 +658,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     if (state === 'needsYou') s.stall = { since: now().toISOString() }
     else delete s.stall
     if (state !== 'limitReached' && state !== 'apiError') delete s.stop
-    if (state !== 'idle') delete s.snooze
+    if (!keepsSnooze(s)) delete s.snooze
     if (state === 'running') reviewLoop.leaveRound(s.id)
     if (state === 'finished') {
       endRun(s)
@@ -1226,7 +1229,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
     ticketOf,
     serviceOf: (s) => serviceOf(projectById(s.projectId)),
     notifyWaiting: (s, ticketKey, body) => {
-      if (doneOpen(s)) return
+      if (doneOpen(s) || isSnoozed(s)) return
       deps.notify(`Review: ${shortName(ticketKey)}`, body, {
         projectId: s.projectId,
         ticketKey,
@@ -1570,7 +1573,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         if (s.state !== 'limitReached' && s.state !== 'apiError') delete s.stop
         if (alive && notStarted(s)) startBy.set(s.id, now().getTime())
       }
-    for (const s of sessions) if (s.state !== 'idle') delete s.snooze
+    for (const s of sessions) if (!keepsSnooze(s)) delete s.snooze
     await persist()
     wakeDue()
     const syncTimer = setInterval(

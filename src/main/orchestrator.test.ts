@@ -2375,6 +2375,35 @@ describe('snooze', () => {
     )
   })
 
+  it('stays snoozed through a compaction, and returns when the time passes', async () => {
+    const t = await snoozed()
+    t.emit('s1', 'running', false, true)
+    expect(t.orch.session('s1')?.state).toBe('running')
+    t.emit('s1', 'idle', false, false)
+    await settle()
+    expect(t.orch.session('s1')).toMatchObject({ state: 'idle', snooze })
+    await pass(t)
+    expect(t.orch.session('s1')?.state).toBe('needsYou')
+    expect(t.deps.notify).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the snooze when Sandtable opens during a compaction', async () => {
+    const eventsFile = join(tempDir('st-events-'), 's1.jsonl')
+    const t = setup({ sessions: [session({ eventsFile, state: 'idle', snooze })] })
+    t.live.add('st-p1-octo-shop-147')
+    t.lastState.set(eventsFile, 'running')
+    t.compactingFiles.add(eventsFile)
+    await t.orch.reconnect()
+    expect(t.orch.session('s1')).toMatchObject({ state: 'running', snooze })
+  })
+
+  it('ends when a model switch restarts the session', async () => {
+    const t = await live('idle', { snooze: { ...snooze, until: '2099-01-01T09:00:00.000Z' } })
+    expect(t.orch.session('s1')?.snooze).toBeDefined()
+    await t.orch.setModel('s1', { model: 'opus' })
+    expect(t.orch.session('s1')?.snooze).toBeUndefined()
+  })
+
   it.each([
     ['returns when Sandtable opens after the end', '2026-10-24T11:00:00.000Z', 'needsYou', 1],
     ['stays snoozed across a restart before the end', until, 'idle', 0]

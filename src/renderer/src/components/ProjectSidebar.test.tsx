@@ -492,7 +492,7 @@ describe('ProjectSidebar', () => {
       adhoc({ id: 'a2', state: 'idle' }),
       adhoc({ id: 'a3', state: 'idle' }),
       adhoc({
-        id: 'a5',
+        id: 'a9',
         state: 'idle',
         snooze: { until: '2099-01-01T09:00:00.000Z', state: 'needsYou' }
       }),

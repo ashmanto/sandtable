@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -84,7 +85,7 @@ function SessionAction({
 function SnoozeItems({ session, run }: Pick<Props, 'session' | 'run'>): React.JSX.Element {
   const now = new Date()
   return (
-    <>
+    <DropdownMenuGroup aria-label="Snooze until">
       <DropdownMenuLabel className="text-xs text-fg-3">Snooze until</DropdownMenuLabel>
       {snoozeTimes(now).map(({ label, at }) => (
         <DropdownMenuItem
@@ -97,7 +98,7 @@ function SnoozeItems({ session, run }: Pick<Props, 'session' | 'run'>): React.JS
           <span className="ml-auto pl-5 text-fg-3">{dayClock(at, now)}</span>
         </DropdownMenuItem>
       ))}
-    </>
+    </DropdownMenuGroup>
   )
 }
 

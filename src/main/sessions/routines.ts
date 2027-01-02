@@ -344,6 +344,7 @@ export function createRoutines(ctx: {
             scheduled: !!s.scheduled,
             sessionId: s.id,
             state: s.state,
+            ...(s.snooze && { snooze: s.snooze }),
             removed: !!s.removedAt,
             place: s.branch ?? 'main checkout',
             usage: await transcriptUsage(await transcriptFiles((x) => x === s)),

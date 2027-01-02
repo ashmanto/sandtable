@@ -166,6 +166,42 @@ describe('Routines', () => {
     ).toHaveTextContent('Needs you')
   })
 
+  it('shows a snoozed open session and run with the end time', async () => {
+    const snooze = { until: '2099-01-01T09:00:00.000Z', state: 'needsYou' as const }
+    vi.mocked(api.routines.history).mockResolvedValue([
+      {
+        kind: 'session',
+        at: '2026-10-24T10:00:00.000Z',
+        scheduled: false,
+        sessionId: 's1',
+        state: 'idle',
+        snooze,
+        removed: false,
+        place: 'main checkout',
+        usage: [],
+        lastMessage: null
+      }
+    ])
+    render(
+      <Routines
+        project={project}
+        projects={[project]}
+        routines={[nightly]}
+        sessions={[adhoc({ id: 's1', routineId: 'r1', state: 'idle', snooze })]}
+        onRoutine={vi.fn()}
+        onOpenSession={vi.fn()}
+      />
+    )
+    expect(screen.getByRole('button', { name: /last session is still open/ })).toHaveTextContent(
+      /Snoozed · Until /
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^More for/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Run history/ }))
+    expect(
+      await within(await screen.findByRole('dialog')).findByText(/Snoozed · Until /)
+    ).toBeVisible()
+  })
+
   it('reads Starting and ignores a second click while it starts', async () => {
     let done = (): void => undefined
     vi.mocked(api.routines.start).mockImplementation(

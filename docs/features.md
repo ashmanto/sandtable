@@ -1205,6 +1205,7 @@ refusal, a notification title, or a format example.
 - A snooze survives a restart. If it ended while Sandtable was closed or the Mac slept, the session
   returns when Sandtable opens or the Mac wakes.
 - **End snooze** returns the session right away, without a notification.
+- Compacting a snoozed session keeps its snooze.
 - A message you send, ending or restarting the session, a finished turn, a question, an API error,
   or the token cap ends the snooze early. The ones that need you notify you as usual.
 - Autopilot sends nothing to a snoozed session, which still counts toward **Work in progress**.

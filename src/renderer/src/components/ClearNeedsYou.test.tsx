@@ -32,6 +32,13 @@ describe('ClearNeedsYou', () => {
   })
   afterEach(() => void vi.useRealTimers())
 
+  it('names the times as a group, so a screen reader says what they do', async () => {
+    show({ state: 'needsYou' })
+    await userEvent.click(button('Snooze'))
+    const group = await screen.findByRole('group', { name: 'Snooze until' })
+    expect(within(group).getAllByRole('menuitem')).toHaveLength(4)
+  })
+
   it.each(['needsYou', 'apiError'] as const)('clears %s in one click', async (state) => {
     show({ state })
     await userEvent.click(button('Clear Needs you'))

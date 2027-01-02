@@ -430,6 +430,7 @@ export type RoutineRun = { at: string; scheduled: boolean; trigger?: RunTrigger 
       kind: 'session'
       sessionId: string
       state: SessionState
+      snooze?: Snooze
       removed: boolean
       place: string
       usage: ModelUsage[]

@@ -3450,6 +3450,19 @@ describe('automatic review', () => {
         error.mockRestore()
       })
 
+      it("doesn't tell you about a failed merge while the session is snoozed", async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        const t = await reviewed()
+        t.deps.mergePullRequest.mockRejectedValue(new Error('head moved'))
+        await t.orch.snooze('s1', '2099-01-01T09:00:00.000Z')
+        t.emit('s1', 'idle')
+        t.deps.notify.mockClear()
+        await settled(t)
+        expect(merges(t)).toHaveLength(1)
+        expect(t.deps.notify).not.toHaveBeenCalled()
+        error.mockRestore()
+      })
+
       it("merges when only files git doesn't track differ from the pull request", async () => {
         const t = await reviewed(autopilot, [ready], {}, 'untracked\n')
         t.deps.fingerprint.mockImplementation(async (_script, _trees, tracked) =>
